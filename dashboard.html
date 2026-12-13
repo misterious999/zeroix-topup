@@ -136,7 +136,7 @@
           <div class="section-head">
             <h1 class="section-title">Dashboard Zeroix Gateway</h1>
             <p class="section-desc">
-              Buat tagihan QRIS dinamis melalui API JagoBayar.id di Cloudflare Worker, pantau status webhook pembayaran, dan salin konfigurasi integrasi Anda.
+              Buat tagihan QRIS dinamis Zeroix Gateway, pantau status pelunasan webhook secara real-time, dan salin konfigurasi integrasi Anda.
             </p>
           </div>
 
@@ -144,22 +144,22 @@
             <div class="workbench-main surface-card">
               <div class="service-tabs" role="tablist" aria-label="Modul Dashboard Payment Gateway">
                 <button type="button" role="tab" id="tab-invoice" class="service-tab is-active" aria-selected="true" data-gw-tab="invoice">Buat Invoice QRIS</button>
-                <button type="button" role="tab" id="tab-listener" class="service-tab" aria-selected="false" data-gw-tab="listener">Webhook JagoBayar</button>
+                <button type="button" role="tab" id="tab-listener" class="service-tab" aria-selected="false" data-gw-tab="listener">Webhook Zeroix</button>
                 <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">API &amp; Callback</button>
               </div>
 
-              <!-- TAB 1: Invoice JagoBayar.id -->
+              <!-- TAB 1: Invoice QRIS Zeroix Gateway -->
               <div id="panel-invoice" role="tabpanel" aria-labelledby="tab-invoice">
                 <div class="field-group" style="margin-bottom:16px;">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <label for="gw-provider-select" class="field-label">Mode Pembayaran JagoBayar.id</label>
-                    <button type="button" id="check-jago-me-btn" class="btn-mini">Cek Status JagoBayar</button>
+                    <label for="gw-provider-select" class="field-label">Mode Pembayaran Zeroix Gateway</label>
+                    <button type="button" id="check-gw-status-btn" class="btn-mini">Cek Status Gateway</button>
                   </div>
                   <select id="gw-provider-select" class="text-input">
-                    <option value="jagobayar-live">JagoBayar.id API · Mode Live (Semua Akun)</option>
-                    <option value="jagobayar-test" disabled>JagoBayar.id API · Mode Sandbox Test (Khusus Premium)</option>
+                    <option value="live">Zeroix Gateway · Mode Live (Semua Akun)</option>
+                    <option value="test" disabled>Zeroix Gateway · Mode Sandbox Test (Khusus Premium)</option>
                   </select>
-                  <p id="jagobayar-worker-status" class="promo-hint" style="margin:0;"></p>
+                  <p id="gw-worker-status" class="promo-hint" style="margin:0;"></p>
                 </div>
 
                 <form id="invoice-form" novalidate>
@@ -182,7 +182,7 @@
                     <div class="field-group" style="justify-content:flex-end;">
                       <label class="checkbox-row" for="inv-unique-check">
                         <input type="checkbox" id="inv-unique-check" checked>
-                        <span>Aktifkan kode unik otomatis JagoBayar</span>
+                        <span>Aktifkan kode unik otomatis Zeroix</span>
                       </label>
                     </div>
                   </div>
@@ -196,21 +196,21 @@
                 </form>
               </div>
 
-              <!-- TAB 2: Webhook JagoBayar.id -->
+              <!-- TAB 2: Webhook Zeroix Gateway -->
               <div id="panel-listener" role="tabpanel" aria-labelledby="tab-listener" hidden>
                 <div class="field-group" style="margin-bottom:14px;">
-                  <label for="jagobayar-webhook-input" class="field-label">Webhook URL untuk Dashboard JagoBayar.id (X-Signature HMAC)</label>
+                  <label for="gw-webhook-input" class="field-label">Endpoint Webhook Zeroix Gateway (X-Signature HMAC)</label>
                   <div class="copy-row">
-                    <input type="text" id="jagobayar-webhook-input" class="text-input" readonly>
-                    <button type="button" id="copy-jago-webhook-btn" class="btn-mini">Salin URL</button>
+                    <input type="text" id="gw-webhook-input" class="text-input" readonly>
+                    <button type="button" id="copy-gw-webhook-btn" class="btn-mini">Salin URL</button>
                   </div>
                   <p class="promo-hint">
-                    Pasang URL ini di Dashboard Project JagoBayar.id Anda. Secret key <code>JAGOBAYAR_WEBHOOK_SECRET</code> diverifikasi otomatis di Cloudflare Worker sebelum menandai invoice <code>PAID</code>.
+                    Endpoint penerima notifikasi otomatis Zeroix Gateway. Setiap sinyal divalidasi dengan HMAC-SHA256 di Cloudflare Worker sebelum mengubah status invoice menjadi <code>PAID</code>.
                   </p>
                 </div>
 
                 <div class="field-group">
-                  <span class="field-label">Contoh Event Webhook JagoBayar (<code>order.paid</code>)</span>
+                  <span class="field-label">Contoh Event Webhook Zeroix Gateway (<code>order.paid</code>)</span>
                   <pre id="listener-payload-sample" class="code-block"></pre>
                 </div>
               </div>
@@ -260,8 +260,8 @@
                   <dd id="summary-fee">Rp1.000</dd>
                 </div>
                 <div class="summary-row">
-                  <dt>Kode Unik JagoBayar</dt>
-                  <dd id="summary-unique">Otomatis dari server</dd>
+                  <dt>Kode Unik Sistem</dt>
+                  <dd id="summary-unique">Otomatis dari Zeroix</dd>
                 </div>
                 <div class="summary-row summary-total">
                   <dt>Estimasi Tagihan</dt>
@@ -270,7 +270,7 @@
               </dl>
 
               <p class="summary-hint">
-                Setiap tagihan aktif memiliki masa berlaku sesuai pengaturan Admin Utama dengan nominal unik dari JagoBayar.id.
+                Setiap tagihan aktif memiliki masa berlaku sesuai pengaturan Admin Utama dengan nominal unik otomatis Zeroix Gateway.
               </p>
 
               <div class="qris-preview-box" id="latest-qris-card" hidden>
@@ -292,8 +292,8 @@
           <div class="surface-card history-card">
             <div class="history-header">
               <div>
-                <h2 class="section-title" style="font-size:1.45rem;">Daftar Invoice &amp; Status JagoBayar</h2>
-                <p class="section-desc">Pantau tagihan PENDING, PAID, atau EXPIRED beserta sisa waktu bayar dan bukti struk JagoBayar.</p>
+                <h2 class="section-title" style="font-size:1.45rem;">Daftar Invoice &amp; Status Pembayaran</h2>
+                <p class="section-desc">Pantau tagihan PENDING, PAID, atau EXPIRED beserta sisa waktu bayar dan struk digital Zeroix Gateway.</p>
               </div>
               <div class="history-tools">
                 <label for="invoice-search" class="sr-only">Cari kode invoice atau nominal</label>

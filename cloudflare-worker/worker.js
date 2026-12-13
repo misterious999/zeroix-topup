@@ -407,17 +407,17 @@ async function resolveJagoBayarKey(requestedMode, caller, env) {
     if (caller && !callerCanSandbox) {
       throw {
         status: 403,
-        error: 'Mode Sandbox (Test) JagoBayar hanya tersedia untuk akun Merchant Premium aktif atau Admin Utama. Akun biasa gunakan mode Live.'
+        error: 'Mode Sandbox (Test) hanya tersedia untuk akun Merchant Premium aktif atau Admin Utama. Akun biasa gunakan mode Live.'
       };
     }
     if (!env.JAGOBAYAR_KEY_TEST) {
-      throw { status: 503, error: 'JAGOBAYAR_KEY_TEST belum dipasang di Cloudflare Worker Secrets.' };
+      throw { status: 503, error: 'Gateway Key Test belum dipasang di Cloudflare Worker Secrets.' };
     }
     return { mode: 'test', apiKey: String(env.JAGOBAYAR_KEY_TEST).trim() };
   }
 
   if (!env.JAGOBAYAR_KEY_LIVE) {
-    throw { status: 503, error: 'JAGOBAYAR_KEY_LIVE belum dipasang di Cloudflare Worker Secrets.' };
+    throw { status: 503, error: 'Gateway Key Live belum dipasang di Cloudflare Worker Secrets.' };
   }
   return { mode: 'live', apiKey: String(env.JAGOBAYAR_KEY_LIVE).trim() };
 }
@@ -438,24 +438,21 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
 
   return {
     id: order.reference_id || existing.id || order.id,
-    jagoOrderId: order.id || existing.jagoOrderId || '',
-    provider: 'jagobayar',
+    gatewayOrderId: order.id || existing.gatewayOrderId || '',
+    provider: 'zeroix',
     mode: order.test ? 'test' : 'live',
-    orderRef: order.description || order.reference_id || existing.orderRef || 'Tagihan JagoBayar',
-    channel: order.pay_method ? `JagoBayar (${String(order.pay_method).toUpperCase()})` : (existing.channel || 'JagoBayar QRIS'),
+    orderRef: order.description || order.reference_id || existing.orderRef || 'Tagihan Zeroix',
+    channel: order.pay_method ? `Zeroix QRIS (${String(order.pay_method).toUpperCase()})` : (existing.channel || 'Zeroix QRIS'),
     baseAmount: Number(existing.baseAmount ?? order.amount ?? 0),
     fee: Number(existing.fee ?? 0),
     uniqueCode: Number(order.unique_code ?? existing.uniqueCode ?? 0),
     totalAmount: Number(order.total ?? existing.totalAmount ?? 0),
     dynamicQris: order.qris_string || '',
-    qrImageUrl: order.qr_image_url || '',
-    checkoutUrl: order.checkout_url || existing.checkoutUrl || '',
-    receiptUrl: order.receipt_url || existing.receiptUrl || '',
     transactionId: order.transaction_id || existing.transactionId || '',
     issuer: order.issuer || existing.issuer || '',
     paidBy: order.paid_by || existing.paidBy || '',
     paidByListener: zeroixStatus === 'PAID'
-      ? `JagoBayar (${order.paid_by || 'detector'}${order.issuer ? ` · ${order.issuer}` : ''})`
+      ? `Zeroix Gateway (${order.paid_by || 'otomatis'}${order.issuer ? ` · ${order.issuer}` : ''})`
       : (existing.paidByListener || ''),
     status: zeroixStatus,
     createdAt: Number.isNaN(createdMs) ? Date.now() : createdMs,
@@ -467,7 +464,7 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
 async function handleJagoBayarWebhook(request, env, corsHeaders) {
   const secret = String(env.JAGOBAYAR_WEBHOOK_SECRET || '').trim();
   if (!secret) {
-    return jsonResponse({ ok: false, error: 'JAGOBAYAR_WEBHOOK_SECRET belum dikonfigurasi.' }, 503, corsHeaders);
+    return jsonResponse({ ok: false, error: 'Webhook secret belum dikonfigurasi di Worker.' }, 503, corsHeaders);
   }
 
   const rawBytes = new Uint8Array(await request.arrayBuffer());
@@ -644,7 +641,7 @@ export default {
           ok: true,
           firebase: fb,
           gateway: {
-            jagobayarMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
+            gatewayMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
             sandboxAvailable: Boolean(env.JAGOBAYAR_KEY_TEST),
             liveAvailable: Boolean(env.JAGOBAYAR_KEY_LIVE),
             webhookConfigured: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
@@ -653,8 +650,8 @@ export default {
         }, 200, corsHeaders);
       }
 
-      // 3. JagoBayar Webhook Receiver (HMAC-SHA256 Raw Body)
-      if (request.method === 'POST' && pathname === '/jagobayar/webhook') {
+      // 3. Zeroix Gateway Webhook Receiver (HMAC-SHA256 Raw Body)
+      if (request.method === 'POST' && (pathname === '/gateway/webhook' || pathname === '/jagobayar/webhook')) {
         return await handleJagoBayarWebhook(request, env, corsHeaders);
       }
 
@@ -664,11 +661,12 @@ export default {
       }
 
       // 5. Authenticated Merchant Routes (memerlukan Firebase ID Token Google)
-      if (pathname.startsWith('/jagobayar/')) {
+      if (pathname.startsWith('/gateway/') || pathname.startsWith('/jagobayar/')) {
+        const subPath = pathname.replace(/^\/(gateway|jagobayar)/, '');
         const caller = await verifyFirebaseCaller(request, env);
 
-        // GET /jagobayar/me?mode=test|live
-        if (request.method === 'GET' && pathname === '/jagobayar/me') {
+        // GET /gateway/me?mode=test|live
+        if (request.method === 'GET' && subPath === '/me') {
           const reqMode = url.searchParams.get('mode') || '';
           const { mode, apiKey } = await resolveJagoBayarKey(reqMode, caller, env);
           const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/me`, {
@@ -677,17 +675,26 @@ export default {
           });
           const jData = await jRes.json().catch(() => ({}));
           if (!jRes.ok) {
-            return jsonResponse({ ok: false, error: jData?.error || `JagoBayar HTTP ${jRes.status}`, code: jData?.code }, jRes.status, corsHeaders);
+            return jsonResponse({ ok: false, error: jData?.error || `Gateway HTTP ${jRes.status}`, code: jData?.code }, jRes.status, corsHeaders);
           }
-          return jsonResponse({ ok: true, mode, data: jData }, 200, corsHeaders);
+          return jsonResponse({
+            ok: true,
+            mode,
+            data: {
+              merchant_name: jData.merchant_name || 'Zeroix Merchant',
+              pay_method: jData.pay_method || 'qris',
+              qris_ready: Boolean(jData.qris_ready),
+              plan_active: Boolean(jData.plan_active)
+            }
+          }, 200, corsHeaders);
         }
 
-        // POST /jagobayar/orders
-        if (request.method === 'POST' && pathname === '/jagobayar/orders') {
+        // POST /gateway/orders
+        if (request.method === 'POST' && subPath === '/orders') {
           const body = await request.json().catch(() => ({}));
           const baseAmount = parseInt(body.amount, 10);
           if (Number.isNaN(baseAmount) || baseAmount < 100 || baseAmount > 9999901) {
-            return jsonResponse({ ok: false, error: 'Nominal JagoBayar harus antara Rp100 sampai Rp9.999.901.' }, 400, corsHeaders);
+            return jsonResponse({ ok: false, error: 'Nominal tagihan harus antara Rp100 sampai Rp9.999.901.' }, 400, corsHeaders);
           }
 
           const { mode, apiKey } = await resolveJagoBayarKey(body.mode, caller, env);
@@ -695,7 +702,7 @@ export default {
           const fee = serverBilling.fee;
           const chargeAmount = baseAmount + fee;
           if (chargeAmount < 100 || chargeAmount > 9999901) {
-            return jsonResponse({ ok: false, error: 'Total pokok + biaya melebihi batas JagoBayar (Rp9.999.901).' }, 400, corsHeaders);
+            return jsonResponse({ ok: false, error: 'Total pokok + biaya melebihi batas transaksi (Rp9.999.901).' }, 400, corsHeaders);
           }
 
           const safeRef = String(body.reference_id || `INV-${Date.now()}`)
@@ -732,8 +739,8 @@ export default {
           if (!jRes.ok || !jJson?.data) {
             return jsonResponse({
               ok: false,
-              error: jJson?.error || `Gagal membuat order JagoBayar (HTTP ${jRes.status}).`,
-              code: jJson?.code || 'jagobayar_error'
+              error: jJson?.error || `Gagal membuat tagihan Zeroix (HTTP ${jRes.status}).`,
+              code: jJson?.code || 'gateway_error'
             }, jRes.status || 502, corsHeaders);
           }
 
@@ -754,11 +761,11 @@ export default {
             }, caller.idToken)
           ]);
 
-          return jsonResponse({ ok: true, mode, invoice, data: jJson.data }, jRes.status, corsHeaders);
+          return jsonResponse({ ok: true, mode, invoice }, jRes.status, corsHeaders);
         }
 
-        // POST /jagobayar/orders/:id/simulate (khusus key test / sandbox)
-        const simMatch = pathname.match(/^\/jagobayar\/orders\/([^/]+)\/simulate$/);
+        // POST /gateway/orders/:id/simulate (khusus key test / sandbox)
+        const simMatch = subPath.match(/^\/orders\/([^/]+)\/simulate$/);
         if (request.method === 'POST' && simMatch) {
           const orderId = decodeURIComponent(simMatch[1]);
           const { apiKey } = await resolveJagoBayarKey('test', caller, env);
@@ -772,17 +779,18 @@ export default {
           }
 
           const invKey = jJson.data.reference_id || orderId;
-          const mapped = normalizeJagoOrderToInvoice(jJson.data);
+          const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {}, caller.idToken);
+          const mapped = normalizeJagoOrderToInvoice(jJson.data, curRes.data || {});
           await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
             method: 'PUT',
             body: mapped
           }, caller.idToken);
 
-          return jsonResponse({ ok: true, invoice: mapped, data: jJson.data }, 200, corsHeaders);
+          return jsonResponse({ ok: true, invoice: mapped }, 200, corsHeaders);
         }
 
-        // POST /jagobayar/orders/:id/cancel
-        const cancelMatch = pathname.match(/^\/jagobayar\/orders\/([^/]+)\/cancel$/);
+        // POST /gateway/orders/:id/cancel
+        const cancelMatch = subPath.match(/^\/orders\/([^/]+)\/cancel$/);
         if (request.method === 'POST' && cancelMatch) {
           const orderId = decodeURIComponent(cancelMatch[1]);
           const body = await request.json().catch(() => ({}));
@@ -796,16 +804,17 @@ export default {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal membatalkan order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
           }
           const invKey = jJson.data.reference_id || orderId;
-          const mapped = normalizeJagoOrderToInvoice(jJson.data);
+          const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {}, caller.idToken);
+          const mapped = normalizeJagoOrderToInvoice(jJson.data, curRes.data || {});
           await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
             method: 'PUT',
             body: mapped
           }, caller.idToken);
-          return jsonResponse({ ok: true, invoice: mapped, data: jJson.data }, 200, corsHeaders);
+          return jsonResponse({ ok: true, invoice: mapped }, 200, corsHeaders);
         }
 
-        // GET /jagobayar/orders/:id?mode=test|live
-        const orderMatch = pathname.match(/^\/jagobayar\/orders\/([^/]+)$/);
+        // GET /gateway/orders/:id?mode=test|live
+        const orderMatch = subPath.match(/^\/orders\/([^/]+)$/);
         if (request.method === 'GET' && orderMatch) {
           const orderId = decodeURIComponent(orderMatch[1]);
           const reqMode = url.searchParams.get('mode') || '';
@@ -827,7 +836,7 @@ export default {
             body: mapped
           }, caller.idToken);
 
-          return jsonResponse({ ok: true, invoice: mapped, data: jJson.data }, 200, corsHeaders);
+          return jsonResponse({ ok: true, invoice: mapped }, 200, corsHeaders);
         }
       }
 

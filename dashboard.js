@@ -29,8 +29,8 @@
   const panelApi = document.getElementById('panel-api');
 
   const gwProviderSelect = document.getElementById('gw-provider-select');
-  const checkJagoMeBtn = document.getElementById('check-jago-me-btn');
-  const jagoWorkerStatus = document.getElementById('jagobayar-worker-status');
+  const checkGwStatusBtn = document.getElementById('check-gw-status-btn');
+  const gwWorkerStatus = document.getElementById('gw-worker-status');
 
   const invoiceForm = document.getElementById('invoice-form');
   const invRefInput = document.getElementById('inv-ref-input');
@@ -54,8 +54,8 @@
   const latestQrisRef = document.getElementById('latest-qris-ref');
   const openLatestQrisBtn = document.getElementById('open-latest-qris-btn');
 
-  const jagoWebhookInput = document.getElementById('jagobayar-webhook-input');
-  const copyJagoWebhookBtn = document.getElementById('copy-jago-webhook-btn');
+  const gwWebhookInput = document.getElementById('gw-webhook-input');
+  const copyGwWebhookBtn = document.getElementById('copy-gw-webhook-btn');
   const listenerPayloadSample = document.getElementById('listener-payload-sample');
 
   const merchantApiKeyInput = document.getElementById('merchant-api-key-input');
@@ -323,23 +323,23 @@
 
   /* Provider Mode (Live untuk semua, Sandbox khusus Premium / Admin) */
   function getSelectedProvider() {
-    const raw = gwProviderSelect?.value || 'jagobayar-live';
-    if (raw === 'jagobayar-test' && isPremium()) return 'jagobayar-test';
-    return 'jagobayar-live';
+    const raw = gwProviderSelect?.value || 'live';
+    if (raw === 'test' && isPremium()) return 'test';
+    return 'live';
   }
 
   function syncModeOptionsByRole() {
     if (!gwProviderSelect) return;
     const canSandbox = isPremium();
-    const optTest = gwProviderSelect.querySelector('option[value="jagobayar-test"]');
+    const optTest = gwProviderSelect.querySelector('option[value="test"]');
     if (optTest) {
       optTest.disabled = !canSandbox;
       optTest.textContent = canSandbox
-        ? 'JagoBayar.id API · Mode Sandbox Test (Premium / Admin)'
-        : 'JagoBayar.id API · Mode Sandbox Test (Khusus Premium)';
+        ? 'Zeroix Gateway · Mode Sandbox Test (Premium / Admin)'
+        : 'Zeroix Gateway · Mode Sandbox Test (Khusus Premium)';
     }
-    if (!canSandbox && gwProviderSelect.value === 'jagobayar-test') {
-      gwProviderSelect.value = 'jagobayar-live';
+    if (!canSandbox && gwProviderSelect.value === 'test') {
+      gwProviderSelect.value = 'live';
     }
   }
 
@@ -349,16 +349,16 @@
     const minVal = Math.max(100, settings.minNominal);
     if (invAmountInput) invAmountInput.min = String(minVal);
 
-    if (jagoWorkerStatus) {
-      const isTest = getSelectedProvider() === 'jagobayar-test';
+    if (gwWorkerStatus) {
+      const isTest = getSelectedProvider() === 'test';
       const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
-      jagoWorkerStatus.hidden = false;
+      gwWorkerStatus.hidden = false;
       if (!workerUrl) {
-        jagoWorkerStatus.textContent = 'URL Cloudflare Worker belum disetel di firebase-config.js (ZEROIX_WORKER_URL).';
+        gwWorkerStatus.textContent = 'URL Cloudflare Worker belum disetel di firebase-config.js (ZEROIX_WORKER_URL).';
       } else if (!isPremium()) {
-        jagoWorkerStatus.textContent = 'Akun biasa aktif pada Mode Live JagoBayar.id. Upgrade ke Role Premium untuk membuka Mode Sandbox Test.';
+        gwWorkerStatus.textContent = 'Akun biasa aktif pada Mode Live Zeroix Gateway. Upgrade ke Role Premium untuk membuka Mode Sandbox Test.';
       } else {
-        jagoWorkerStatus.textContent = `Terhubung ke JagoBayar.id via Cloudflare Worker (${isTest ? 'Mode Sandbox Test' : 'Mode Live Produksi'}).`;
+        gwWorkerStatus.textContent = `Terhubung ke server Zeroix Gateway (${isTest ? 'Mode Sandbox Test' : 'Mode Live Produksi'}).`;
       }
     }
     updateSummary();
@@ -370,7 +370,7 @@
       throw new Error('URL Cloudflare Worker belum diisi di firebase-config.js.');
     }
     if (!state.user || typeof state.user.getIdToken !== 'function') {
-      throw new Error('Sesi login Google belum siap untuk memanggil Worker.');
+      throw new Error('Sesi login Google belum siap untuk memanggil gateway.');
     }
     const idToken = await state.user.getIdToken();
     const res = await fetch(`${workerUrl}${endpointPath}`, {
@@ -384,15 +384,15 @@
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data?.ok === false) {
-      throw new Error(data?.error || `Worker HTTP ${res.status}`);
+      throw new Error(data?.error || `Gateway HTTP ${res.status}`);
     }
     return data;
   }
 
   if (gwProviderSelect) {
     gwProviderSelect.addEventListener('change', () => {
-      if (gwProviderSelect.value === 'jagobayar-test' && !isPremium()) {
-        gwProviderSelect.value = 'jagobayar-live';
+      if (gwProviderSelect.value === 'test' && !isPremium()) {
+        gwProviderSelect.value = 'live';
         showBoxFeedback(invoiceFeedback, 'Mode Sandbox Test khusus akun Merchant Premium atau Admin Utama.', 'error');
         updateProviderUI();
         return;
@@ -402,25 +402,25 @@
     });
   }
 
-  if (checkJagoMeBtn) {
-    checkJagoMeBtn.addEventListener('click', async () => {
+  if (checkGwStatusBtn) {
+    checkGwStatusBtn.addEventListener('click', async () => {
       if (!state.user) return;
-      const mode = getSelectedProvider() === 'jagobayar-test' ? 'test' : 'live';
-      checkJagoMeBtn.disabled = true;
-      checkJagoMeBtn.textContent = 'Memeriksa...';
+      const mode = getSelectedProvider();
+      checkGwStatusBtn.disabled = true;
+      checkGwStatusBtn.textContent = 'Memeriksa...';
       try {
-        const res = await callWorkerApi(`/jagobayar/me?mode=${mode}`);
+        const res = await callWorkerApi(`/gateway/me?mode=${mode}`);
         const d = res.data || {};
         showBoxFeedback(
           invoiceFeedback,
-          `JagoBayar (${res.mode}): ${d.merchant_name || d.project?.name || 'Terhubung'} · Metode ${d.pay_method || '-'} · QRIS Ready: ${d.qris_ready ? 'Ya' : 'Belum'}.`,
+          `Zeroix Gateway (${res.mode}): ${d.merchant_name || d.project?.name || 'Terhubung'} · Metode ${d.pay_method || 'QRIS'} · QRIS Ready: ${d.qris_ready ? 'Ya' : 'Belum'}.`,
           'success'
         );
       } catch (err) {
-        showBoxFeedback(invoiceFeedback, err.message || 'Gagal memeriksa koneksi JagoBayar.', 'error');
+        showBoxFeedback(invoiceFeedback, err.message || 'Gagal memeriksa koneksi gateway.', 'error');
       } finally {
-        checkJagoMeBtn.disabled = false;
-        checkJagoMeBtn.textContent = 'Cek Status JagoBayar';
+        checkGwStatusBtn.disabled = false;
+        checkGwStatusBtn.textContent = 'Cek Status Gateway';
       }
     });
   }
@@ -442,8 +442,8 @@
       ? `${formatRupiah(fee)} (${feeVal}%)`
       : (fee === 0 && isPremium() ? 'Rp0 (Premium)' : formatRupiah(fee));
     if (summaryFee) summaryFee.textContent = feeLabel;
-    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis oleh JagoBayar' : 'Nonaktif (nominal pas)';
-    if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode JagoBayar)` : 'Rp0';
+    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis dari Zeroix' : 'Nonaktif (nominal pas)';
+    if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode unik)` : 'Rp0';
   }
 
   /* Latest QRIS Preview Card */
@@ -469,25 +469,25 @@
       note.className = 'promo-hint';
       note.style.margin = '0';
       note.textContent = inv.status === 'PAID'
-        ? 'Tagihan sudah lunas. QR otomatis dinonaktifkan.'
-        : 'QR tidak tersedia. Buka Detail untuk halaman bayar / struk.';
+        ? 'Tagihan sudah lunas. Klik Detail untuk melihat struk Zeroix Gateway.'
+        : 'QR tidak tersedia untuk status invoice ini.';
       latestQrisCanvasWrap.appendChild(note);
     }
   }
 
-  /* Invoice Creation via JagoBayar.id Worker */
+  /* Invoice Creation via Zeroix Gateway Worker */
   if (invoiceForm) {
     invoiceForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!state.user) return;
 
-      const requestedRaw = gwProviderSelect?.value || 'jagobayar-live';
-      if (requestedRaw === 'jagobayar-test' && !isPremium()) {
+      const requestedRaw = gwProviderSelect?.value || 'live';
+      if (requestedRaw === 'test' && !isPremium()) {
         showBoxFeedback(invoiceFeedback, 'Mode Sandbox Test hanya tersedia untuk akun Merchant Premium atau Admin Utama.', 'error');
         return;
       }
 
-      const mode = getSelectedProvider() === 'jagobayar-test' ? 'test' : 'live';
+      const mode = getSelectedProvider();
       const orderRef = (invRefInput?.value || '').trim();
       if (orderRef.length < 2) {
         showBoxFeedback(invoiceFeedback, 'Referensi / Nama Order minimal 2 karakter.', 'error');
@@ -518,14 +518,14 @@
       const fee = getFeeForAmount(baseAmount);
       if (createInvoiceBtn) {
         createInvoiceBtn.disabled = true;
-        createInvoiceBtn.textContent = 'Menghubungi JagoBayar...';
+        createInvoiceBtn.textContent = 'Membuat Tagihan QRIS...';
       }
 
       try {
         clearBoxFeedback(invoiceFeedback);
         const refSlug = orderRef.replace(/[^a-zA-Z0-9._:#/-]/g, '-').slice(0, 48);
         const uniqueRef = `${refSlug}-${String(Date.now()).slice(-4)}`;
-        const res = await callWorkerApi('/jagobayar/orders', {
+        const res = await callWorkerApi('/gateway/orders', {
           method: 'POST',
           body: {
             mode,
@@ -545,7 +545,7 @@
         await renderLatestQrisPreview(createdInv);
         openInvoiceModal(createdInv, createInvoiceBtn);
       } catch (err) {
-        showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat order JagoBayar melalui Worker.', 'error');
+        showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat tagihan melalui Zeroix Gateway.', 'error');
       } finally {
         if (createInvoiceBtn) {
           createInvoiceBtn.disabled = false;
@@ -592,8 +592,8 @@
     }
   }
 
-  if (copyJagoWebhookBtn && jagoWebhookInput) {
-    copyJagoWebhookBtn.addEventListener('click', () => copyTextToClipboard(jagoWebhookInput.value, copyJagoWebhookBtn));
+  if (copyGwWebhookBtn && gwWebhookInput) {
+    copyGwWebhookBtn.addEventListener('click', () => copyTextToClipboard(gwWebhookInput.value, copyGwWebhookBtn));
   }
   if (copyApiKeyBtn && merchantApiKeyInput) {
     copyApiKeyBtn.addEventListener('click', () => copyTextToClipboard(merchantApiKeyInput.value, copyApiKeyBtn));
@@ -699,11 +699,12 @@
       const viewBtn = document.createElement('button');
       viewBtn.type = 'button';
       viewBtn.className = 'btn-mini';
-      viewBtn.textContent = 'Lihat QRIS';
+      viewBtn.textContent = inv.status === 'PAID' ? 'Lihat Struk' : 'Lihat QRIS';
       viewBtn.addEventListener('click', () => openInvoiceModal(inv, viewBtn));
       actions.appendChild(viewBtn);
 
-      if (inv.status === 'PENDING' && inv.jagoOrderId) {
+      const remoteOrderId = inv.gatewayOrderId || inv.jagoOrderId;
+      if (inv.status === 'PENDING' && remoteOrderId) {
         const checkBtn = document.createElement('button');
         checkBtn.type = 'button';
         checkBtn.className = 'btn-mini';
@@ -712,7 +713,7 @@
           checkBtn.disabled = true;
           checkBtn.textContent = 'Cek...';
           try {
-            const res = await callWorkerApi(`/jagobayar/orders/${encodeURIComponent(inv.jagoOrderId)}?mode=${inv.mode || 'live'}`);
+            const res = await callWorkerApi(`/gateway/orders/${encodeURIComponent(remoteOrderId)}?mode=${inv.mode || 'live'}`);
             if (res.invoice) {
               const list = loadInvoices();
               const idx = list.findIndex((x) => x.id === inv.id);
@@ -724,7 +725,7 @@
               }
             }
           } catch (err) {
-            showBoxFeedback(invoiceFeedback, err.message || 'Gagal cek status JagoBayar.', 'error');
+            showBoxFeedback(invoiceFeedback, err.message || 'Gagal cek status tagihan.', 'error');
           } finally {
             checkBtn.disabled = false;
             checkBtn.textContent = 'Cek Status';
@@ -740,7 +741,7 @@
           simBtn.addEventListener('click', async () => {
             simBtn.disabled = true;
             try {
-              const res = await callWorkerApi(`/jagobayar/orders/${encodeURIComponent(inv.jagoOrderId)}/simulate`, { method: 'POST' });
+              const res = await callWorkerApi(`/gateway/orders/${encodeURIComponent(remoteOrderId)}/simulate`, { method: 'POST' });
               if (res.invoice) {
                 const list = loadInvoices();
                 const idx = list.findIndex((x) => x.id === inv.id);
@@ -791,7 +792,7 @@
     });
   }
 
-  /* Accessible Modal for Dynamic QRIS Detail */
+  /* Accessible Modal for Native Zeroix QRIS & Struk Digital */
   function openModal(modalEl, triggerEl) {
     if (!modalEl) return;
     state.lastTriggerEl = triggerEl || document.activeElement;
@@ -806,6 +807,28 @@
       state.lastTriggerEl.focus();
       state.lastTriggerEl = null;
     }
+  }
+
+  function buildReceiptSummaryText(inv) {
+    const paidStr = inv.paidAt
+      ? new Date(Number(inv.paidAt)).toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })
+      : '-';
+    return [
+      'STRUK PEMBAYARAN ZEROIX GATEWAY',
+      `No. Invoice   : ${inv.id}`,
+      `Order         : ${inv.orderRef}`,
+      `ID Transaksi  : ${inv.transactionId || inv.id}`,
+      `Kanal / Bank  : ${inv.issuer || inv.channel || 'QRIS'}`,
+      `Total Dibayar : ${formatRupiah(inv.totalAmount)}`,
+      `Status        : ${inv.status}`,
+      `Waktu Lunas   : ${paidStr}`
+    ].join('\n');
   }
 
   async function openInvoiceModal(inv, triggerEl) {
@@ -824,7 +847,9 @@
 
     const amountTitle = document.createElement('p');
     amountTitle.className = 'history-title';
-    amountTitle.textContent = `Bayar Tepat: ${formatRupiah(inv.totalAmount)}`;
+    amountTitle.textContent = inv.status === 'PAID'
+      ? `Total Lunas: ${formatRupiah(inv.totalAmount)}`
+      : `Bayar Tepat: ${formatRupiah(inv.totalAmount)}`;
 
     const subInfo = document.createElement('p');
     subInfo.className = 'history-sub';
@@ -833,36 +858,10 @@
     qrBox.append(statusBadge, qrWrap, amountTitle, subInfo);
     invoiceModalBody.append(qrBox);
 
-    if (inv.checkoutUrl || inv.receiptUrl) {
-      const linkRow = document.createElement('div');
-      linkRow.style.display = 'flex';
-      linkRow.style.gap = '8px';
-      linkRow.style.flexWrap = 'wrap';
-      if (inv.checkoutUrl) {
-        const payLink = document.createElement('a');
-        payLink.href = inv.checkoutUrl;
-        payLink.target = '_blank';
-        payLink.rel = 'noopener noreferrer';
-        payLink.className = 'btn btn-primary';
-        payLink.textContent = inv.status === 'PAID' ? 'Buka Halaman Struk' : 'Buka Halaman Bayar JagoBayar';
-        linkRow.appendChild(payLink);
-      }
-      if (inv.receiptUrl) {
-        const rcptLink = document.createElement('a');
-        rcptLink.href = inv.receiptUrl;
-        rcptLink.target = '_blank';
-        rcptLink.rel = 'noopener noreferrer';
-        rcptLink.className = 'btn btn-secondary';
-        rcptLink.textContent = 'Lihat Bukti Struk';
-        linkRow.appendChild(rcptLink);
-      }
-      invoiceModalBody.append(linkRow);
-    }
-
-    if (inv.dynamicQris) {
+    if (inv.dynamicQris && inv.status === 'PENDING') {
       const payloadLabel = document.createElement('span');
       payloadLabel.className = 'field-label';
-      payloadLabel.textContent = 'String QRIS Dinamis JagoBayar:';
+      payloadLabel.textContent = 'String QRIS Dinamis Zeroix Gateway:';
 
       const payloadCode = document.createElement('pre');
       payloadCode.className = 'code-block';
@@ -877,16 +876,37 @@
       invoiceModalBody.append(payloadLabel, payloadCode, copyBtn);
       openModal(invoiceModal, triggerEl);
       await renderQrCodeInto(qrWrap, inv.dynamicQris);
-    } else {
-      const note = document.createElement('p');
-      note.className = 'promo-hint';
-      note.style.margin = '0';
-      note.textContent = inv.status === 'PAID'
-        ? `Lunas${inv.paidByListener ? ` oleh ${inv.paidByListener}` : ''}. QR dinamis otomatis dihapus.`
-        : 'String QRIS dinamis tidak lagi tersedia untuk status ini.';
-      qrWrap.replaceChildren(note);
-      openModal(invoiceModal, triggerEl);
+      return;
     }
+
+    if (inv.status === 'PAID') {
+      qrWrap.hidden = true;
+      const receiptLabel = document.createElement('span');
+      receiptLabel.className = 'field-label';
+      receiptLabel.textContent = 'Struk Digital Zeroix Gateway:';
+
+      const receiptCode = document.createElement('pre');
+      receiptCode.className = 'code-block';
+      const receiptText = buildReceiptSummaryText(inv);
+      receiptCode.textContent = receiptText;
+
+      const copyRcptBtn = document.createElement('button');
+      copyRcptBtn.type = 'button';
+      copyRcptBtn.className = 'btn btn-secondary btn-full';
+      copyRcptBtn.textContent = 'Salin Rincian Struk';
+      copyRcptBtn.addEventListener('click', () => copyTextToClipboard(receiptText, copyRcptBtn));
+
+      invoiceModalBody.append(receiptLabel, receiptCode, copyRcptBtn);
+      openModal(invoiceModal, triggerEl);
+      return;
+    }
+
+    const note = document.createElement('p');
+    note.className = 'promo-hint';
+    note.style.margin = '0';
+    note.textContent = 'String QRIS dinamis tidak lagi tersedia untuk status invoice ini.';
+    qrWrap.replaceChildren(note);
+    openModal(invoiceModal, triggerEl);
   }
 
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
@@ -929,13 +949,9 @@
       const expMs = Number(el.dataset.invExpires);
       const diffSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
       const mm = String(Math.floor(diffSec / 60)).padStart(2, '0');
-      const ss = String(leftPad(diffSec % 60));
+      const ss = String(diffSec % 60).padStart(2, '0');
       el.textContent = diffSec > 0 ? `Sisa ${mm}:${ss}` : 'Kedaluwarsa';
     });
-  }
-
-  function leftPad(n) {
-    return String(n).padStart(2, '0');
   }
 
   function hydrateWorkspace(user, role) {
@@ -962,13 +978,13 @@
       premiumBanner.classList.toggle('is-standard', !premiumActive);
       if (premiumActive) {
         premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Merchant Premium Aktif)' : 'Status: Merchant Premium Aktif';
-        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live JagoBayar · Biaya layanan ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit.`;
+        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live Zeroix Gateway · Biaya layanan ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit.`;
       } else if (isExpired) {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler (Masa Premium Berakhir)';
-        premiumBannerDesc.textContent = `Hanya Mode Live JagoBayar · Tarif Reguler (${regRule} per invoice, ${quotaText}). Hubungi admin untuk memperpanjang Sandbox.`;
+        premiumBannerDesc.textContent = `Hanya Mode Live Zeroix Gateway · Tarif Reguler (${regRule} per invoice, ${quotaText}). Hubungi admin untuk memperpanjang Sandbox.`;
       } else {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler';
-        premiumBannerDesc.textContent = `Hanya Mode Live JagoBayar · Biaya ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Mode Sandbox khusus Merchant Premium.`;
+        premiumBannerDesc.textContent = `Hanya Mode Live Zeroix Gateway · Biaya ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Mode Sandbox khusus Merchant Premium.`;
       }
     }
 
@@ -998,9 +1014,9 @@
       if (merchantCallbackInput && settings.callbackUrl) merchantCallbackInput.value = settings.callbackUrl;
 
       const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || '';
-      if (jagoWebhookInput) {
-        jagoWebhookInput.value = workerBase
-          ? `${workerBase}/jagobayar/webhook`
+      if (gwWebhookInput) {
+        gwWebhookInput.value = workerBase
+          ? `${workerBase}/gateway/webhook`
           : 'Isi ZEROIX_WORKER_URL di firebase-config.js untuk mengaktifkan URL Webhook';
       }
 
@@ -1008,12 +1024,12 @@
         listenerPayloadSample.textContent = JSON.stringify({
           event: 'order.paid',
           data: {
-            id: 'ord_Xy1234',
+            id: 'gw_ord_123456',
             reference_id: 'ORDER-MLBB-01',
             status: 'paid',
             total: 25147,
             pay_method: 'gopay',
-            receipt_url: 'https://jagobayar.id/pay/ord_Xy1234'
+            paid_at: new Date().toISOString()
           }
         }, null, 2);
       }
@@ -1022,7 +1038,7 @@
         merchantWebhookSample.textContent = JSON.stringify({
           event: 'invoice.paid',
           invoiceId: 'ORDER-MLBB-01',
-          jagoOrderId: 'ord_Xy1234',
+          gatewayOrderId: 'gw_ord_123456',
           totalAmount: 25147,
           status: 'PAID',
           paidAt: Date.now()

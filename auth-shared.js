@@ -26,7 +26,7 @@
     gatewaySettings: { ...DEFAULT_GATEWAY_SETTINGS },
     gatewaySettingsLoaded: false,
     gatewayCaps: {
-      jagobayarMode: 'test',
+      gatewayMode: 'live',
       sandboxAvailable: false,
       liveAvailable: false,
       webhookConfigured: false,
