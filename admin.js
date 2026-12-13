@@ -36,6 +36,19 @@
   const premiumEmpty = document.getElementById('premium-empty');
   const premiumList = document.getElementById('premium-list');
 
+  const billingForm = document.getElementById('billing-settings-form');
+  const cfgRegularFeeType = document.getElementById('cfg-regular-fee-type');
+  const cfgRegularFeeValue = document.getElementById('cfg-regular-fee-value');
+  const cfgPremiumFeeType = document.getElementById('cfg-premium-fee-type');
+  const cfgPremiumFeeValue = document.getElementById('cfg-premium-fee-value');
+  const cfgRegularMaxPending = document.getElementById('cfg-regular-max-pending');
+  const cfgExpiryMinutes = document.getElementById('cfg-expiry-minutes');
+  const cfgMinNominal = document.getElementById('cfg-min-nominal');
+  const billingPreviewText = document.getElementById('billing-preview-text');
+  const billingFeedback = document.getElementById('billing-form-feedback');
+  const saveBillingBtn = document.getElementById('save-billing-btn');
+  const resetBillingBtn = document.getElementById('reset-billing-btn');
+
   let currentAdminUser = null;
   let cachedRecords = [];
   let isMutating = false;
@@ -93,6 +106,125 @@
     if (!adminFormFeedback) return;
     adminFormFeedback.hidden = true;
     adminFormFeedback.textContent = '';
+  }
+
+  function showBillingFeedback(message, type) {
+    if (!billingFeedback) return;
+    billingFeedback.textContent = message;
+    billingFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    billingFeedback.hidden = false;
+  }
+
+  function readBillingFormValues() {
+    return authApi.normalizeGatewaySettings({
+      regularFeeType: cfgRegularFeeType?.value || 'fixed',
+      regularFeeValue: cfgRegularFeeValue?.value,
+      premiumFeeType: cfgPremiumFeeType?.value || 'fixed',
+      premiumFeeValue: cfgPremiumFeeValue?.value,
+      regularMaxPending: cfgRegularMaxPending?.value,
+      invoiceExpiryMinutes: cfgExpiryMinutes?.value,
+      minNominal: cfgMinNominal?.value
+    });
+  }
+
+  function updateBillingPreview() {
+    if (!billingPreviewText) return;
+    const s = readBillingFormValues();
+    const sampleBase = 50000;
+    const regFee = authApi.calculateFeeAmount(sampleBase, s.regularFeeType, s.regularFeeValue);
+    const premFee = authApi.calculateFeeAmount(sampleBase, s.premiumFeeType, s.premiumFeeValue);
+    const regTotal = sampleBase + regFee;
+    const premTotal = sampleBase + premFee;
+    const quotaText = s.regularMaxPending === 0 ? 'Tanpa batas' : `${s.regularMaxPending} PENDING`;
+    billingPreviewText.textContent =
+      `Reguler: +Rp${regFee.toLocaleString('id-ID')} (Total Rp${regTotal.toLocaleString('id-ID')}, kuota ${quotaText}) · ` +
+      `Premium: +Rp${premFee.toLocaleString('id-ID')} (Total Rp${premTotal.toLocaleString('id-ID')}) · ` +
+      `Berlaku ${s.invoiceExpiryMinutes} menit · Min. Rp${s.minNominal.toLocaleString('id-ID')}`;
+  }
+
+  function populateBillingForm(settings) {
+    const s = authApi.normalizeGatewaySettings(settings);
+    if (cfgRegularFeeType) cfgRegularFeeType.value = s.regularFeeType;
+    if (cfgRegularFeeValue) cfgRegularFeeValue.value = String(s.regularFeeValue);
+    if (cfgPremiumFeeType) cfgPremiumFeeType.value = s.premiumFeeType;
+    if (cfgPremiumFeeValue) cfgPremiumFeeValue.value = String(s.premiumFeeValue);
+    if (cfgRegularMaxPending) cfgRegularMaxPending.value = String(s.regularMaxPending);
+    if (cfgExpiryMinutes) cfgExpiryMinutes.value = String(s.invoiceExpiryMinutes);
+    if (cfgMinNominal) cfgMinNominal.value = String(s.minNominal);
+    updateBillingPreview();
+  }
+
+  [
+    cfgRegularFeeType, cfgRegularFeeValue,
+    cfgPremiumFeeType, cfgPremiumFeeValue,
+    cfgRegularMaxPending, cfgExpiryMinutes, cfgMinNominal
+  ].forEach((el) => {
+    el?.addEventListener('input', updateBillingPreview);
+    el?.addEventListener('change', updateBillingPreview);
+  });
+
+  if (resetBillingBtn) {
+    resetBillingBtn.addEventListener('click', () => {
+      populateBillingForm(authApi.defaultGatewaySettings);
+      if (billingFeedback) billingFeedback.hidden = true;
+    });
+  }
+
+  async function loadBillingSettingsForm() {
+    const res = await authApi.loadGatewaySettings(currentAdminUser);
+    populateBillingForm(res.settings);
+  }
+
+  if (billingForm) {
+    billingForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!currentAdminUser || isMutating) return;
+
+      const s = readBillingFormValues();
+      const payload = {
+        ...s,
+        updatedAt: Date.now(),
+        updatedBy: currentAdminUser.email || authApi.adminEmail
+      };
+
+      if (billingFeedback) billingFeedback.hidden = true;
+      isMutating = true;
+      if (saveBillingBtn) {
+        saveBillingBtn.disabled = true;
+        saveBillingBtn.textContent = 'Menyimpan Pengaturan...';
+      }
+
+      try {
+        const authQuery = await getAuthQuery();
+        const res = await fetch(`${authApi.dbUrl}/gateway_settings.json${authQuery}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          let reason = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
+          } catch {
+            // ignore
+          }
+          showBillingFeedback(`Gagal menyimpan aturan tagihan: ${reason}. Pastikan rules gateway_settings mengizinkan admin menulis.`, 'error');
+          return;
+        }
+        authApi.setGatewaySettingsLocal(payload);
+        populateBillingForm(payload);
+        showBillingFeedback('Pengaturan tagihan per invoice berhasil disimpan dan langsung berlaku untuk semua merchant.', 'success');
+      } catch {
+        showBillingFeedback('Gagal terhubung ke Firebase saat menyimpan pengaturan tagihan.', 'error');
+      } finally {
+        isMutating = false;
+        if (saveBillingBtn) {
+          saveBillingBtn.disabled = false;
+          saveBillingBtn.textContent = 'Simpan Pengaturan Tagihan';
+        }
+      }
+    });
   }
 
   function setListViewState(mode, errorText) {
@@ -477,6 +609,7 @@
     }
     if (firstUnlock) {
       loadPremiumAccounts();
+      loadBillingSettingsForm();
     }
   });
 

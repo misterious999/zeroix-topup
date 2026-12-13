@@ -443,6 +443,32 @@
     });
   });
 
+  /* Billing Rules from Admin Utama (/gateway_settings) */
+  function getBillingSettings() {
+    if (authApi.getGatewaySettings) return authApi.getGatewaySettings();
+    return {
+      regularFeeType: 'fixed',
+      regularFeeValue: 1000,
+      premiumFeeType: 'fixed',
+      premiumFeeValue: 0,
+      regularMaxPending: 5,
+      invoiceExpiryMinutes: 15,
+      minNominal: 1000
+    };
+  }
+
+  function getFeeForAmount(baseAmount) {
+    if (authApi.calculateInvoiceFee) {
+      return authApi.calculateInvoiceFee(baseAmount, state.role, getBillingSettings());
+    }
+    return isPremium() ? 0 : 1000;
+  }
+
+  function formatFeeTierSummary(feeType, feeValue) {
+    if (authApi.formatFeeRuleLabel) return authApi.formatFeeRuleLabel(feeType, feeValue);
+    return feeType === 'percent' ? `${feeValue}%` : formatRupiah(feeValue);
+  }
+
   /* Provider Mode & Cloudflare Worker API Helpers */
   function getSelectedProvider() {
     return gwProviderSelect?.value || 'static';
@@ -456,9 +482,11 @@
   function updateProviderUI() {
     const isJago = isJagoProvider();
     const isLive = getSelectedProvider() === 'jagobayar-live';
+    const settings = getBillingSettings();
+    const minVal = isJago ? Math.max(100, settings.minNominal) : settings.minNominal;
     if (staticQrisConfigBox) staticQrisConfigBox.hidden = isJago;
     if (checkJagoMeBtn) checkJagoMeBtn.hidden = !isJago;
-    if (invAmountInput) invAmountInput.min = isJago ? '100' : '1000';
+    if (invAmountInput) invAmountInput.min = String(minVal);
 
     if (jagoWorkerStatus) {
       if (!isJago) {
@@ -541,20 +569,25 @@
     const rawAmount = parseInt(invAmountInput?.value || '0', 10);
     const base = Number.isNaN(rawAmount) || rawAmount < 0 ? 0 : rawAmount;
     const useUnique = Boolean(invUniqueCheck?.checked);
+    const settings = getBillingSettings();
+    const fee = getFeeForAmount(base);
+    const feeType = isPremium() ? settings.premiumFeeType : settings.regularFeeType;
+    const feeVal = isPremium() ? settings.premiumFeeValue : settings.regularFeeValue;
 
     if (summaryMerchant) summaryMerchant.textContent = state.user?.email || '-';
     if (summaryBase) summaryBase.textContent = formatRupiah(base);
 
+    const feeLabel = feeType === 'percent'
+      ? `${formatRupiah(fee)} (${feeVal}%)`
+      : (fee === 0 && isPremium() ? 'Rp0 (Premium)' : formatRupiah(fee));
+    if (summaryFee) summaryFee.textContent = feeLabel;
+
     if (isJagoProvider()) {
-      const modeLabel = getSelectedProvider() === 'jagobayar-live' ? 'JagoBayar Live' : 'JagoBayar Sandbox';
-      if (summaryFee) summaryFee.textContent = `Sesuai ${modeLabel}`;
       if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis oleh JagoBayar' : 'Nonaktif (nominal pas)';
-      if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base)} (+ kode server)` : 'Rp0';
+      if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode server)` : 'Rp0';
       return;
     }
 
-    const fee = isPremium() ? 0 : 1000;
-    if (summaryFee) summaryFee.textContent = isPremium() ? 'Rp0 (Premium)' : formatRupiah(fee);
     if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis 3 digit (101-999)' : 'Nonaktif (Rp0)';
     if (summaryTotal) summaryTotal.textContent = base > 0 ? formatRupiah(base + fee) + (useUnique ? ' + kode unik' : '') : 'Rp0';
   }
@@ -642,8 +675,9 @@
         return;
       }
 
+      const billing = getBillingSettings();
       const baseAmount = parseInt(invAmountInput?.value || '0', 10);
-      const minNominal = provider === 'static' ? 1000 : 100;
+      const minNominal = provider === 'static' ? billing.minNominal : Math.max(100, billing.minNominal);
       if (Number.isNaN(baseAmount) || baseAmount < minNominal) {
         showBoxFeedback(invoiceFeedback, `Nominal pokok minimal ${formatRupiah(minNominal)}.`, 'error');
         invAmountInput?.focus();
@@ -652,10 +686,16 @@
 
       const invoices = loadInvoices();
       const pendingCount = invoices.filter((i) => i.status === 'PENDING').length;
-      if (!isPremium() && pendingCount >= 5) {
-        showBoxFeedback(invoiceFeedback, 'Merchant Reguler dibatasi maksimal 5 invoice PENDING. Lunasi atau bersihkan invoice lama, atau gunakan akun Role Premium.', 'error');
+      if (!isPremium() && billing.regularMaxPending > 0 && pendingCount >= billing.regularMaxPending) {
+        showBoxFeedback(
+          invoiceFeedback,
+          `Merchant Reguler dibatasi maksimal ${billing.regularMaxPending} invoice PENDING. Lunasi atau bersihkan invoice lama, atau gunakan akun Role Premium.`,
+          'error'
+        );
         return;
       }
+
+      const fee = getFeeForAmount(baseAmount);
 
       if (provider === 'jagobayar-test' || provider === 'jagobayar-live') {
         const mode = provider === 'jagobayar-live' ? 'live' : 'test';
@@ -672,6 +712,8 @@
             body: {
               mode,
               amount: baseAmount,
+              fee,
+              expires_in: billing.invoiceExpiryMinutes,
               reference_id: uniqueRef,
               description: orderRef,
               customer_name: state.user.displayName || state.user.email || 'Pembeli',
@@ -703,7 +745,6 @@
         return;
       }
 
-      const fee = isPremium() ? 0 : 1000;
       const uniqueCode = invUniqueCheck?.checked ? pickUniqueCode(baseAmount + fee, invoices) : 0;
       const totalAmount = baseAmount + fee + uniqueCode;
       const dynamicQris = convertStaticQrisToDynamic(qrisStr, totalAmount);
@@ -728,7 +769,7 @@
         dynamicQris,
         status: 'PENDING',
         createdAt: now,
-        expiresAt: now + 15 * 60 * 1000,
+        expiresAt: now + billing.invoiceExpiryMinutes * 60 * 1000,
         paidAt: null,
         paidByListener: ''
       };
@@ -1229,16 +1270,20 @@
     if (gwAdminLink) gwAdminLink.hidden = !isAdmin;
 
     if (premiumBanner && premiumBannerTitle && premiumBannerDesc) {
+      const billing = getBillingSettings();
+      const premRule = formatFeeTierSummary(billing.premiumFeeType, billing.premiumFeeValue);
+      const regRule = formatFeeTierSummary(billing.regularFeeType, billing.regularFeeValue);
+      const quotaText = billing.regularMaxPending === 0 ? 'tanpa batas' : `maksimal ${billing.regularMaxPending} invoice PENDING`;
       premiumBanner.classList.toggle('is-standard', !premiumActive);
       if (premiumActive) {
         premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Merchant Premium Aktif)' : 'Status: Merchant Premium Aktif';
-        premiumBannerDesc.textContent = 'Biaya layanan gateway Rp0 per invoice dan kuota tagihan PENDING tanpa batas.';
+        premiumBannerDesc.textContent = `Biaya layanan gateway ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit, kuota tagihan PENDING tanpa batas.`;
       } else if (isExpired) {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler (Masa Premium Berakhir)';
-        premiumBannerDesc.textContent = 'Timer masa aktif Premium habis. Hubungi administrator untuk memperpanjang durasi.';
+        premiumBannerDesc.textContent = `Timer masa aktif Premium habis. Tarif Reguler (${regRule} per invoice, ${quotaText}) berlaku hingga diperpanjang admin.`;
       } else {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler';
-        premiumBannerDesc.textContent = 'Biaya gateway simulasi Rp1.000 per invoice (maksimal 5 invoice PENDING). Merchant Premium mendapat biaya Rp0 dan kuota tanpa batas.';
+        premiumBannerDesc.textContent = `Biaya layanan ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Merchant Premium mendapat tarif ${premRule}.`;
       }
     }
 

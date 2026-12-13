@@ -120,9 +120,9 @@
           </div>
 
           <div class="section-head">
-            <h1 class="section-title">Manajemen Role Merchant Premium</h1>
+            <h1 class="section-title">Kontrol Admin Utama &amp; Tagihan Invoice</h1>
             <p class="section-desc">
-              Tambah, lihat, perpanjang, atau hapus akun Google (Gmail) yang ditandai sebagai <strong>Merchant Premium</strong> untuk mendapatkan biaya gateway Rp0 dan kuota invoice tanpa batas.
+              Kelola akun <strong>Merchant Premium</strong> beserta timer masa aktifnya, dan atur biaya serta batas tagihan per invoice secara custom untuk seluruh pengguna.
             </p>
           </div>
 
@@ -221,6 +221,73 @@
               <ul id="premium-list" class="admin-list" hidden></ul>
             </div>
           </div>
+
+          <form id="billing-settings-form" class="surface-card admin-form-card" style="margin-top:28px;" novalidate>
+            <div class="admin-list-head">
+              <div>
+                <h2 class="review-card-heading">Pengaturan Tagihan per Invoice (Custom)</h2>
+                <p class="section-desc" style="margin:4px 0 0;">
+                  Atur biaya layanan gateway per invoice (nominal tetap atau persentase), kuota tagihan PENDING, dan masa berlaku untuk semua merchant.
+                </p>
+              </div>
+              <button type="button" id="reset-billing-btn" class="btn-mini">Reset Default</button>
+            </div>
+
+            <div class="form-row-two">
+              <div class="field-group">
+                <label for="cfg-regular-fee-type" class="field-label">Tipe Biaya Merchant Reguler</label>
+                <select id="cfg-regular-fee-type" class="text-input">
+                  <option value="fixed">Nominal Tetap (Rp)</option>
+                  <option value="percent">Persentase (%)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="cfg-regular-fee-value" class="field-label">Nilai Biaya Reguler (Rp atau %)</label>
+                <input type="number" id="cfg-regular-fee-value" class="text-input" min="0" max="1000000" step="any" value="1000" required>
+              </div>
+            </div>
+
+            <div class="form-row-two">
+              <div class="field-group">
+                <label for="cfg-premium-fee-type" class="field-label">Tipe Biaya Merchant Premium</label>
+                <select id="cfg-premium-fee-type" class="text-input">
+                  <option value="fixed">Nominal Tetap (Rp)</option>
+                  <option value="percent">Persentase (%)</option>
+                </select>
+              </div>
+              <div class="field-group">
+                <label for="cfg-premium-fee-value" class="field-label">Nilai Biaya Premium (Rp atau %)</label>
+                <input type="number" id="cfg-premium-fee-value" class="text-input" min="0" max="1000000" step="any" value="0" required>
+              </div>
+            </div>
+
+            <div class="form-row-two">
+              <div class="field-group">
+                <label for="cfg-regular-max-pending" class="field-label">Maks. Invoice PENDING Reguler (0 = Tanpa Batas)</label>
+                <input type="number" id="cfg-regular-max-pending" class="text-input" min="0" max="1000" step="1" value="5" required>
+              </div>
+              <div class="field-group">
+                <label for="cfg-expiry-minutes" class="field-label">Masa Berlaku Tagihan (Menit, 1-1440)</label>
+                <input type="number" id="cfg-expiry-minutes" class="text-input" min="1" max="1440" step="1" value="15" required>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="cfg-min-nominal" class="field-label">Nominal Pokok Minimal per Invoice (Rp)</label>
+              <input type="number" id="cfg-min-nominal" class="text-input" min="100" max="1000000" step="100" value="1000" required>
+            </div>
+
+            <div class="receipt-box">
+              <span class="field-label">Simulasi Tagihan (Contoh Pokok Rp50.000):</span>
+              <p id="billing-preview-text" class="expiry-preview" style="margin-top:6px;color:var(--ink-primary);"></p>
+            </div>
+
+            <div id="billing-form-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+
+            <button type="submit" id="save-billing-btn" class="btn btn-primary">
+              Simpan Pengaturan Tagihan
+            </button>
+          </form>
         </div>
       </section>
     </div>

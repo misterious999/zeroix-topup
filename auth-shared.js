@@ -5,6 +5,16 @@
   let dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
   const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 
+  const DEFAULT_GATEWAY_SETTINGS = Object.freeze({
+    regularFeeType: 'fixed',
+    regularFeeValue: 1000,
+    premiumFeeType: 'fixed',
+    premiumFeeValue: 0,
+    regularMaxPending: 5,
+    invoiceExpiryMinutes: 15,
+    minNominal: 1000
+  });
+
   const state = {
     sdk: null,
     app: null,
@@ -13,6 +23,8 @@
     role: 'guest', // 'guest' | 'member' | 'premium' | 'admin'
     premiumExpiresAt: null,
     premiumExpired: false,
+    gatewaySettings: { ...DEFAULT_GATEWAY_SETTINGS },
+    gatewaySettingsLoaded: false,
     gatewayCaps: {
       jagobayarMode: 'test',
       sandboxAvailable: false,
@@ -26,6 +38,55 @@
     initPromise: null,
     listeners: new Set()
   };
+
+  function clampNum(val, min, max, fallback) {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function normalizeGatewaySettings(raw = {}) {
+    const rType = raw?.regularFeeType === 'percent' ? 'percent' : 'fixed';
+    const pType = raw?.premiumFeeType === 'percent' ? 'percent' : 'fixed';
+    const rValRaw = clampNum(raw?.regularFeeValue, 0, rType === 'percent' ? 50 : 1000000, DEFAULT_GATEWAY_SETTINGS.regularFeeValue);
+    const pValRaw = clampNum(raw?.premiumFeeValue, 0, pType === 'percent' ? 50 : 1000000, DEFAULT_GATEWAY_SETTINGS.premiumFeeValue);
+    return {
+      regularFeeType: rType,
+      regularFeeValue: rType === 'percent' ? Math.round(rValRaw * 100) / 100 : Math.round(rValRaw),
+      premiumFeeType: pType,
+      premiumFeeValue: pType === 'percent' ? Math.round(pValRaw * 100) / 100 : Math.round(pValRaw),
+      regularMaxPending: Math.round(clampNum(raw?.regularMaxPending, 0, 1000, DEFAULT_GATEWAY_SETTINGS.regularMaxPending)),
+      invoiceExpiryMinutes: Math.round(clampNum(raw?.invoiceExpiryMinutes, 1, 1440, DEFAULT_GATEWAY_SETTINGS.invoiceExpiryMinutes)),
+      minNominal: Math.round(clampNum(raw?.minNominal, 100, 1000000, DEFAULT_GATEWAY_SETTINGS.minNominal)),
+      updatedAt: raw?.updatedAt ? Number(raw.updatedAt) : null,
+      updatedBy: raw?.updatedBy ? String(raw.updatedBy) : ''
+    };
+  }
+
+  function calculateFeeAmount(baseAmount, feeType, feeValue) {
+    const base = Math.max(0, Number(baseAmount || 0));
+    const val = Math.max(0, Number(feeValue || 0));
+    if (feeType === 'percent') {
+      return base > 0 ? Math.round((base * val) / 100) : 0;
+    }
+    return Math.round(val);
+  }
+
+  function calculateInvoiceFee(baseAmount, role = state.role, settingsOverride = state.gatewaySettings) {
+    const s = settingsOverride || state.gatewaySettings;
+    const isPrem = isPremiumRole(role);
+    return calculateFeeAmount(
+      baseAmount,
+      isPrem ? s.premiumFeeType : s.regularFeeType,
+      isPrem ? s.premiumFeeValue : s.regularFeeValue
+    );
+  }
+
+  function formatFeeRuleLabel(feeType, feeValue) {
+    const val = Number(feeValue || 0);
+    if (feeType === 'percent') return `${val}%`;
+    return `Rp${Math.round(val).toLocaleString('id-ID')}`;
+  }
 
   function getWorkerUrl() {
     const fromGlobal = String(window.ZEROIX_WORKER_URL || '').trim();
@@ -178,13 +239,50 @@
     }
   }
 
+  async function loadGatewaySettings(userOverride = state.user) {
+    if (!dbUrl) return { ok: false, settings: state.gatewaySettings };
+    try {
+      const idToken = userOverride && typeof userOverride.getIdToken === 'function'
+        ? await userOverride.getIdToken()
+        : '';
+      const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
+      const res = await fetch(`${dbUrl}/gateway_settings.json${tokenQuery}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      if (!res.ok) {
+        return { ok: false, status: res.status, settings: state.gatewaySettings };
+      }
+      const data = await res.json();
+      if (data && typeof data === 'object') {
+        state.gatewaySettings = normalizeGatewaySettings(data);
+        state.gatewaySettingsLoaded = true;
+        if (state.resolved) notifyListeners();
+      }
+      return { ok: true, settings: state.gatewaySettings };
+    } catch {
+      return { ok: false, settings: state.gatewaySettings };
+    }
+  }
+
+  function setGatewaySettingsLocal(nextSettings) {
+    state.gatewaySettings = normalizeGatewaySettings(nextSettings);
+    state.gatewaySettingsLoaded = true;
+    if (state.resolved) notifyListeners();
+    return { ...state.gatewaySettings };
+  }
+
   async function refreshUserRole() {
     if (!state.user) {
       state.role = 'guest';
       notifyListeners();
       return state.role;
     }
-    state.role = await resolveUserRole(state.user);
+    const [nextRole] = await Promise.all([
+      resolveUserRole(state.user),
+      loadGatewaySettings(state.user)
+    ]);
+    state.role = nextRole;
     notifyListeners();
     return state.role;
   }
@@ -276,11 +374,17 @@
           let settled = false;
           authMod.onAuthStateChanged(auth, async (user) => {
             state.user = user || null;
-            state.role = user ? await resolveUserRole(user) : 'guest';
-            state.resolved = true;
             if (user) {
+              const [resolvedRole] = await Promise.all([
+                resolveUserRole(user),
+                loadGatewaySettings(user)
+              ]);
+              state.role = resolvedRole;
               saveGmailUserSilently(user, state.role);
+            } else {
+              state.role = 'guest';
             }
+            state.resolved = true;
             notifyListeners();
             if (!settled) {
               settled = true;
@@ -526,6 +630,14 @@
     },
     getWorkerUrl,
     getGatewayCapabilities: () => ({ ...state.gatewayCaps }),
+    getGatewaySettings: () => ({ ...state.gatewaySettings }),
+    defaultGatewaySettings: DEFAULT_GATEWAY_SETTINGS,
+    normalizeGatewaySettings,
+    calculateFeeAmount,
+    calculateInvoiceFee,
+    formatFeeRuleLabel,
+    loadGatewaySettings,
+    setGatewaySettingsLocal,
     getConfigError: () => state.configError,
     normalizeEmail,
     emailToKey,

@@ -363,15 +363,38 @@ async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
   return { ok: res.ok, status: res.status, data };
 }
 
-async function isPrivilegedForLive(caller, env) {
+async function isCallerPremiumOrAdmin(caller, env) {
+  if (!caller || !caller.email) return false;
   if (caller.email === ADMIN_EMAIL) return true;
-  if (String(env.JAGOBAYAR_OPEN_LIVE || '').toLowerCase() === 'true') return true;
   const key = emailToKey(caller.email);
   const res = await rtdbRequest(env, `premium_users/${encodeURIComponent(key)}`, {}, caller.idToken);
   if (!res.ok || !res.data) return false;
   if (String(res.data.email || '').trim().toLowerCase() !== caller.email) return false;
   const exp = res.data.expiresAt ? Number(res.data.expiresAt) : null;
   return !exp || Date.now() <= exp;
+}
+
+async function isPrivilegedForLive(caller, env) {
+  if (String(env.JAGOBAYAR_OPEN_LIVE || '').toLowerCase() === 'true') return true;
+  return isCallerPremiumOrAdmin(caller, env);
+}
+
+async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
+  const res = await rtdbRequest(env, 'gateway_settings', {}, caller?.idToken || '');
+  if (!res.ok || !res.data || typeof res.data !== 'object') {
+    return { fee: 0, expiryMinutes: null };
+  }
+  const s = res.data;
+  const isPrem = await isCallerPremiumOrAdmin(caller, env);
+  const feeType = isPrem ? s.premiumFeeType : s.regularFeeType;
+  const feeVal = Math.max(0, Number(isPrem ? s.premiumFeeValue : s.regularFeeValue) || 0);
+  const fee = feeType === 'percent'
+    ? Math.round((baseAmount * feeVal) / 100)
+    : Math.round(feeVal);
+  const expiryMinutes = s.invoiceExpiryMinutes
+    ? Math.min(1440, Math.max(1, parseInt(s.invoiceExpiryMinutes, 10) || 15))
+    : null;
+  return { fee, expiryMinutes };
 }
 
 async function resolveJagoBayarKey(requestedMode, caller, env) {
@@ -421,7 +444,7 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
     mode: order.test ? 'test' : 'live',
     orderRef: order.description || order.reference_id || existing.orderRef || 'Tagihan JagoBayar',
     channel: order.pay_method ? `JagoBayar (${String(order.pay_method).toUpperCase()})` : (existing.channel || 'JagoBayar QRIS'),
-    baseAmount: Number(order.amount ?? existing.baseAmount ?? 0),
+    baseAmount: Number(existing.baseAmount ?? order.amount ?? 0),
     fee: Number(existing.fee ?? 0),
     uniqueCode: Number(order.unique_code ?? existing.uniqueCode ?? 0),
     totalAmount: Number(order.total ?? existing.totalAmount ?? 0),
@@ -663,18 +686,25 @@ export default {
         // POST /jagobayar/orders
         if (request.method === 'POST' && pathname === '/jagobayar/orders') {
           const body = await request.json().catch(() => ({}));
-          const amount = parseInt(body.amount, 10);
-          if (Number.isNaN(amount) || amount < 100 || amount > 9999901) {
+          const baseAmount = parseInt(body.amount, 10);
+          if (Number.isNaN(baseAmount) || baseAmount < 100 || baseAmount > 9999901) {
             return jsonResponse({ ok: false, error: 'Nominal JagoBayar harus antara Rp100 sampai Rp9.999.901.' }, 400, corsHeaders);
           }
 
           const { mode, apiKey } = await resolveJagoBayarKey(body.mode, caller, env);
+          const serverBilling = await computeGatewayFeeFromSettings(caller, baseAmount, env);
+          const fee = serverBilling.fee;
+          const chargeAmount = baseAmount + fee;
+          if (chargeAmount < 100 || chargeAmount > 9999901) {
+            return jsonResponse({ ok: false, error: 'Total pokok + biaya melebihi batas JagoBayar (Rp9.999.901).' }, 400, corsHeaders);
+          }
+
           const safeRef = String(body.reference_id || `INV-${Date.now()}`)
             .replace(/[^a-zA-Z0-9._:#/-]/g, '-')
             .slice(0, 64);
 
           const payload = {
-            amount,
+            amount: chargeAmount,
             reference_id: safeRef,
             description: String(body.description || safeRef).slice(0, 200),
             customer_name: String(body.customer_name || caller.email || 'Pembeli').slice(0, 80),
@@ -685,9 +715,9 @@ export default {
               invoiceKey: safeRef
             }
           };
-          if (body.expires_in) {
-            const expMin = Math.min(1440, Math.max(1, parseInt(body.expires_in, 10) || 15));
-            payload.expires_in = expMin;
+          const reqExpiry = serverBilling.expiryMinutes || (body.expires_in ? Math.min(1440, Math.max(1, parseInt(body.expires_in, 10) || 15)) : null);
+          if (reqExpiry) {
+            payload.expires_in = reqExpiry;
           }
 
           const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders`, {
@@ -709,7 +739,8 @@ export default {
           }
 
           const invoice = normalizeJagoOrderToInvoice(jJson.data, {
-            fee: Number(body.fee || 0)
+            baseAmount,
+            fee
           });
           const invoiceKey = invoice.id;
 
