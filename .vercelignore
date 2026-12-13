@@ -4,3 +4,7 @@ Screenshot_*.jpg
 .git/
 DESIGN.md
 README.md
+cloudflare-worker/
+Jago-Bayar-Dokumentasi-API.pdf
+.dev.vars
+.env*

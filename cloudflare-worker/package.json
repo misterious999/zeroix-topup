@@ -1,0 +1,5 @@
+{
+  "name": "zeroix-gateway-worker",
+  "private": true,
+  "type": "module"
+}

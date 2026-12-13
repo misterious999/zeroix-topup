@@ -2,8 +2,14 @@
   'use strict';
 
   const authApi = window.ZeroixAuth;
-  const FIREBASE_DB_URL = authApi?.dbUrl || 'https://website--topup-default-rtdb.asia-southeast1.firebasedatabase.app';
-  const FIREBASE_COMMENTS_ENDPOINT = `${FIREBASE_DB_URL}/comments.json`;
+
+  async function resolveCommentsEndpoint() {
+    if (authApi?.ensureFirebaseAuth) {
+      await authApi.ensureFirebaseAuth();
+    }
+    const base = String(authApi?.dbUrl || '').trim().replace(/\/+$/, '');
+    return base ? `${base}/comments.json` : '';
+  }
 
   function navigateToDashboard(params = {}) {
     const dest = authApi ? authApi.buildDashboardUrl(params) : 'dashboard.html';
@@ -384,10 +390,12 @@
     setReviewsViewState('list');
   }
 
-  function startRealtimeReviewsStream() {
+  async function startRealtimeReviewsStream() {
     if (typeof window.EventSource !== 'function' || reviewsEventSource) return;
+    const endpoint = await resolveCommentsEndpoint();
+    if (!endpoint) return;
     try {
-      reviewsEventSource = new window.EventSource(FIREBASE_COMMENTS_ENDPOINT);
+      reviewsEventSource = new window.EventSource(endpoint);
       reviewsEventSource.addEventListener('put', () => loadReviews({ silent: true }));
       reviewsEventSource.addEventListener('patch', () => loadReviews({ silent: true }));
       reviewsEventSource.addEventListener('error', () => {
@@ -404,7 +412,13 @@
       setReviewsViewState('loading');
     }
     try {
-      const response = await fetch(FIREBASE_COMMENTS_ENDPOINT, {
+      const endpoint = await resolveCommentsEndpoint();
+      if (!endpoint) {
+        if (ratingSummaryText) ratingSummaryText.textContent = 'Menunggu URL Worker Cloudflare';
+        setReviewsViewState('error', 'Isi ZEROIX_WORKER_URL di firebase-config.js untuk memuat ulasan secara aman.');
+        return;
+      }
+      const response = await fetch(endpoint, {
         method: 'GET',
         headers: { Accept: 'application/json' }
       });
@@ -467,7 +481,12 @@
       }
 
       try {
-        const response = await fetch(FIREBASE_COMMENTS_ENDPOINT, {
+        const endpoint = await resolveCommentsEndpoint();
+        if (!endpoint) {
+          showReviewFormFeedback('Hubungkan ZEROIX_WORKER_URL di firebase-config.js terlebih dahulu.', 'error');
+          return;
+        }
+        const response = await fetch(endpoint, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

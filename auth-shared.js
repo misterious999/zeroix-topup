@@ -1,8 +1,8 @@
 (() => {
   'use strict';
 
-  const cfg = window.ZEROIX_FIREBASE_CONFIG || {};
-  const DB_URL = (cfg.databaseURL || 'https://website--topup-default-rtdb.asia-southeast1.firebasedatabase.app').replace(/\/+$/, '');
+  let cfg = { ...(window.ZEROIX_FIREBASE_CONFIG || {}) };
+  let dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
   const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 
   const state = {
@@ -13,10 +13,30 @@
     role: 'guest', // 'guest' | 'member' | 'premium' | 'admin'
     premiumExpiresAt: null,
     premiumExpired: false,
+    gatewayCaps: {
+      jagobayarMode: 'test',
+      sandboxAvailable: false,
+      liveAvailable: false,
+      webhookConfigured: false,
+      listenerConfigured: false
+    },
+    configError: '',
+    configLoaded: false,
     resolved: false,
     initPromise: null,
     listeners: new Set()
   };
+
+  function getWorkerUrl() {
+    const fromGlobal = String(window.ZEROIX_WORKER_URL || '').trim();
+    if (fromGlobal) return fromGlobal.replace(/\/+$/, '');
+    try {
+      const fromStorage = String(window.localStorage.getItem('zeroix_worker_url') || '').trim();
+      return fromStorage.replace(/\/+$/, '');
+    } catch {
+      return '';
+    }
+  }
 
   function formatRemainingCountdown(expiresAt) {
     if (!expiresAt) {
@@ -109,7 +129,7 @@
       const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
       const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
       const key = emailToKey(user.email);
-      const res = await fetch(`${DB_URL}/premium_users/${encodeURIComponent(key)}.json${tokenQuery}`, {
+      const res = await fetch(`${dbUrl}/premium_users/${encodeURIComponent(key)}.json${tokenQuery}`, {
         method: 'GET',
         headers: { Accept: 'application/json' }
       });
@@ -138,7 +158,7 @@
     try {
       const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
       const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
-      const endpoint = `${DB_URL}/users/${encodeURIComponent(user.uid)}.json${tokenQuery}`;
+      const endpoint = `${dbUrl}/users/${encodeURIComponent(user.uid)}.json${tokenQuery}`;
 
       await fetch(endpoint, {
         method: 'PATCH',
@@ -169,17 +189,64 @@
     return state.role;
   }
 
+  async function loadRemoteConfig() {
+    if (state.configLoaded && hasValidAuthConfig()) return true;
+    if (hasValidAuthConfig()) {
+      dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
+      state.configLoaded = true;
+      return true;
+    }
+
+    const workerUrl = getWorkerUrl();
+    if (!workerUrl) {
+      state.configError = 'missing-worker';
+      return false;
+    }
+
+    try {
+      const res = await fetch(`${workerUrl}/config`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !data?.firebase) {
+        state.configError = 'worker-config-error';
+        return false;
+      }
+      cfg = { ...data.firebase };
+      window.ZEROIX_FIREBASE_CONFIG = cfg;
+      dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
+      if (data.gateway && typeof data.gateway === 'object') {
+        state.gatewayCaps = { ...state.gatewayCaps, ...data.gateway };
+      }
+      state.configError = '';
+      state.configLoaded = true;
+      return hasValidAuthConfig();
+    } catch {
+      state.configError = 'worker-unreachable';
+      return false;
+    }
+  }
+
   function ensureFirebaseAuth() {
     if (state.initPromise) return state.initPromise;
 
-    if (!hasValidAuthConfig() || window.location.protocol === 'file:') {
-      state.resolved = true;
-      state.role = 'guest';
-      notifyListeners();
-      return Promise.resolve(state);
-    }
-
     state.initPromise = (async () => {
+      if (window.location.protocol === 'file:') {
+        state.resolved = true;
+        state.role = 'guest';
+        notifyListeners();
+        return state;
+      }
+
+      const ready = await loadRemoteConfig();
+      if (!ready || !hasValidAuthConfig()) {
+        state.resolved = true;
+        state.role = 'guest';
+        notifyListeners();
+        return state;
+      }
+
       try {
         const [appMod, authMod] = await Promise.all([
           import('https://www.gstatic.com/firebasejs/11.6.0/firebase-app.js'),
@@ -232,12 +299,16 @@
       err.code = 'zeroix/file-protocol';
       throw err;
     }
+    await ensureFirebaseAuth();
     if (!hasValidAuthConfig()) {
-      const err = new Error('missing-config');
-      err.code = 'zeroix/missing-config';
+      const err = new Error(state.configError || 'missing-config');
+      err.code = state.configError === 'missing-worker'
+        ? 'zeroix/missing-worker'
+        : state.configError === 'worker-unreachable'
+          ? 'zeroix/worker-unreachable'
+          : 'zeroix/missing-config';
       throw err;
     }
-    await ensureFirebaseAuth();
     if (!state.auth || !state.sdk) {
       const err = new Error('sdk-unavailable');
       err.code = 'zeroix/sdk-unavailable';
@@ -406,8 +477,14 @@
     if (code === 'zeroix/file-protocol') {
       return 'Login Google memerlukan server http://localhost atau https:// (tidak bisa melalui file://).';
     }
+    if (code === 'zeroix/missing-worker') {
+      return 'URL Cloudflare Worker belum disetel pada firebase-config.js (ZEROIX_WORKER_URL).';
+    }
+    if (code === 'zeroix/worker-unreachable') {
+      return 'Gagal menghubungi Cloudflare Worker /config. Periksa URL Worker dan ALLOWED_ORIGIN.';
+    }
     if (code === 'zeroix/missing-config') {
-      return 'Konfigurasi Firebase Auth belum lengkap di firebase-config.js.';
+      return 'Konfigurasi Firebase belum lengkap di Cloudflare Worker (/config).';
     }
     if (code === 'auth/popup-closed-by-user') {
       return 'Jendela pilihan akun Google ditutup sebelum selesai.';
@@ -434,9 +511,16 @@
   ensureFirebaseAuth();
 
   window.ZeroixAuth = {
-    dbUrl: DB_URL,
+    get dbUrl() {
+      return dbUrl;
+    },
     adminEmail: ADMIN_EMAIL,
-    config: cfg,
+    get config() {
+      return cfg;
+    },
+    getWorkerUrl,
+    getGatewayCapabilities: () => ({ ...state.gatewayCaps }),
+    getConfigError: () => state.configError,
     normalizeEmail,
     emailToKey,
     isAdminUser,

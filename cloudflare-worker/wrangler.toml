@@ -1,0 +1,26 @@
+name = "zeroix-gateway-worker"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Pisahkan dengan koma untuk beberapa domain (misal Vercel produksi + localhost pengujian)
+ALLOWED_ORIGIN = "https://zeroix-topup.vercel.app"
+# Mode default JagoBayar: "test" (Sandbox byr_test_...) atau "live" (Produksi byr_live_...)
+JAGOBAYAR_MODE = "test"
+# "false" agar mode live hanya dipakai Admin / Merchant Premium aktif
+JAGOBAYAR_OPEN_LIVE = "false"
+
+# Wajib set via Dashboard Cloudflare (Settings -> Variables and Secrets) atau `wrangler secret put`:
+# - FIREBASE_API_KEY
+# - FIREBASE_AUTH_DOMAIN
+# - FIREBASE_DATABASE_URL
+# - FIREBASE_PROJECT_ID
+# - FIREBASE_STORAGE_BUCKET
+# - FIREBASE_MESSAGING_SENDER_ID
+# - FIREBASE_APP_ID
+# - FIREBASE_MEASUREMENT_ID
+# - FIREBASE_RTDB_SECRET        (Database secret untuk update RTDB dari webhook)
+# - JAGOBAYAR_KEY_TEST          (API Key Sandbox byr_test_...)
+# - JAGOBAYAR_KEY_LIVE          (API Key Live byr_live_...)
+# - JAGOBAYAR_WEBHOOK_SECRET    (Webhook Secret JagoBayar whsec_...)
+# - QRIS_LISTENER_SECRET        (Opsional: secret untuk listener QRIS pribadi Android)

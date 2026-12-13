@@ -1,0 +1,617 @@
+// Cloudflare Worker Backend untuk Zeroix Gateway
+// Menyimpan seluruh API key & secret di Environment Cloudflare Workers (env),
+// tidak pernah menempel di repository atau file browser publik.
+
+const JAGOBAYAR_BASE_URL = 'https://jagobayar.id';
+const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
+const encoder = new TextEncoder();
+
+function parseAllowedOrigins(env) {
+  return String(env.ALLOWED_ORIGIN || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+function resolveCorsHeaders(request, env) {
+  const origin = request.headers.get('Origin') || '';
+  const allowed = parseAllowedOrigins(env);
+  let allowOrigin = '*';
+
+  if (allowed.length > 0 && !allowed.includes('*')) {
+    allowOrigin = allowed.includes(origin) ? origin : allowed[0];
+  } else if (origin) {
+    allowOrigin = origin;
+  }
+
+  return {
+    'Access-Control-Allow-Origin': allowOrigin,
+    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Listener-Secret',
+    'Access-Control-Max-Age': '86400',
+    'Vary': 'Origin'
+  };
+}
+
+function jsonResponse(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+      ...extraHeaders
+    }
+  });
+}
+
+function timingSafeEqualBytes(aBytes, bBytes) {
+  if (!(aBytes instanceof Uint8Array) || !(bBytes instanceof Uint8Array)) return false;
+  if (aBytes.length !== bBytes.length || aBytes.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < aBytes.length; i += 1) {
+    diff |= aBytes[i] ^ bBytes[i];
+  }
+  return diff === 0;
+}
+
+function hexToBytes(hexStr) {
+  const clean = String(hexStr || '').trim().toLowerCase();
+  if (!/^[0-9a-f]+$/.test(clean) || clean.length % 2 !== 0) return null;
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+async function verifyHmacSha256Hex(rawBytes, secret, givenHex) {
+  if (!secret || !givenHex) return false;
+  const givenBytes = hexToBytes(givenHex);
+  if (!givenBytes) return false;
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(String(secret)),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign('HMAC', cryptoKey, rawBytes);
+  return timingSafeEqualBytes(new Uint8Array(sigBuf), givenBytes);
+}
+
+function getFirebasePublicConfig(env) {
+  return {
+    apiKey: String(env.FIREBASE_API_KEY || '').trim(),
+    authDomain: String(env.FIREBASE_AUTH_DOMAIN || '').trim(),
+    databaseURL: String(env.FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, ''),
+    projectId: String(env.FIREBASE_PROJECT_ID || '').trim(),
+    storageBucket: String(env.FIREBASE_STORAGE_BUCKET || '').trim(),
+    messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+    appId: String(env.FIREBASE_APP_ID || '').trim(),
+    measurementId: String(env.FIREBASE_MEASUREMENT_ID || '').trim()
+  };
+}
+
+function hasCompleteFirebaseConfig(fb) {
+  return Boolean(fb.apiKey && fb.authDomain && fb.databaseURL && fb.projectId && fb.appId);
+}
+
+function emailToKey(email) {
+  const clean = String(email || '').trim().toLowerCase();
+  const bytes = encoder.encode(clean);
+  let binary = '';
+  bytes.forEach((b) => {
+    binary += String.fromCharCode(b);
+  });
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function verifyFirebaseCaller(request, env) {
+  const fb = getFirebasePublicConfig(env);
+  if (!fb.apiKey) {
+    throw { status: 503, error: 'FIREBASE_API_KEY belum dikonfigurasi di Cloudflare Worker.' };
+  }
+  const authHeader = request.headers.get('Authorization') || '';
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const idToken = match ? match[1].trim() : '';
+  if (!idToken) {
+    throw { status: 401, error: 'Token login Google diperlukan.' };
+  }
+
+  const res = await fetch(
+    `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(fb.apiKey)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ idToken })
+    }
+  );
+  if (!res.ok) {
+    throw { status: 401, error: 'Sesi Google tidak valid atau kedaluwarsa.' };
+  }
+  const data = await res.json();
+  const user = data?.users?.[0];
+  if (!user || !user.localId) {
+    throw { status: 401, error: 'Akun Google tidak ditemukan.' };
+  }
+  return {
+    uid: user.localId,
+    email: String(user.email || '').trim().toLowerCase(),
+    idToken
+  };
+}
+
+function getRtdbAuthQuery(env, fallbackIdToken = '') {
+  const token = String(env.FIREBASE_RTDB_SECRET || fallbackIdToken || '').trim();
+  return token ? `?auth=${encodeURIComponent(token)}` : '';
+}
+
+async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
+  const fb = getFirebasePublicConfig(env);
+  if (!fb.databaseURL) return { ok: false, status: 503, data: null };
+  const cleanPath = String(path || '').replace(/^\/+/, '');
+  const authQ = getRtdbAuthQuery(env, fallbackIdToken);
+  const url = `${fb.databaseURL}/${cleanPath}.json${authQ}`;
+  const res = await fetch(url, {
+    method: options.method || 'GET',
+    headers: {
+      Accept: 'application/json',
+      ...(options.body ? { 'Content-Type': 'application/json' } : {})
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined
+  });
+  let data = null;
+  try {
+    data = await res.json();
+  } catch {
+    data = null;
+  }
+  return { ok: res.ok, status: res.status, data };
+}
+
+async function isPrivilegedForLive(caller, env) {
+  if (caller.email === ADMIN_EMAIL) return true;
+  if (String(env.JAGOBAYAR_OPEN_LIVE || '').toLowerCase() === 'true') return true;
+  const key = emailToKey(caller.email);
+  const res = await rtdbRequest(env, `premium_users/${encodeURIComponent(key)}`, {}, caller.idToken);
+  if (!res.ok || !res.data) return false;
+  if (String(res.data.email || '').trim().toLowerCase() !== caller.email) return false;
+  const exp = res.data.expiresAt ? Number(res.data.expiresAt) : null;
+  return !exp || Date.now() <= exp;
+}
+
+async function resolveJagoBayarKey(requestedMode, caller, env) {
+  const defaultMode = String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test';
+  const mode = requestedMode === 'live' ? 'live' : requestedMode === 'test' ? 'test' : defaultMode;
+
+  if (mode === 'live') {
+    if (!env.JAGOBAYAR_KEY_LIVE) {
+      throw { status: 503, error: 'JAGOBAYAR_KEY_LIVE belum dipasang di Cloudflare Worker Secrets.' };
+    }
+    if (caller) {
+      const allowed = await isPrivilegedForLive(caller, env);
+      if (!allowed) {
+        throw {
+          status: 403,
+          error: 'Mode Live JagoBayar hanya tersedia untuk Admin Utama atau Merchant Premium aktif. Gunakan mode Sandbox (Test).'
+        };
+      }
+    }
+    return { mode: 'live', apiKey: String(env.JAGOBAYAR_KEY_LIVE).trim() };
+  }
+
+  if (!env.JAGOBAYAR_KEY_TEST) {
+    throw { status: 503, error: 'JAGOBAYAR_KEY_TEST belum dipasang di Cloudflare Worker Secrets.' };
+  }
+  return { mode: 'test', apiKey: String(env.JAGOBAYAR_KEY_TEST).trim() };
+}
+
+function mapJagoStatusToZeroix(status) {
+  const s = String(status || 'pending').toLowerCase();
+  if (s === 'paid') return 'PAID';
+  if (s === 'expired') return 'EXPIRED';
+  if (s === 'cancelled') return 'CANCELLED';
+  return 'PENDING';
+}
+
+function normalizeJagoOrderToInvoice(order, existing = {}) {
+  const createdMs = order.created_at ? Date.parse(order.created_at) : (existing.createdAt || Date.now());
+  const expiresMs = order.expires_at ? Date.parse(order.expires_at) : (existing.expiresAt || createdMs + 15 * 60 * 1000);
+  const paidMs = order.paid_at ? Date.parse(order.paid_at) : (existing.paidAt || null);
+  const zeroixStatus = mapJagoStatusToZeroix(order.status);
+
+  return {
+    id: order.reference_id || existing.id || order.id,
+    jagoOrderId: order.id || existing.jagoOrderId || '',
+    provider: 'jagobayar',
+    mode: order.test ? 'test' : 'live',
+    orderRef: order.description || order.reference_id || existing.orderRef || 'Tagihan JagoBayar',
+    channel: order.pay_method ? `JagoBayar (${String(order.pay_method).toUpperCase()})` : (existing.channel || 'JagoBayar QRIS'),
+    baseAmount: Number(order.amount ?? existing.baseAmount ?? 0),
+    fee: Number(existing.fee ?? 0),
+    uniqueCode: Number(order.unique_code ?? existing.uniqueCode ?? 0),
+    totalAmount: Number(order.total ?? existing.totalAmount ?? 0),
+    dynamicQris: order.qris_string || '',
+    qrImageUrl: order.qr_image_url || '',
+    checkoutUrl: order.checkout_url || existing.checkoutUrl || '',
+    receiptUrl: order.receipt_url || existing.receiptUrl || '',
+    transactionId: order.transaction_id || existing.transactionId || '',
+    issuer: order.issuer || existing.issuer || '',
+    paidBy: order.paid_by || existing.paidBy || '',
+    paidByListener: zeroixStatus === 'PAID'
+      ? `JagoBayar (${order.paid_by || 'detector'}${order.issuer ? ` · ${order.issuer}` : ''})`
+      : (existing.paidByListener || ''),
+    status: zeroixStatus,
+    createdAt: Number.isNaN(createdMs) ? Date.now() : createdMs,
+    expiresAt: Number.isNaN(expiresMs) ? Date.now() + 900000 : expiresMs,
+    paidAt: paidMs && !Number.isNaN(paidMs) ? paidMs : null
+  };
+}
+
+async function handleJagoBayarWebhook(request, env, corsHeaders) {
+  const secret = String(env.JAGOBAYAR_WEBHOOK_SECRET || '').trim();
+  if (!secret) {
+    return jsonResponse({ ok: false, error: 'JAGOBAYAR_WEBHOOK_SECRET belum dikonfigurasi.' }, 503, corsHeaders);
+  }
+
+  const rawBytes = new Uint8Array(await request.arrayBuffer());
+  const givenSig = request.headers.get('X-Signature') || request.headers.get('x-signature') || '';
+  const validSig = await verifyHmacSha256Hex(rawBytes, secret, givenSig);
+  if (!validSig) {
+    return jsonResponse({ ok: false, error: 'Invalid signature' }, 401, corsHeaders);
+  }
+
+  let payload = null;
+  try {
+    payload = JSON.parse(new TextDecoder().decode(rawBytes));
+  } catch {
+    return jsonResponse({ ok: false, error: 'Invalid JSON body' }, 400, corsHeaders);
+  }
+
+  const event = String(payload?.event || '');
+  const data = payload?.data;
+
+  // Event 'test' atau tanpa objek order -> balas 200 & abaikan (Dokumentasi Sec. 12)
+  if (event === 'test' || !data || !data.id) {
+    return jsonResponse({ ok: true, ignored: true, event }, 200, corsHeaders);
+  }
+
+  const eventKey = `${data.id}_${event}`.replace(/[.#$/[\]]/g, '_');
+  const seenRes = await rtdbRequest(env, `qris_webhook_events/${encodeURIComponent(eventKey)}`);
+  if (seenRes.ok && seenRes.data) {
+    return jsonResponse({ ok: true, duplicate: true }, 200, corsHeaders);
+  }
+
+  let uid = String(data.metadata?.merchantUid || '').trim();
+  let invoiceKey = String(data.metadata?.invoiceKey || data.reference_id || data.id).trim();
+
+  if (!uid) {
+    const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(data.id)}`);
+    if (idxRes.ok && idxRes.data) {
+      uid = idxRes.data.uid || '';
+      invoiceKey = idxRes.data.invoiceKey || invoiceKey;
+    }
+  }
+
+  if (uid && invoiceKey) {
+    const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`);
+    const existing = (curRes.ok && curRes.data) ? curRes.data : {};
+    const mapped = normalizeJagoOrderToInvoice(data, existing);
+    await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`, {
+      method: 'PUT',
+      body: mapped
+    });
+  }
+
+  await rtdbRequest(env, `qris_webhook_events/${encodeURIComponent(eventKey)}`, {
+    method: 'PUT',
+    body: { event, orderId: data.id, at: Date.now() }
+  });
+
+  return jsonResponse({ ok: true, event, orderId: data.id }, 200, corsHeaders);
+}
+
+async function handleCustomQrisListener(request, env, corsHeaders) {
+  const expectedSecret = String(env.QRIS_LISTENER_SECRET || '').trim();
+  if (!expectedSecret) {
+    return jsonResponse({ ok: false, error: 'QRIS_LISTENER_SECRET belum disetel di Cloudflare Worker.' }, 503, corsHeaders);
+  }
+
+  let body = {};
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ ok: false, error: 'Payload JSON tidak valid.' }, 400, corsHeaders);
+  }
+
+  const providedSecret = String(request.headers.get('X-Listener-Secret') || body.secret || '');
+  const valid = timingSafeEqualBytes(encoder.encode(providedSecret), encoder.encode(expectedSecret));
+  if (!valid) {
+    return jsonResponse({ ok: false, error: 'Secret listener tidak valid.' }, 401, corsHeaders);
+  }
+
+  const amount = Number(body.amount);
+  const merchantUid = String(body.merchantUid || '').trim();
+  const sender = String(body.sender || 'QRIS Listener').slice(0, 60);
+  if (!merchantUid || Number.isNaN(amount) || amount <= 0) {
+    return jsonResponse({ ok: false, error: 'Field merchantUid dan amount (> 0) wajib dikirim.' }, 400, corsHeaders);
+  }
+
+  const invRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(merchantUid)}`);
+  if (!invRes.ok) {
+    return jsonResponse({ ok: false, error: `Gagal membaca invoice dari Firebase (HTTP ${invRes.status}).` }, 502, corsHeaders);
+  }
+
+  const invoicesMap = invRes.data || {};
+  const now = Date.now();
+  const matchedEntry = Object.entries(invoicesMap).find(([, inv]) => (
+    inv &&
+    inv.status === 'PENDING' &&
+    Number(inv.totalAmount) === amount &&
+    (!inv.expiresAt || Number(inv.expiresAt) >= now)
+  ));
+
+  if (!matchedEntry) {
+    return jsonResponse({
+      ok: true,
+      matched: false,
+      amount,
+      message: 'Tidak ada invoice PENDING yang cocok dengan nominal tersebut.'
+    }, 200, corsHeaders);
+  }
+
+  const [invoiceKey, matchedInv] = matchedEntry;
+  const paidAt = Date.now();
+  const patchRes = await rtdbRequest(
+    env,
+    `qris_invoices/${encodeURIComponent(merchantUid)}/${encodeURIComponent(invoiceKey)}`,
+    {
+      method: 'PATCH',
+      body: { status: 'PAID', paidAt, paidByListener: sender }
+    }
+  );
+
+  if (!patchRes.ok) {
+    return jsonResponse({ ok: false, error: `Gagal memperbarui status invoice (HTTP ${patchRes.status}).` }, 502, corsHeaders);
+  }
+
+  return jsonResponse({
+    ok: true,
+    matched: true,
+    invoiceId: matchedInv.id || invoiceKey,
+    amount,
+    status: 'PAID',
+    paidAt
+  }, 200, corsHeaders);
+}
+
+export default {
+  async fetch(request, env) {
+    const corsHeaders = resolveCorsHeaders(request, env);
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: corsHeaders });
+    }
+
+    const url = new URL(request.url);
+    const pathname = url.pathname.replace(/\/+$/, '') || '/';
+
+    try {
+      // 1. Health Check
+      if (request.method === 'GET' && (pathname === '/' || pathname === '/health')) {
+        const fb = getFirebasePublicConfig(env);
+        return jsonResponse({
+          ok: true,
+          service: 'Zeroix Gateway Cloudflare Worker',
+          jagobayarMode: String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test',
+          configured: {
+            firebaseConfig: hasCompleteFirebaseConfig(fb),
+            rtdbSecret: Boolean(env.FIREBASE_RTDB_SECRET),
+            jagobayarTest: Boolean(env.JAGOBAYAR_KEY_TEST),
+            jagobayarLive: Boolean(env.JAGOBAYAR_KEY_LIVE),
+            jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
+            qrisListener: Boolean(env.QRIS_LISTENER_SECRET)
+          }
+        }, 200, corsHeaders);
+      }
+
+      // 2. Public Firebase Web App Config + Gateway Capabilities (tanpa expose secret)
+      if (request.method === 'GET' && pathname === '/config') {
+        const fb = getFirebasePublicConfig(env);
+        if (!hasCompleteFirebaseConfig(fb)) {
+          return jsonResponse({
+            ok: false,
+            error: 'Konfigurasi Firebase belum disetel di Environment Variables Cloudflare Worker.'
+          }, 503, corsHeaders);
+        }
+        return jsonResponse({
+          ok: true,
+          firebase: fb,
+          gateway: {
+            jagobayarMode: String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test',
+            sandboxAvailable: Boolean(env.JAGOBAYAR_KEY_TEST),
+            liveAvailable: Boolean(env.JAGOBAYAR_KEY_LIVE),
+            webhookConfigured: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
+            listenerConfigured: Boolean(env.QRIS_LISTENER_SECRET)
+          }
+        }, 200, corsHeaders);
+      }
+
+      // 3. JagoBayar Webhook Receiver (HMAC-SHA256 Raw Body)
+      if (request.method === 'POST' && pathname === '/jagobayar/webhook') {
+        return await handleJagoBayarWebhook(request, env, corsHeaders);
+      }
+
+      // 4. Custom QRIS Listener Webhook Receiver
+      if (request.method === 'POST' && pathname === '/qris-webhook') {
+        return await handleCustomQrisListener(request, env, corsHeaders);
+      }
+
+      // 5. Authenticated Merchant Routes (memerlukan Firebase ID Token Google)
+      if (pathname.startsWith('/jagobayar/')) {
+        const caller = await verifyFirebaseCaller(request, env);
+
+        // GET /jagobayar/me?mode=test|live
+        if (request.method === 'GET' && pathname === '/jagobayar/me') {
+          const reqMode = url.searchParams.get('mode') || '';
+          const { mode, apiKey } = await resolveJagoBayarKey(reqMode, caller, env);
+          const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/me`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+          });
+          const jData = await jRes.json().catch(() => ({}));
+          if (!jRes.ok) {
+            return jsonResponse({ ok: false, error: jData?.error || `JagoBayar HTTP ${jRes.status}`, code: jData?.code }, jRes.status, corsHeaders);
+          }
+          return jsonResponse({ ok: true, mode, data: jData }, 200, corsHeaders);
+        }
+
+        // POST /jagobayar/orders
+        if (request.method === 'POST' && pathname === '/jagobayar/orders') {
+          const body = await request.json().catch(() => ({}));
+          const amount = parseInt(body.amount, 10);
+          if (Number.isNaN(amount) || amount < 100 || amount > 9999901) {
+            return jsonResponse({ ok: false, error: 'Nominal JagoBayar harus antara Rp100 sampai Rp9.999.901.' }, 400, corsHeaders);
+          }
+
+          const { mode, apiKey } = await resolveJagoBayarKey(body.mode, caller, env);
+          const safeRef = String(body.reference_id || `INV-${Date.now()}`)
+            .replace(/[^a-zA-Z0-9._:#/-]/g, '-')
+            .slice(0, 64);
+
+          const payload = {
+            amount,
+            reference_id: safeRef,
+            description: String(body.description || safeRef).slice(0, 200),
+            customer_name: String(body.customer_name || caller.email || 'Pembeli').slice(0, 80),
+            unique_code: body.unique_code !== false,
+            metadata: {
+              merchantUid: caller.uid,
+              merchantEmail: caller.email,
+              invoiceKey: safeRef
+            }
+          };
+          if (body.expires_in) {
+            const expMin = Math.min(1440, Math.max(1, parseInt(body.expires_in, 10) || 15));
+            payload.expires_in = expMin;
+          }
+
+          const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders`, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              'Content-Type': 'application/json',
+              Accept: 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+          const jJson = await jRes.json().catch(() => ({}));
+          if (!jRes.ok || !jJson?.data) {
+            return jsonResponse({
+              ok: false,
+              error: jJson?.error || `Gagal membuat order JagoBayar (HTTP ${jRes.status}).`,
+              code: jJson?.code || 'jagobayar_error'
+            }, jRes.status || 502, corsHeaders);
+          }
+
+          const invoice = normalizeJagoOrderToInvoice(jJson.data, {
+            fee: Number(body.fee || 0)
+          });
+          const invoiceKey = invoice.id;
+
+          await Promise.all([
+            rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
+              method: 'PUT',
+              body: invoice
+            }, caller.idToken),
+            rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(jJson.data.id)}`, {
+              method: 'PUT',
+              body: { uid: caller.uid, invoiceKey }
+            }, caller.idToken)
+          ]);
+
+          return jsonResponse({ ok: true, mode, invoice, data: jJson.data }, jRes.status, corsHeaders);
+        }
+
+        // POST /jagobayar/orders/:id/simulate (khusus key test / sandbox)
+        const simMatch = pathname.match(/^\/jagobayar\/orders\/([^/]+)\/simulate$/);
+        if (request.method === 'POST' && simMatch) {
+          const orderId = decodeURIComponent(simMatch[1]);
+          const { apiKey } = await resolveJagoBayarKey('test', caller, env);
+          const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/simulate`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+          });
+          const jJson = await jRes.json().catch(() => ({}));
+          if (!jRes.ok || !jJson?.data) {
+            return jsonResponse({ ok: false, error: jJson?.error || `Gagal simulasi order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
+          }
+
+          const invKey = jJson.data.reference_id || orderId;
+          const mapped = normalizeJagoOrderToInvoice(jJson.data);
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
+            method: 'PUT',
+            body: mapped
+          }, caller.idToken);
+
+          return jsonResponse({ ok: true, invoice: mapped, data: jJson.data }, 200, corsHeaders);
+        }
+
+        // POST /jagobayar/orders/:id/cancel
+        const cancelMatch = pathname.match(/^\/jagobayar\/orders\/([^/]+)\/cancel$/);
+        if (request.method === 'POST' && cancelMatch) {
+          const orderId = decodeURIComponent(cancelMatch[1]);
+          const body = await request.json().catch(() => ({}));
+          const { apiKey } = await resolveJagoBayarKey(body.mode, caller, env);
+          const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+          });
+          const jJson = await jRes.json().catch(() => ({}));
+          if (!jRes.ok || !jJson?.data) {
+            return jsonResponse({ ok: false, error: jJson?.error || `Gagal membatalkan order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
+          }
+          const invKey = jJson.data.reference_id || orderId;
+          const mapped = normalizeJagoOrderToInvoice(jJson.data);
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
+            method: 'PUT',
+            body: mapped
+          }, caller.idToken);
+          return jsonResponse({ ok: true, invoice: mapped, data: jJson.data }, 200, corsHeaders);
+        }
+
+        // GET /jagobayar/orders/:id?mode=test|live
+        const orderMatch = pathname.match(/^\/jagobayar\/orders\/([^/]+)$/);
+        if (request.method === 'GET' && orderMatch) {
+          const orderId = decodeURIComponent(orderMatch[1]);
+          const reqMode = url.searchParams.get('mode') || '';
+          const { apiKey } = await resolveJagoBayarKey(reqMode, caller, env);
+          const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}`, {
+            method: 'GET',
+            headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+          });
+          const jJson = await jRes.json().catch(() => ({}));
+          if (!jRes.ok || !jJson?.data) {
+            return jsonResponse({ ok: false, error: jJson?.error || `Gagal memeriksa order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
+          }
+
+          const invKey = jJson.data.reference_id || orderId;
+          const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {}, caller.idToken);
+          const mapped = normalizeJagoOrderToInvoice(jJson.data, curRes.data || {});
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
+            method: 'PUT',
+            body: mapped
+          }, caller.idToken);
+
+          return jsonResponse({ ok: true, invoice: mapped, data: jJson.data }, 200, corsHeaders);
+        }
+      }
+
+      return jsonResponse({ ok: false, error: 'Endpoint tidak ditemukan.' }, 404, corsHeaders);
+    } catch (err) {
+      if (err && typeof err.status === 'number') {
+        return jsonResponse({ ok: false, error: err.error || 'Permintaan ditolak.' }, err.status, corsHeaders);
+      }
+      return jsonResponse({ ok: false, error: 'Kesalahan internal Cloudflare Worker.' }, 500, corsHeaders);
+    }
+  }
+};

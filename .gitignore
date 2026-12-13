@@ -4,3 +4,6 @@ Screenshot_*.jpg
 .DS_Store
 .vercel/
 node_modules/
+.dev.vars
+.env*
+.wrangler/
