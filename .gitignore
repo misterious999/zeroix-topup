@@ -7,3 +7,5 @@ node_modules/
 .dev.vars
 .env*
 .wrangler/
+CLOUDFLARE_SECRETS_LOCAL.txt
+*.local.txt

@@ -8,3 +8,5 @@ cloudflare-worker/
 Jago-Bayar-Dokumentasi-API.pdf
 .dev.vars
 .env*
+CLOUDFLARE_SECRETS_LOCAL.txt
+*.local.txt
