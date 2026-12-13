@@ -606,6 +606,8 @@ input:disabled {
 
 .text-input {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 46px;
   padding: 10px 14px;
   font-family: inherit;
@@ -626,6 +628,8 @@ input:disabled {
 .textarea-input {
   min-height: 92px;
   resize: vertical;
+  overflow-wrap: anywhere;
+  word-break: break-all;
 }
 
 .filter-group {
@@ -781,31 +785,40 @@ input:disabled {
 /* Interactive TopUp Workbench */
 .workbench-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
 
 .surface-card {
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-surface);
   border: var(--border-ink);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-md);
-  padding: 20px;
+  padding: 16px;
+}
+
+[role="tabpanel"] {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .service-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
   margin-bottom: 20px;
 }
 
 .service-tab {
-  min-height: 46px;
-  padding: 10px 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 44px;
+  padding: 10px 12px;
   font-family: inherit;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--ink-primary);
   background: var(--bg-canvas);
@@ -827,7 +840,7 @@ input:disabled {
 
 .form-row-two {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   margin-bottom: 16px;
 }
@@ -1259,12 +1272,14 @@ input:disabled {
 
 .review-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 20px;
   align-items: start;
 }
 
 .review-surface-card {
+  min-width: 0;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -1744,7 +1759,7 @@ input:disabled {
 
 .login-page-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 28px;
   align-items: center;
 }
@@ -2133,7 +2148,7 @@ input:disabled {
 /* Administrator Page */
 .admin-grid {
   display: grid;
-  grid-template-columns: 1fr;
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   align-items: start;
 }
@@ -2393,6 +2408,8 @@ input:disabled {
 .zx-select {
   position: relative;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
 }
 
 .zx-select.is-open {
@@ -2412,6 +2429,8 @@ input:disabled {
 
 .zx-select-trigger {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 44px;
   padding: 10px 14px;
   display: flex;
@@ -2419,7 +2438,7 @@ input:disabled {
   justify-content: space-between;
   gap: 10px;
   font-family: inherit;
-  font-size: 0.95rem;
+  font-size: 0.94rem;
   font-weight: 700;
   text-align: left;
   color: var(--ink-primary);
@@ -2442,9 +2461,11 @@ input:disabled {
 }
 
 .zx-select-trigger-text {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  flex: 1 1 auto;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 
 .zx-select-chevron {
@@ -2488,7 +2509,10 @@ input:disabled {
   font-family: inherit;
   font-size: 0.92rem;
   font-weight: 700;
+  line-height: 1.35;
   text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
   color: var(--ink-primary);
   background: transparent;
   border: 2px solid transparent;
@@ -2522,6 +2546,20 @@ input:disabled {
 @media (min-width: 640px) {
   .container {
     padding-inline: 28px;
+  }
+
+  .surface-card {
+    padding: 20px;
+  }
+
+  .service-tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .service-tab {
+    font-size: 0.92rem;
+    padding: 10px 8px;
   }
 
   .brand-mark {
