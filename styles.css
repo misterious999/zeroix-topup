@@ -2203,6 +2203,60 @@ input:disabled {
   background: var(--color-coral);
 }
 
+/* Duration Presets & Live Countdown Timer Pills */
+.duration-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.duration-chip {
+  min-height: 44px;
+  padding: 6px 12px;
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink-primary);
+}
+
+.duration-chip:hover {
+  background: #EAE8FF;
+}
+
+.duration-chip.is-active {
+  background: var(--accent-yellow);
+}
+
+.expiry-preview {
+  margin: 4px 0 0;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.timer-pill {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 6px;
+  padding: 4px 10px;
+  font-size: 0.82rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-primary);
+  background: #D3F9EE;
+  border: 2px solid var(--ink-primary);
+  border-radius: 8px;
+}
+
+.timer-pill.is-expired {
+  background: #FFE2DA;
+}
+
 /* Tablet Breakpoint (middle state >= 640px) */
 @media (min-width: 640px) {
   .container {

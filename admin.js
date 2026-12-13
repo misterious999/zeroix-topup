@@ -19,6 +19,9 @@
 
   const addPremiumForm = document.getElementById('add-premium-form');
   const premiumEmailInput = document.getElementById('premium-email-input');
+  const premiumDaysInput = document.getElementById('premium-days-input');
+  const durationChips = document.querySelectorAll('.duration-chip[data-days]');
+  const premiumExpiryPreview = document.getElementById('premium-expiry-preview');
   const premiumNoteInput = document.getElementById('premium-note-input');
   const adminFormFeedback = document.getElementById('admin-form-feedback');
   const addPremiumBtn = document.getElementById('add-premium-btn');
@@ -37,6 +40,47 @@
   let cachedRecords = [];
   let isMutating = false;
   let pendingDeleteKey = '';
+  let countdownInterval = null;
+
+  function getSelectedDays() {
+    const raw = parseInt(premiumDaysInput?.value || '30', 10);
+    if (Number.isNaN(raw) || raw < 1) return 0;
+    return Math.min(3650, raw);
+  }
+
+  function updateDurationUI() {
+    const days = getSelectedDays();
+    durationChips.forEach((chip) => {
+      chip.classList.toggle('is-active', Number(chip.dataset.days) === days);
+    });
+    if (premiumExpiryPreview) {
+      if (days < 1) {
+        premiumExpiryPreview.textContent = 'Masukkan minimal 1 hari durasi aktif.';
+      } else {
+        const expDate = new Date(Date.now() + days * 86400000);
+        premiumExpiryPreview.textContent = `Berakhir pada: ${expDate.toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          year: 'numeric',
+          hour: '2-digit',
+          minute: '2-digit'
+        })}`;
+      }
+    }
+  }
+
+  durationChips.forEach((chip) => {
+    chip.addEventListener('click', () => {
+      if (premiumDaysInput) {
+        premiumDaysInput.value = chip.dataset.days || '30';
+        updateDurationUI();
+      }
+    });
+  });
+
+  if (premiumDaysInput) {
+    premiumDaysInput.addEventListener('input', updateDurationUI);
+  }
 
   function showFormFeedback(message, type) {
     if (!adminFormFeedback) return;
@@ -101,11 +145,22 @@
       const dateStr = item.addedAt
         ? new Date(Number(item.addedAt)).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
         : '-';
+      const expStr = item.expiresAt
+        ? ` · Berakhir ${new Date(Number(item.expiresAt)).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })}`
+        : '';
       metaEl.textContent = item.note
-        ? `${item.note} · Ditambahkan ${dateStr}`
-        : `Ditambahkan ${dateStr}`;
+        ? `${item.note} · Ditambahkan ${dateStr}${expStr}`
+        : `Ditambahkan ${dateStr}${expStr}`;
 
-      info.append(emailEl, metaEl);
+      const timerPill = document.createElement('span');
+      const countdown = authApi.formatRemainingCountdown(item.expiresAt);
+      timerPill.className = `timer-pill${countdown.expired ? ' is-expired' : ''}`;
+      if (item.expiresAt) {
+        timerPill.dataset.expiresAt = String(item.expiresAt);
+      }
+      timerPill.textContent = countdown.text;
+
+      info.append(emailEl, metaEl, timerPill);
 
       const actions = document.createElement('div');
       actions.className = 'admin-item-actions';
@@ -130,6 +185,13 @@
 
         actions.append(confirmBtn, cancelBtn);
       } else {
+        const extendBtn = document.createElement('button');
+        extendBtn.type = 'button';
+        extendBtn.className = 'btn-mini';
+        extendBtn.textContent = '+30 Hari';
+        extendBtn.disabled = isMutating;
+        extendBtn.addEventListener('click', () => extendPremiumAccount(item, 30));
+
         const delBtn = document.createElement('button');
         delBtn.type = 'button';
         delBtn.className = 'btn-danger-mini';
@@ -138,7 +200,7 @@
           pendingDeleteKey = item.key;
           renderPremiumList();
         });
-        actions.appendChild(delBtn);
+        actions.append(extendBtn, delBtn);
       }
 
       li.append(info, actions);
@@ -183,6 +245,38 @@
     }
   }
 
+  async function extendPremiumAccount(item, addDays) {
+    if (!currentAdminUser || isMutating) return;
+    isMutating = true;
+    clearFormFeedback();
+    try {
+      const baseTime = item.expiresAt && Number(item.expiresAt) > Date.now()
+        ? Number(item.expiresAt)
+        : Date.now();
+      const newExpiresAt = baseTime + addDays * 86400000;
+      const authQuery = await getAuthQuery();
+      const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(item.key)}.json${authQuery}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          expiresAt: newExpiresAt,
+          durationDays: (Number(item.durationDays) || 0) + addDays
+        })
+      });
+      if (!res.ok) {
+        showFormFeedback(`Gagal memperpanjang ${item.email} (HTTP ${res.status}).`, 'error');
+        return;
+      }
+      showFormFeedback(`Durasi Premium ${item.email} ditambah ${addDays} hari.`, 'success');
+      await loadPremiumAccounts();
+    } catch {
+      showFormFeedback('Gagal memperpanjang durasi karena gangguan jaringan.', 'error');
+    } finally {
+      isMutating = false;
+      renderPremiumList();
+    }
+  }
+
   async function deletePremiumAccount(emailKey, emailLabel) {
     if (!currentAdminUser || isMutating) return;
     isMutating = true;
@@ -214,10 +308,17 @@
 
       const rawEmail = authApi.normalizeEmail(premiumEmailInput?.value || '');
       const note = (premiumNoteInput?.value || '').trim();
+      const durationDays = getSelectedDays();
 
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
         showFormFeedback('Masukkan alamat email Google yang valid.', 'error');
         premiumEmailInput?.focus();
+        return;
+      }
+
+      if (durationDays < 1) {
+        showFormFeedback('Durasi aktif Premium minimal 1 hari.', 'error');
+        premiumDaysInput?.focus();
         return;
       }
 
@@ -235,6 +336,8 @@
 
       try {
         const key = authApi.emailToKey(rawEmail);
+        const now = Date.now();
+        const expiresAt = now + durationDays * 86400000;
         const authQuery = await getAuthQuery();
         const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(key)}.json${authQuery}`, {
           method: 'PUT',
@@ -242,8 +345,10 @@
           body: JSON.stringify({
             email: rawEmail,
             note,
+            durationDays,
             addedBy: currentAdminUser.email || authApi.adminEmail,
-            addedAt: Date.now()
+            addedAt: now,
+            expiresAt
           })
         });
 
@@ -260,7 +365,9 @@
         }
 
         addPremiumForm.reset();
-        showFormFeedback(`Akun ${rawEmail} berhasil ditandai sebagai Akun Premium.`, 'success');
+        if (premiumDaysInput) premiumDaysInput.value = '30';
+        updateDurationUI();
+        showFormFeedback(`Akun ${rawEmail} ditandai sebagai Akun Premium selama ${durationDays} hari.`, 'success');
         await loadPremiumAccounts();
       } catch {
         showFormFeedback('Gagal menghubungi Firebase saat menyimpan akun Premium.', 'error');
@@ -270,6 +377,7 @@
           addPremiumBtn.disabled = false;
           addPremiumBtn.textContent = 'Tambahkan Role Premium';
         }
+        renderPremiumList();
       }
     });
   }
@@ -357,8 +465,25 @@
     if (adminGate) adminGate.hidden = true;
     if (adminWorkspace) adminWorkspace.hidden = false;
     renderAdminHeader(user);
+    updateDurationUI();
+    if (!countdownInterval) {
+      countdownInterval = window.setInterval(() => {
+        document.querySelectorAll('.timer-pill[data-expires-at]').forEach((el) => {
+          const countdown = authApi.formatRemainingCountdown(Number(el.dataset.expiresAt));
+          el.textContent = countdown.text;
+          el.classList.toggle('is-expired', countdown.expired);
+        });
+      }, 1000);
+    }
     if (firstUnlock) {
       loadPremiumAccounts();
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    if (countdownInterval) {
+      window.clearInterval(countdownInterval);
+      countdownInterval = null;
     }
   });
 })();

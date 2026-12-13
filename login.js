@@ -25,6 +25,7 @@
   const profileName = document.getElementById('auth-profile-name');
   const profileEmail = document.getElementById('auth-profile-email');
   const roleBadge = document.getElementById('auth-role-badge');
+  const premiumTimerBadge = document.getElementById('auth-premium-timer');
   const openAdminBtn = document.getElementById('open-admin-btn');
 
   let isBusy = false;
@@ -79,6 +80,22 @@
     if (roleBadge) {
       roleBadge.textContent = authApi.getRoleLabel(activeRole);
       roleBadge.className = `role-badge${isAdmin ? ' is-admin' : isPremium ? ' is-premium' : ''}`;
+    }
+    if (premiumTimerBadge) {
+      const exp = authApi.getPremiumExpiresAt ? authApi.getPremiumExpiresAt() : null;
+      const isExpired = authApi.isPremiumExpired ? authApi.isPremiumExpired() : false;
+      if (activeRole === 'premium') {
+        const c = authApi.formatRemainingCountdown(exp);
+        premiumTimerBadge.hidden = false;
+        premiumTimerBadge.className = `timer-pill${c.expired ? ' is-expired' : ''}`;
+        premiumTimerBadge.textContent = c.text;
+      } else if (isExpired && exp) {
+        premiumTimerBadge.hidden = false;
+        premiumTimerBadge.className = 'timer-pill is-expired';
+        premiumTimerBadge.textContent = 'Masa aktif Premium habis';
+      } else {
+        premiumTimerBadge.hidden = true;
+      }
     }
     if (openAdminBtn) {
       openAdminBtn.hidden = !isAdmin;

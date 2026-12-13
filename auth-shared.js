@@ -11,10 +11,40 @@
     auth: null,
     user: null,
     role: 'guest', // 'guest' | 'member' | 'premium' | 'admin'
+    premiumExpiresAt: null,
+    premiumExpired: false,
     resolved: false,
     initPromise: null,
     listeners: new Set()
   };
+
+  function formatRemainingCountdown(expiresAt) {
+    if (!expiresAt) {
+      return { expired: false, text: 'Tanpa batas waktu', daysLeft: Infinity };
+    }
+    const diffMs = Number(expiresAt) - Date.now();
+    if (diffMs <= 0) {
+      return { expired: true, text: 'Masa aktif habis', daysLeft: 0 };
+    }
+    const totalSec = Math.floor(diffMs / 1000);
+    const days = Math.floor(totalSec / 86400);
+    const hours = Math.floor((totalSec % 86400) / 3600);
+    const mins = Math.floor((totalSec % 3600) / 60);
+    const secs = totalSec % 60;
+    const pad = (n) => String(n).padStart(2, '0');
+    if (days > 0) {
+      return {
+        expired: false,
+        text: `Sisa ${days} hari ${pad(hours)}j ${pad(mins)}m ${pad(secs)}d`,
+        daysLeft: days
+      };
+    }
+    return {
+      expired: false,
+      text: `Sisa ${pad(hours)}j ${pad(mins)}m ${pad(secs)}d`,
+      daysLeft: 0
+    };
+  }
 
   function normalizeEmail(email) {
     return String(email || '').trim().toLowerCase();
@@ -70,6 +100,8 @@
   }
 
   async function resolveUserRole(user) {
+    state.premiumExpiresAt = null;
+    state.premiumExpired = false;
     if (!user) return 'guest';
     if (isAdminUser(user)) return 'admin';
 
@@ -84,6 +116,14 @@
       if (res.ok) {
         const record = await res.json();
         if (record && normalizeEmail(record.email) === normalizeEmail(user.email)) {
+          const exp = record.expiresAt ? Number(record.expiresAt) : null;
+          if (exp && Date.now() > exp) {
+            state.premiumExpiresAt = exp;
+            state.premiumExpired = true;
+            return 'member';
+          }
+          state.premiumExpiresAt = exp;
+          state.premiumExpired = false;
           return 'premium';
         }
       }
@@ -402,6 +442,7 @@
     isAdminUser,
     isPremiumRole,
     getRoleLabel,
+    formatRemainingCountdown,
     hasValidAuthConfig,
     ensureFirebaseAuth,
     refreshUserRole,
@@ -410,6 +451,8 @@
     subscribe,
     getUser: () => state.user,
     getRole: () => state.role,
+    getPremiumExpiresAt: () => state.premiumExpiresAt,
+    isPremiumExpired: () => state.premiumExpired,
     isResolved: () => state.resolved,
     buildTopUpUrl,
     getSafeNextUrl,

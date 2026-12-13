@@ -171,6 +171,7 @@
   const premiumBanner = document.getElementById('premium-banner');
   const premiumBannerTitle = document.getElementById('premium-banner-title');
   const premiumBannerDesc = document.getElementById('premium-banner-desc');
+  const premiumCountdownBadge = document.getElementById('premium-countdown-badge');
   const topupSignoutBtn = document.getElementById('topup-signout-btn');
 
   const serviceTabs = document.querySelectorAll('.service-tab');
@@ -860,12 +861,49 @@
     }
   }
 
+  let memberTimerInterval = null;
+
+  function updateTopupCountdownBadge() {
+    if (!premiumCountdownBadge) return;
+    const role = state.role;
+    const exp = authApi.getPremiumExpiresAt ? authApi.getPremiumExpiresAt() : null;
+    const isExpired = authApi.isPremiumExpired ? authApi.isPremiumExpired() : false;
+
+    if (role === 'admin') {
+      premiumCountdownBadge.hidden = false;
+      premiumCountdownBadge.className = 'timer-pill';
+      premiumCountdownBadge.textContent = 'Permanen (Pemilik Mutlak)';
+      return;
+    }
+
+    if (role === 'premium') {
+      const countdown = authApi.formatRemainingCountdown(exp);
+      premiumCountdownBadge.hidden = false;
+      premiumCountdownBadge.className = `timer-pill${countdown.expired ? ' is-expired' : ''}`;
+      premiumCountdownBadge.textContent = countdown.text;
+      if (countdown.expired) {
+        authApi.refreshUserRole();
+      }
+      return;
+    }
+
+    if (isExpired && exp) {
+      premiumCountdownBadge.hidden = false;
+      premiumCountdownBadge.className = 'timer-pill is-expired';
+      premiumCountdownBadge.textContent = 'Masa aktif Premium habis';
+      return;
+    }
+
+    premiumCountdownBadge.hidden = true;
+  }
+
   function renderMemberBar(user, role) {
     const displayName = user.displayName || user.email || 'Pengguna Google';
     const email = user.email || '-';
     const initialChar = (displayName.trim()[0] || 'G').toUpperCase();
     const isAdmin = role === 'admin' && authApi.isAdminUser(user);
     const isPremium = authApi.isPremiumRole(role);
+    const isExpired = authApi.isPremiumExpired ? authApi.isPremiumExpired() : false;
 
     if (memberName) memberName.textContent = `Halo, ${displayName}`;
     if (memberEmail) memberEmail.textContent = email;
@@ -884,10 +922,21 @@
       if (isPremium) {
         premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Premium Aktif)' : 'Status: Role Premium Aktif';
         premiumBannerDesc.textContent = 'Anda mendapat diskon otomatis 5% untuk semua nominal serta akses paket eksklusif Premium.';
+      } else if (isExpired) {
+        premiumBannerTitle.textContent = 'Status Akun: Reguler (Masa Premium Berakhir)';
+        premiumBannerDesc.textContent = 'Timer masa aktif Premium Anda telah habis. Hubungi administrator untuk memperpanjang durasi hari.';
       } else {
         premiumBannerTitle.textContent = 'Status Akun: Reguler';
         premiumBannerDesc.textContent = 'Akun yang ditandai sebagai Role Premium oleh administrator mendapat diskon otomatis 5% serta akses paket eksklusif.';
       }
+    }
+
+    updateTopupCountdownBadge();
+    if (!memberTimerInterval && role === 'premium') {
+      memberTimerInterval = window.setInterval(updateTopupCountdownBadge, 1000);
+    } else if (memberTimerInterval && role !== 'premium') {
+      window.clearInterval(memberTimerInterval);
+      memberTimerInterval = null;
     }
 
     if (user.photoURL && memberAvatarImg && memberAvatarInitials) {
@@ -905,6 +954,13 @@
       memberAvatarInitials.textContent = initialChar;
     }
   }
+
+  window.addEventListener('pagehide', () => {
+    if (memberTimerInterval) {
+      window.clearInterval(memberTimerInterval);
+      memberTimerInterval = null;
+    }
+  });
 
   if (topupSignoutBtn) {
     topupSignoutBtn.addEventListener('click', async () => {
