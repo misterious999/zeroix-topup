@@ -1719,19 +1719,6 @@ input:disabled {
   word-break: break-all;
 }
 
-.auth-sync-box {
-  padding: 10px 12px;
-  font-size: 0.88rem;
-  font-weight: 700;
-  background: #D3F9EE;
-  border: 2px solid var(--ink-primary);
-  border-radius: 10px;
-}
-
-.auth-sync-box.is-error {
-  background: #FFE2DA;
-}
-
 /* Tablet Breakpoint (middle state >= 640px) */
 @media (min-width: 640px) {
   .container {

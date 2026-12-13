@@ -1143,7 +1143,6 @@
   const authProfileInitials = document.getElementById('auth-profile-initials');
   const authProfileName = document.getElementById('auth-profile-name');
   const authProfileEmail = document.getElementById('auth-profile-email');
-  const authSyncStatus = document.getElementById('auth-sync-status');
 
   const authState = {
     sdk: null,
@@ -1247,9 +1246,7 @@
   }
 
   async function saveGmailUserToDatabase(user) {
-    if (!user || !authSyncStatus) return;
-    authSyncStatus.classList.remove('is-error');
-    authSyncStatus.textContent = 'Menyimpan data Gmail ke Firebase Realtime Database...';
+    if (!user) return;
 
     try {
       const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
@@ -1265,29 +1262,13 @@
         lastLoginAt: Date.now()
       };
 
-      const res = await fetch(userEndpoint, {
+      await fetch(userEndpoint, {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
       });
-
-      if (!res.ok) {
-        let reason = `HTTP ${res.status}`;
-        try {
-          const errJson = await res.json();
-          if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
-        } catch {
-          // ignore parse error
-        }
-        authSyncStatus.classList.add('is-error');
-        authSyncStatus.textContent = `Login berhasil, tetapi gagal menulis ke /users: ${reason}.`;
-        return;
-      }
-
-      authSyncStatus.textContent = `Data Gmail (${user.email}) tersimpan ke Firebase (/users).`;
     } catch {
-      authSyncStatus.classList.add('is-error');
-      authSyncStatus.textContent = 'Gagal menyinkronkan data Gmail ke Firebase karena gangguan jaringan.';
+      // Silent background sync; keep modal clean for public users
     }
   }
 
