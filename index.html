@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
-  <meta name="description" content="Zeroix TopUp: website TopUp game, pulsa reguler, dan paket data dengan gaya isometrik 3D taktil.">
+  <meta name="description" content="Zeroix TopUp: halaman utama website TopUp game, pulsa reguler, dan paket data dengan gaya isometrik 3D taktil.">
   <title>Zeroix TopUp | TopUp Game, Pulsa &amp; Paket Data</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -17,7 +17,7 @@
 
   <header class="site-header">
     <div class="container header-inner">
-      <a href="#hero" class="brand-mark" aria-label="Zeroix TopUp Beranda">
+      <a href="index.html" class="brand-mark" aria-label="Zeroix TopUp Beranda">
         <span class="brand-cube" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
             <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
@@ -31,21 +31,15 @@
       </a>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
+        <a href="#hero">Home</a>
         <a href="#katalog">Katalog</a>
-        <a href="#order">Pesan TopUp</a>
+        <a href="topup.html" data-topup-link="true">Halaman TopUp</a>
         <a href="#alur">Alur Pesan</a>
-        <a href="#pembayaran">Pembayaran</a>
         <a href="#ulasan">Ulasan</a>
       </nav>
 
       <div class="header-actions">
-        <button
-          type="button"
-          id="open-auth-btn"
-          class="auth-header-btn"
-          aria-haspopup="dialog"
-          aria-controls="auth-modal"
-        >
+        <a id="header-auth-link" href="login.html" class="auth-header-btn">
           <span id="header-auth-avatar" class="header-avatar-wrap" hidden>
             <img id="header-avatar-img" src="" alt="" width="24" height="24" class="header-avatar-img">
           </span>
@@ -56,7 +50,7 @@
             </svg>
           </span>
           <span id="header-auth-label">Masuk</span>
-        </button>
+        </a>
 
         <button
           type="button"
@@ -75,12 +69,13 @@
 
     <div id="mobile-nav" class="mobile-nav" hidden>
       <div class="container mobile-nav-links">
+        <a href="#hero">Home</a>
         <a href="#katalog">Katalog Layanan</a>
-        <a href="#order">Formulir TopUp</a>
+        <a href="topup.html" data-topup-link="true">Halaman TopUp</a>
         <a href="#alur">Alur Transaksi</a>
         <a href="#pembayaran">Metode Pembayaran</a>
         <a href="#ulasan">Ulasan Website</a>
-        <button type="button" id="mobile-auth-btn" class="mobile-nav-action">Masuk dengan Google</button>
+        <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
     </div>
   </header>
@@ -97,16 +92,16 @@
             Satu tempat untuk mengisi diamond game, pulsa semua operator, dan kuota internet dengan rincian nominal serta metode bayar yang jelas sebelum checkout.
           </p>
           <div class="hero-actions">
-            <a href="#order" class="btn btn-primary">
+            <a href="topup.html" id="hero-topup-cta" class="btn btn-primary" data-topup-link="true">
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path d="M6 6L14 14M14 14H7M14 14V7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <span>Mulai TopUp</span>
+              <span>Buka Halaman TopUp</span>
             </a>
-            <a href="#katalog" class="btn btn-secondary">Pilih Layanan</a>
+            <a href="#katalog" class="btn btn-secondary">Lihat Katalog</a>
           </div>
           <p class="prototype-note">
-            <strong>Status prototipe:</strong> Tampilan awal ini memakai daftar produk dan simulasi checkout contoh (belum terhubung ke gateway pembayaran).
+            <strong>Akses Halaman TopUp:</strong> Pengisian diamond, pulsa, dan kuota kini berada di halaman khusus yang terbuka setelah Anda masuk menggunakan akun Google.
           </p>
         </div>
 
@@ -188,7 +183,7 @@
         <div class="section-head-split">
           <div>
             <h2 class="section-title">Katalog Pilihan</h2>
-            <p class="section-desc">Arahkan kursor atau sentuh kartu untuk mengangkatnya, lalu pilih produk untuk mengisi formulir TopUp.</p>
+            <p class="section-desc">Pilih produk di bawah untuk langsung membukanya di halaman TopUp (diarahkan ke halaman Login jika belum masuk).</p>
           </div>
 
           <div class="catalog-toolbar">
@@ -306,126 +301,17 @@
       </div>
     </section>
 
-    <section id="order" class="section-block">
-      <div class="container">
-        <div class="section-head">
-          <h2 class="section-title">Formulir TopUp Cepat</h2>
-          <p class="section-desc">Pilih kategori, masukkan tujuan akun atau nomor HP, lalu cek rincian harga simulasi sebelum membuat pesanan.</p>
-        </div>
-
-        <form id="topup-form" class="workbench-grid" novalidate>
-          <div class="workbench-main surface-card">
-            <div class="service-tabs" role="tablist" aria-label="Kategori layanan TopUp">
-              <button type="button" role="tab" id="tab-game" class="service-tab is-active" aria-selected="true" data-service="game">TopUp Game</button>
-              <button type="button" role="tab" id="tab-pulsa" class="service-tab" aria-selected="false" data-service="pulsa">Pulsa Reguler</button>
-              <button type="button" role="tab" id="tab-data" class="service-tab" aria-selected="false" data-service="data">Paket Data</button>
-            </div>
-
-            <div class="form-row-two">
-              <div class="field-group">
-                <label for="product-select" class="field-label">Produk Layanan</label>
-                <select id="product-select" name="product" class="text-input select-input"></select>
-              </div>
-
-              <div class="field-group" id="operator-status-box">
-                <span class="field-label">Info Pengisian</span>
-                <div id="product-hint" class="info-pill-box">Masukkan ID sesuai profil game.</div>
-              </div>
-            </div>
-
-            <div class="form-row-two" id="target-fields">
-              <div class="field-group">
-                <label for="target-input" id="target-label" class="field-label">User ID Game</label>
-                <input
-                  type="text"
-                  id="target-input"
-                  name="target"
-                  class="text-input"
-                  placeholder="Contoh: 123456789"
-                  autocomplete="off"
-                  required
-                >
-              </div>
-
-              <div class="field-group" id="zone-group">
-                <label for="zone-input" id="zone-label" class="field-label">Zone / Server ID</label>
-                <input
-                  type="text"
-                  id="zone-input"
-                  name="zone"
-                  class="text-input"
-                  placeholder="Contoh: 2045"
-                  autocomplete="off"
-                >
-              </div>
-            </div>
-
-            <fieldset class="nominal-fieldset">
-              <legend class="field-label">Pilih Nominal (Contoh Harga)</legend>
-              <div id="nominal-grid" class="nominal-grid"></div>
-            </fieldset>
-
-            <div id="form-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
-          </div>
-
-          <aside class="workbench-summary surface-card" aria-label="Ringkasan pesanan TopUp">
-            <h3 class="summary-heading">Ringkasan Pesanan</h3>
-
-            <dl class="summary-list">
-              <div class="summary-row">
-                <dt>Kategori</dt>
-                <dd id="summary-category">TopUp Game</dd>
-              </div>
-              <div class="summary-row">
-                <dt>Produk</dt>
-                <dd id="summary-product">Mobile Legends</dd>
-              </div>
-              <div class="summary-row">
-                <dt>Tujuan</dt>
-                <dd id="summary-target">Belum diisi</dd>
-              </div>
-              <div class="summary-row">
-                <dt>Nominal</dt>
-                <dd id="summary-nominal">Belum dipilih</dd>
-              </div>
-              <div class="summary-row">
-                <dt>Metode Bayar</dt>
-                <dd id="summary-payment">QRIS</dd>
-              </div>
-              <div class="summary-row summary-total">
-                <dt>Total Simulasi</dt>
-                <dd id="summary-total">Rp0</dd>
-              </div>
-            </dl>
-
-            <p id="summary-empty-note" class="summary-hint">
-              Pilih nominal terlebih dahulu untuk melihat total bayar simulasi.
-            </p>
-
-            <div class="summary-actions">
-              <button type="submit" id="submit-order-btn" class="btn btn-primary btn-full">
-                Buat Pesanan Simulasi
-              </button>
-              <button type="button" id="reset-order-btn" class="btn btn-secondary btn-full">
-                Reset Formulir
-              </button>
-            </div>
-          </aside>
-        </form>
-      </div>
-    </section>
-
     <section id="alur" class="section-block">
       <div class="container">
         <div class="section-head">
           <h2 class="section-title">Alur Transaksi Berlapis</h2>
-          <p class="section-desc">Setiap lapisan memperjelas proses pengisian dari pilih produk hingga status pesanan.</p>
+          <p class="section-desc">Setiap lapisan memisahkan tahap akses akun, pengisian tujuan, pembayaran, hingga riwayat pesanan Anda.</p>
         </div>
 
         <div class="process-grid">
           <div class="iso-stack-wrap" role="group" aria-label="Diagram 4 lapisan proses TopUp">
             <button type="button" class="iso-layer layer-4 is-active" data-step="4">
-              <span class="iso-layer-label">04 · Pesanan Diproses</span>
+              <span class="iso-layer-label">04 · Nota &amp; Riwayat</span>
             </button>
             <button type="button" class="iso-layer layer-3" data-step="3">
               <span class="iso-layer-label">03 · Nominal &amp; Bayar</span>
@@ -434,7 +320,7 @@
               <span class="iso-layer-label">02 · Isi ID / Nomor HP</span>
             </button>
             <button type="button" class="iso-layer layer-1" data-step="1">
-              <span class="iso-layer-label">01 · Pilih Layanan</span>
+              <span class="iso-layer-label">01 · Masuk Google</span>
             </button>
           </div>
 
@@ -442,8 +328,8 @@
             <button type="button" class="step-card" data-step="1">
               <span class="step-badge badge-yellow">01</span>
               <span class="step-content">
-                <span class="step-title">Pilih layanan &amp; produk</span>
-                <span class="step-desc">Tentukan kategori game, pulsa reguler, atau paket data dari katalog maupun tab formulir.</span>
+                <span class="step-title">Masuk Google &amp; pilih produk</span>
+                <span class="step-desc">Login lewat halaman Login untuk membuka halaman TopUp pribadi dan membawa pilihan katalog Anda.</span>
               </span>
             </button>
 
@@ -451,23 +337,23 @@
               <span class="step-badge badge-mint">02</span>
               <span class="step-content">
                 <span class="step-title">Isi ID akun atau nomor HP</span>
-                <span class="step-desc">Format ID game dan awalan nomor operator Indonesia diperiksa langsung sebelum lanjut.</span>
+                <span class="step-desc">Format ID game dan awalan nomor operator Indonesia diperiksa otomatis sebelum lanjut.</span>
               </span>
             </button>
 
             <button type="button" class="step-card" data-step="3">
               <span class="step-badge badge-coral">03</span>
               <span class="step-content">
-                <span class="step-title">Pilih nominal &amp; metode bayar</span>
-                <span class="step-desc">Ringkasan total muncul otomatis saat Anda memilih nominal serta kanal QRIS, VA, atau E-Wallet.</span>
+                <span class="step-title">Pilih nominal, promo &amp; bayar</span>
+                <span class="step-desc">Ringkasan total dihitung langsung sesuai nominal, kode promo simulasi, dan kanal pembayaran.</span>
               </span>
             </button>
 
             <button type="button" class="step-card is-active" data-step="4">
               <span class="step-badge badge-indigo">04</span>
               <span class="step-content">
-                <span class="step-title">Pantau rincian pesanan</span>
-                <span class="step-desc">Nota simulasi menampilkan kode referensi, rincian tujuan, dan tombol untuk menguji ulang transaksi.</span>
+                <span class="step-title">Pantau nota &amp; riwayat akun</span>
+                <span class="step-desc">Setiap pesanan simulasi tersimpan di daftar riwayat akun Anda dan dapat diulang dalam satu klik.</span>
               </span>
             </button>
           </div>
@@ -480,14 +366,14 @@
         <div class="chips-layout">
           <div>
             <h2 class="section-title">Pembayaran &amp; Operator</h2>
-            <p class="section-desc">Klik salah satu metode pembayaran untuk langsung menerapkannya pada formulir TopUp.</p>
+            <p class="section-desc">Pilih metode pembayaran atau pintasan operator untuk langsung menuju halaman TopUp dengan pilihan tersebut.</p>
           </div>
 
           <div class="chips-columns">
             <div>
               <h3 class="chips-group-title">Kanal Pembayaran</h3>
               <div class="tool-chips-grid" id="payment-chips" role="group" aria-label="Pilih metode pembayaran">
-                <button type="button" class="tool-chip is-selected" data-payment="QRIS" aria-pressed="true">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="QRIS">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <rect x="3" y="3" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
                     <rect x="11" y="3" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
@@ -497,7 +383,7 @@
                   <span>QRIS</span>
                 </button>
 
-                <button type="button" class="tool-chip" data-payment="BCA Virtual Account" aria-pressed="false">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="BCA Virtual Account">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                     <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -505,7 +391,7 @@
                   <span>BCA VA</span>
                 </button>
 
-                <button type="button" class="tool-chip" data-payment="Mandiri Virtual Account" aria-pressed="false">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="Mandiri Virtual Account">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                     <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -513,7 +399,7 @@
                   <span>Mandiri VA</span>
                 </button>
 
-                <button type="button" class="tool-chip" data-payment="BRI Virtual Account" aria-pressed="false">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="BRI Virtual Account">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
                     <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
@@ -521,7 +407,7 @@
                   <span>BRI VA</span>
                 </button>
 
-                <button type="button" class="tool-chip" data-payment="GoPay" aria-pressed="false">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="GoPay">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <rect x="2.5" y="5" width="15" height="10" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
                     <circle cx="13.5" cy="10" r="1.5" fill="currentColor"/>
@@ -529,7 +415,7 @@
                   <span>GoPay</span>
                 </button>
 
-                <button type="button" class="tool-chip" data-payment="DANA" aria-pressed="false">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="DANA">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <rect x="2.5" y="5" width="15" height="10" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
                     <circle cx="13.5" cy="10" r="1.5" fill="currentColor"/>
@@ -537,7 +423,7 @@
                   <span>DANA</span>
                 </button>
 
-                <button type="button" class="tool-chip" data-payment="OVO" aria-pressed="false">
+                <button type="button" class="tool-chip payment-route-chip" data-payment="OVO">
                   <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                     <circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.8"/>
                     <circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/>
@@ -687,7 +573,7 @@
               <div id="reviews-error" class="review-state-box is-error" hidden>
                 <p id="reviews-error-msg" class="review-state-title"></p>
                 <p class="review-state-hint">
-                  Pastikan Firebase Realtime Database Rules mengizinkan akses baca/tulis pada node <code>/comments</code>.
+                  Pastikan Firebase Realtime Database Rules mengizinkan akses baca/tulis pada node ulasan.
                 </p>
                 <button type="button" id="retry-reviews-btn" class="btn btn-secondary">Coba Muat Ulang</button>
               </div>
@@ -718,96 +604,8 @@
     </div>
   </footer>
 
-  <!-- Modal Nota Simulasi Pesanan -->
-  <div id="order-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="order-modal-title" hidden>
-    <div class="modal-panel">
-      <div class="modal-header">
-        <h3 id="order-modal-title" class="modal-title">Nota Simulasi Pesanan</h3>
-        <button type="button" class="modal-close-btn" data-close-modal="order-modal" aria-label="Tutup modal nota pesanan">
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-      <div class="modal-body" id="order-modal-body"></div>
-      <div class="modal-footer">
-        <button type="button" class="btn btn-primary" data-close-modal="order-modal">Selesai</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Modal Login Google & Akun -->
-  <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
-    <div class="modal-panel auth-modal-panel">
-      <div class="modal-header">
-        <div class="auth-modal-brand">
-          <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-            <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
-            <path d="M18 2L32 9.8L18 17.6L4 9.8L18 2Z" fill="#F6CF4E" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
-            <path d="M4 9.8L18 17.6V34L4 26.2V9.8Z" fill="#FF7854" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
-            <path d="M12 13.5H24L12 24.5H24" stroke="#16123B" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
-          </svg>
-          <h3 id="auth-modal-title" class="modal-title">Masuk ke Zeroix TopUp</h3>
-        </div>
-        <button type="button" class="modal-close-btn" data-close-modal="auth-modal" aria-label="Tutup modal login">
-          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-
-      <div class="modal-body">
-        <!-- State: Belum Login -->
-        <div id="auth-signed-out-view" class="auth-view">
-          <p class="auth-lead">
-            Masuk menggunakan akun Google Anda untuk menyimpan profil pembeli dan memudahkan pengisian ulasan.
-          </p>
-
-          <div id="auth-config-warning" class="auth-notice-box" hidden>
-            <p class="auth-notice-title">Konfigurasi Firebase Auth Belum Diisi</p>
-            <p class="auth-notice-text">
-              Isi <code>apiKey</code> dan <code>appId</code> pada file <code>firebase-config.js</code> agar tombol login Google dapat terhubung ke proyek Firebase Anda.
-            </p>
-          </div>
-
-          <button type="button" id="google-signin-btn" class="btn-google">
-            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.88Z"/>
-              <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3.01c-1.07.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>
-              <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1Z"/>
-              <path fill="#EA4335" d="M12 4.77c1.76 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.88 8.87 4.77 12 4.77Z"/>
-            </svg>
-            <span id="google-signin-label">Lanjutkan dengan Google</span>
-          </button>
-
-          <p class="auth-footnote">
-            Hanya menggunakan autentikasi Google resmi melalui Firebase Authentication.
-          </p>
-        </div>
-
-        <!-- State: Sudah Login -->
-        <div id="auth-signed-in-view" class="auth-view" hidden>
-          <div class="auth-profile-card">
-            <img id="auth-profile-img" src="" alt="Foto profil Google" width="52" height="52" class="auth-profile-img" hidden>
-            <div id="auth-profile-initials" class="auth-profile-initials" aria-hidden="true">G</div>
-            <div class="auth-profile-meta">
-              <p id="auth-profile-name" class="auth-profile-name"></p>
-              <p id="auth-profile-email" class="auth-profile-email"></p>
-            </div>
-          </div>
-
-          <button type="button" id="google-signout-btn" class="btn btn-secondary btn-full">
-            Keluar dari Akun Google
-          </button>
-        </div>
-
-        <div id="auth-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
-      </div>
-    </div>
-  </div>
-
   <script src="firebase-config.js" defer></script>
+  <script src="auth-shared.js" defer></script>
   <script src="app.js" defer></script>
 </body>
 </html>

@@ -5,7 +5,7 @@ Reading this as: Initial storefront and interactive TopUp workbench for Indonesi
 
 ## Three Dials
 - **ENERGY 3 (Bold):** Thick midnight-navy outlines (`2.5px solid #16123B`), solid hard-offset 3D block shadows, yellow marker headline highlight, interactive 3D isometric cube, and tilted 3D showcase cards.
-- **RHYTHM 3 (Varied):** Mixed compositions across sections: asymmetric hero split -> interactive filterable tilted-card showcase -> full interactive TopUp order workbench -> 4-layer isometric stack + 4 numbered steps -> tactile payment/operator chip cloud -> dark navy Firebase comment & star-rating card -> compact footer.
+- **RHYTHM 3 (Varied):** Multi-page flow separating **Home** (`index.html`: hero split + 3D cube -> filterable isometric catalog -> 4-layer stack -> payment/operator chips -> dark navy Firebase comment & star-rating card), **Login** (`login.html`: split benefit showcase + Google Auth card), and **Protected TopUp** (`topup.html`: auth gate -> member bar -> TopUp workbench with promo & order history).
 - **MOTION 2 (Balanced):** Pointer/touch/keyboard-rotatable 3D cube, card hover/focus lift, tactile button press-down (`translate(3px, 3px)`), and 4-layer stack sync. Respects `prefers-reduced-motion: reduce`. No endless loops.
 
 ## Color System (WCAG AA Verified)

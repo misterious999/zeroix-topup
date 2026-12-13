@@ -196,6 +196,7 @@ input:disabled {
   font-family: inherit;
   font-size: 0.84rem;
   font-weight: 700;
+  text-decoration: none;
   color: var(--ink-primary);
   background: var(--accent-yellow);
   border: var(--border-ink);
@@ -1719,6 +1720,320 @@ input:disabled {
   word-break: break-all;
 }
 
+/* Dedicated Login Page */
+.login-section {
+  padding-block: 40px 64px;
+}
+
+.login-page-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 28px;
+  align-items: center;
+}
+
+.login-visual-card {
+  padding: 28px 22px;
+  color: #FFFFFF;
+  background-color: var(--color-indigo);
+  border: var(--border-ink);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-lg);
+}
+
+.login-visual-title {
+  margin: 0 0 10px;
+  font-size: clamp(1.55rem, 3.6vw, 2.2rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.login-visual-desc {
+  margin: 0 0 20px;
+  color: #EAE8FF;
+  font-size: 0.96rem;
+  font-weight: 500;
+}
+
+.login-benefit-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login-benefit-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 12px 14px;
+  color: var(--ink-primary);
+  background: var(--bg-surface);
+  border: var(--border-ink);
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink-primary);
+  font-size: 0.92rem;
+  font-weight: 700;
+}
+
+.login-benefit-badge {
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.84rem;
+  font-weight: 800;
+  background: var(--accent-yellow);
+  color: var(--ink-primary);
+  border: 2px solid var(--ink-primary);
+  border-radius: 8px;
+}
+
+.login-card-panel {
+  padding: 28px 22px;
+}
+
+.login-page-title {
+  margin: 0 0 8px;
+  font-size: clamp(1.45rem, 3vw, 1.85rem);
+  font-weight: 800;
+  line-height: 1.2;
+}
+
+.auth-redirect-alert {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  font-size: 0.9rem;
+  font-weight: 700;
+  background: #FFF4C8;
+  color: var(--ink-primary);
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+}
+
+.login-action-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Dedicated TopUp Page & Auth Gate */
+.auth-gate-section {
+  padding-block: 56px 72px;
+}
+
+.auth-gate-card {
+  max-width: 560px;
+  margin-inline: auto;
+  text-align: center;
+  padding: 32px 22px;
+}
+
+.auth-gate-icon {
+  width: 60px;
+  height: 60px;
+  margin: 0 auto 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--accent-yellow);
+  border: var(--border-ink);
+  border-radius: 16px;
+  box-shadow: var(--shadow-sm);
+}
+
+.member-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 24px;
+  padding: 16px 20px;
+  background: var(--bg-surface);
+  border: var(--border-ink);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}
+
+.member-bar-user {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.member-bar-text {
+  min-width: 0;
+}
+
+.member-bar-name {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  word-break: break-word;
+}
+
+.member-bar-email {
+  margin: 0;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  word-break: break-all;
+}
+
+.member-bar-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.payment-select-block {
+  margin-top: 18px;
+}
+
+.payment-select-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.payment-option-btn {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-family: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 10px;
+  box-shadow: 2px 2px 0 var(--ink-primary);
+}
+
+.payment-option-btn.is-selected {
+  background: var(--accent-yellow);
+}
+
+.promo-block {
+  margin-top: 18px;
+}
+
+.promo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.promo-row .text-input {
+  flex: 1 1 180px;
+}
+
+.promo-hint {
+  margin: 6px 0 0;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+/* Order History & Ref Lookup */
+.history-section {
+  padding-top: 0;
+  padding-bottom: 56px;
+}
+
+.history-card {
+  padding: 22px;
+}
+
+.history-header {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.history-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.history-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 12px;
+}
+
+.history-item {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 14px;
+}
+
+.history-item-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.history-ref {
+  font-size: 0.84rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  background: var(--accent-yellow);
+  border: 1.5px solid var(--ink-primary);
+  border-radius: 6px;
+}
+
+.history-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+}
+
+.history-sub {
+  margin: 2px 0 0;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.history-item-right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.history-price {
+  font-size: 1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.history-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 /* Tablet Breakpoint (middle state >= 640px) */
 @media (min-width: 640px) {
   .container {
@@ -1854,6 +2169,28 @@ input:disabled {
   .review-grid {
     grid-template-columns: 0.95fr 1.05fr;
     gap: 24px;
+  }
+
+  .login-page-grid {
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 36px;
+  }
+
+  .member-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .history-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .history-item {
+    flex-direction: row;
+    align-items: center;
   }
 }
 

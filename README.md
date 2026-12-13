@@ -1,12 +1,14 @@
 # Zeroix TopUp
 
-Website TopUp **Game, Pulsa Reguler, dan Paket Data** berbasis HTML5, CSS3, dan JavaScript dengan tema Neo-Brutalist Isometric 3D, terintegrasi dengan Firebase Realtime Database (ulasan & rating bintang) serta Firebase Google Authentication.
+Website TopUp **Game, Pulsa Reguler, dan Paket Data** berbasis HTML5, CSS3, dan JavaScript dengan tema Neo-Brutalist Isometric 3D, arsitektur multi-halaman, Firebase Realtime Database, serta Firebase Google Authentication.
 
-## Struktur Proyek
+## Struktur Halaman & File
 
-- `index.html`: Struktur semantik halaman utama, kubus 3D, katalog produk, form TopUp simulasi, alur transaksi 4 lapis, ulasan Firebase, dan modal login Google.
-- `styles.css`: Tema warna, shadow hard-offset, tata letak responsif Mobile/Tablet/PC, serta state aksesibilitas.
-- `app.js`: Logika kubus 3D interaktif, pencarian & filter katalog, kalkulator/form TopUp dengan deteksi operator, integrasi Firebase RTDB (`/comments` dan `/users`), serta login Google.
+- `index.html` & `app.js`: Halaman **Home** (Hero + kubus 3D interaktif, katalog kartu isometrik, alur transaksi 4 lapis, pintasan pembayaran/operator, serta ulasan & rating bintang Firebase RTDB).
+- `login.html` & `login.js`: Halaman **Login** khusus akun Google (Gmail) yang menyimpan data profil login secara diam-diam dan mengarahkan kembali ke halaman TopUp.
+- `topup.html` & `topup.js`: Halaman **TopUp** (khusus pengguna yang sudah login Google) berisi form pemesanan Game/Pulsa/Paket Data, deteksi operator otomatis, kode promo simulasi (`ZEROIX5`), nota simulasi, serta riwayat transaksi per akun beserta tombol Pesan Lagi.
+- `auth-shared.js`: Modul autentikasi & navigasi bersama di seluruh halaman.
+- `styles.css`: Sistem gaya isometrik 3D dan tata letak responsif Mobile, Tablet, dan PC/Laptop.
 - `firebase-config.js`: Konfigurasi Web App Firebase.
 - `vercel.json`: Konfigurasi static hosting Vercel termasuk header `Cross-Origin-Opener-Policy: same-origin-allow-popups` untuk popup login Google.
 
@@ -15,4 +17,4 @@ Website TopUp **Game, Pulsa Reguler, dan Paket Data** berbasis HTML5, CSS3, dan 
 1. Hubungkan repository ini di [Vercel Dashboard](https://vercel.com/new).
 2. Pilih **Framework Preset: Other** (tanpa Build Command dan Output Directory tetap `.`).
 3. Klik **Deploy**.
-4. Setelah mendapat domain `https://<nama-proyek>.vercel.app`, tambahkan domain tersebut ke **Firebase Console -> Authentication -> Settings -> Authorized domains** agar login Google berjalan di produksi.
+4. Pastikan domain `*.vercel.app` Anda sudah terdaftar di **Firebase Console -> Authentication -> Settings -> Authorized domains**.

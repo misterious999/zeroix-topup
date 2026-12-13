@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
+  <meta name="description" content="Halaman Login Google Zeroix TopUp untuk membuka layanan TopUp Game, Pulsa, dan Paket Data.">
+  <title>Login Akun | Zeroix TopUp</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand-mark" aria-label="Zeroix TopUp Beranda">
+        <span class="brand-cube" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M18 2L32 9.8L18 17.6L4 9.8L18 2Z" fill="#F6CF4E" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M4 9.8L18 17.6V34L4 26.2V9.8Z" fill="#FF7854" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#16123B" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">Zeroix TopUp</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Navigasi utama">
+        <a href="index.html">Home</a>
+        <a href="index.html#katalog">Katalog</a>
+        <a href="topup.html">Halaman TopUp</a>
+        <a href="index.html#ulasan">Ulasan</a>
+      </nav>
+
+      <div class="header-actions">
+        <a id="header-auth-link" href="login.html" class="auth-header-btn" aria-current="page">
+          <span id="header-auth-avatar" class="header-avatar-wrap" hidden>
+            <img id="header-avatar-img" src="" alt="" width="24" height="24" class="header-avatar-img">
+          </span>
+          <span id="header-auth-icon" class="header-avatar-wrap">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="7" r="3.5" stroke="currentColor" stroke-width="2"/>
+              <path d="M4 17C4.8 13.8 7.1 12.2 10 12.2C12.9 12.2 15.2 13.8 16 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span id="header-auth-label">Masuk</span>
+        </a>
+
+        <button
+          type="button"
+          id="menu-toggle-btn"
+          class="mobile-menu-btn"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5H17M3 10H17M3 15H17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span>Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav" class="mobile-nav" hidden>
+      <div class="container mobile-nav-links">
+        <a href="index.html">Home</a>
+        <a href="index.html#katalog">Katalog Layanan</a>
+        <a href="topup.html">Halaman TopUp</a>
+        <a href="index.html#ulasan">Ulasan Website</a>
+        <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section class="login-section">
+      <div class="container login-page-grid">
+        <div class="login-visual-card">
+          <h1 class="login-visual-title">Masuk dengan Google untuk Mulai TopUp</h1>
+          <p class="login-visual-desc">
+            Halaman pengisian Game, Pulsa, dan Paket Data di Zeroix TopUp kini dipisahkan khusus untuk pengguna yang sudah masuk akun Google.
+          </p>
+          <ul class="login-benefit-list">
+            <li class="login-benefit-item">
+              <span class="login-benefit-badge">01</span>
+              <span>Membuka akses penuh ke formulir TopUp Game, Pulsa, dan Paket Data.</span>
+            </li>
+            <li class="login-benefit-item">
+              <span class="login-benefit-badge">02</span>
+              <span>Menyimpan riwayat simulasi transaksi dan tombol Pesan Lagi untuk akun Anda.</span>
+            </li>
+            <li class="login-benefit-item">
+              <span class="login-benefit-badge">03</span>
+              <span>Mengisi nama tampilan secara otomatis saat Anda menulis ulasan website.</span>
+            </li>
+          </ul>
+        </div>
+
+        <div class="surface-card login-card-panel">
+          <div id="login-redirect-alert" class="auth-redirect-alert" hidden>
+            Halaman TopUp hanya dapat diakses setelah login. Silakan masuk dengan akun Google Anda.
+          </div>
+
+          <!-- State: Checking Session -->
+          <div id="login-loading-view" class="auth-view">
+            <h2 class="login-page-title">Memeriksa Sesi Akun</h2>
+            <p class="auth-lead">Menghubungkan status login Google Anda...</p>
+          </div>
+
+          <!-- State: Belum Login -->
+          <div id="login-signed-out-view" class="auth-view" hidden>
+            <h2 class="login-page-title">Masuk ke Zeroix TopUp</h2>
+            <p class="auth-lead">
+              Gunakan akun Google (Gmail) Anda untuk melanjutkan ke halaman TopUp.
+            </p>
+
+            <div id="auth-config-warning" class="auth-notice-box" hidden>
+              <p class="auth-notice-title">Konfigurasi Firebase Auth Belum Diisi</p>
+              <p class="auth-notice-text">
+                Periksa file <code>firebase-config.js</code> untuk memastikan konfigurasi Firebase Web App valid.
+              </p>
+            </div>
+
+            <button type="button" id="google-signin-btn" class="btn-google">
+              <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+                <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.88Z"/>
+                <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3.01c-1.07.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>
+                <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1Z"/>
+                <path fill="#EA4335" d="M12 4.77c1.76 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.88 8.87 4.77 12 4.77Z"/>
+              </svg>
+              <span id="google-signin-label">Lanjutkan dengan Google</span>
+            </button>
+
+            <a href="index.html" class="btn btn-secondary btn-full">Kembali ke Home</a>
+
+            <p class="auth-footnote">
+              Hanya menggunakan autentikasi Google resmi melalui Firebase Authentication.
+            </p>
+          </div>
+
+          <!-- State: Sudah Login -->
+          <div id="login-signed-in-view" class="auth-view" hidden>
+            <h2 class="login-page-title">Akun Google Aktif</h2>
+            <div class="auth-profile-card">
+              <img id="auth-profile-img" src="" alt="Foto profil Google" width="52" height="52" class="auth-profile-img" hidden>
+              <div id="auth-profile-initials" class="auth-profile-initials" aria-hidden="true">G</div>
+              <div class="auth-profile-meta">
+                <p id="auth-profile-name" class="auth-profile-name"></p>
+                <p id="auth-profile-email" class="auth-profile-email"></p>
+              </div>
+            </div>
+
+            <div class="login-action-stack">
+              <a id="continue-topup-btn" href="topup.html" class="btn btn-primary btn-full">
+                Lanjut ke Halaman TopUp
+              </a>
+              <a href="index.html" class="btn btn-secondary btn-full">
+                Kembali ke Home
+              </a>
+              <button type="button" id="google-signout-btn" class="btn btn-secondary btn-full">
+                Keluar dari Akun Google
+              </button>
+            </div>
+          </div>
+
+          <div id="auth-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-brand">Zeroix TopUp · Website TopUp Game, Pulsa &amp; Paket Data</p>
+      <div class="footer-links">
+        <a href="index.html">Kembali ke Home</a>
+        <div class="footer-credits">
+          <span class="footer-credit-main">Create by Pstar7</span>
+          <span class="footer-credit-sub">Assisted by Antigravity</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="firebase-config.js" defer></script>
+  <script src="auth-shared.js" defer></script>
+  <script src="login.js" defer></script>
+</body>
+</html>
