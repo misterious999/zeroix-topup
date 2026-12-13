@@ -30,7 +30,8 @@
           { id: 'ml-257', label: '257 Diamonds', price: 66500 },
           { id: 'ml-wdp', label: 'Weekly Diamond Pass', price: 27500 },
           { id: 'ml-514', label: '514 Diamonds', price: 131000 },
-          { id: 'ml-706', label: '706 Diamonds', price: 179000 }
+          { id: 'ml-706', label: '706 Diamonds', price: 179000 },
+          { id: 'ml-vip', label: 'Starlight + 500 Diamonds', price: 165000, premiumOnly: true }
         ]
       },
       {
@@ -51,7 +52,8 @@
           { id: 'ff-140', label: '140 Diamonds', price: 19500 },
           { id: 'ff-355', label: '355 Diamonds', price: 48000 },
           { id: 'ff-720', label: '720 Diamonds', price: 95000 },
-          { id: 'ff-member', label: 'Membership Mingguan', price: 28500 }
+          { id: 'ff-member', label: 'Membership Mingguan', price: 28500 },
+          { id: 'ff-vip', label: 'Booyah Pass + 500 Diamonds', price: 82000, premiumOnly: true }
         ]
       },
       {
@@ -140,7 +142,8 @@
           { id: 'dt-5gb', label: '5GB / 7 Hari', price: 18000 },
           { id: 'dt-12gb', label: '12GB / 14 Hari', price: 34000 },
           { id: 'dt-25gb', label: '25GB / 30 Hari', price: 62000 },
-          { id: 'dt-50gb', label: '50GB / 30 Hari', price: 98000 }
+          { id: 'dt-50gb', label: '50GB / 30 Hari', price: 98000 },
+          { id: 'dt-vip', label: 'Kuota Unlimited 30 Hari', price: 120000, premiumOnly: true }
         ]
       }
     ]
@@ -163,6 +166,11 @@
   const memberAvatarInitials = document.getElementById('member-avatar-initials');
   const memberName = document.getElementById('member-name');
   const memberEmail = document.getElementById('member-email');
+  const memberRoleBadge = document.getElementById('member-role-badge');
+  const topupAdminLink = document.getElementById('topup-admin-link');
+  const premiumBanner = document.getElementById('premium-banner');
+  const premiumBannerTitle = document.getElementById('premium-banner-title');
+  const premiumBannerDesc = document.getElementById('premium-banner-desc');
   const topupSignoutBtn = document.getElementById('topup-signout-btn');
 
   const serviceTabs = document.querySelectorAll('.service-tab');
@@ -190,6 +198,8 @@
   const summaryTarget = document.getElementById('summary-target');
   const summaryNominal = document.getElementById('summary-nominal');
   const summaryPayment = document.getElementById('summary-payment');
+  const summaryPremiumRow = document.getElementById('summary-premium-row');
+  const summaryPremiumDiscount = document.getElementById('summary-premium-discount');
   const summaryDiscountRow = document.getElementById('summary-discount-row');
   const summaryDiscount = document.getElementById('summary-discount');
   const summaryTotal = document.getElementById('summary-total');
@@ -205,6 +215,7 @@
 
   const state = {
     user: null,
+    role: 'member',
     service: 'game',
     productId: 'mlbb',
     nominalId: null,
@@ -214,6 +225,10 @@
     lastTriggerEl: null,
     initializedForm: false
   };
+
+  function isCurrentUserPremium() {
+    return authApi.isPremiumRole(state.role);
+  }
 
   function formatRupiah(value) {
     return 'Rp' + Number(value || 0).toLocaleString('id-ID');
@@ -238,10 +253,17 @@
   function getActiveNominal() {
     const product = getActiveProduct();
     if (!product || !state.nominalId) return null;
-    return product.nominals.find((n) => n.id === state.nominalId) || null;
+    const found = product.nominals.find((n) => n.id === state.nominalId) || null;
+    if (found && found.premiumOnly && !isCurrentUserPremium()) return null;
+    return found;
   }
 
-  function computeDiscount(subtotal) {
+  function computePremiumDiscount(subtotal) {
+    if (!isCurrentUserPremium() || subtotal <= 0) return 0;
+    return Math.round(subtotal * 0.05);
+  }
+
+  function computePromoDiscount(subtotal) {
     if (state.promoCode === 'ZEROIX5' && subtotal >= 15000) {
       return 2000;
     }
@@ -305,12 +327,18 @@
     nominalGrid.replaceChildren();
     if (!product) return;
 
+    const userIsPremium = isCurrentUserPremium();
+
     product.nominals.forEach((nom) => {
+      const isLocked = Boolean(nom.premiumOnly && !userIsPremium);
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'nominal-btn';
+      if (isLocked) btn.classList.add('is-locked');
       btn.dataset.nominalId = nom.id;
-      const isSelected = state.nominalId === nom.id;
+      btn.disabled = isLocked;
+
+      const isSelected = !isLocked && state.nominalId === nom.id;
       btn.classList.toggle('is-selected', isSelected);
       btn.setAttribute('aria-pressed', String(isSelected));
 
@@ -323,12 +351,22 @@
       priceSpan.textContent = formatRupiah(nom.price);
 
       btn.append(nameSpan, priceSpan);
-      btn.addEventListener('click', () => {
-        state.nominalId = nom.id;
-        clearFormFeedback();
-        renderNominals();
-        updateSummary();
-      });
+
+      if (nom.premiumOnly) {
+        const tagSpan = document.createElement('span');
+        tagSpan.className = 'nominal-tag';
+        tagSpan.textContent = isLocked ? 'Khusus Akun Premium' : 'Eksklusif Premium';
+        btn.appendChild(tagSpan);
+      }
+
+      if (!isLocked) {
+        btn.addEventListener('click', () => {
+          state.nominalId = nom.id;
+          clearFormFeedback();
+          renderNominals();
+          updateSummary();
+        });
+      }
 
       nominalGrid.appendChild(btn);
     });
@@ -379,12 +417,17 @@
     if (summaryPayment) summaryPayment.textContent = state.payment;
 
     const subtotal = nominal ? nominal.price : 0;
-    const discount = computeDiscount(subtotal);
-    const finalTotal = Math.max(0, subtotal - discount);
+    const premiumDiscount = computePremiumDiscount(subtotal);
+    const promoDiscount = computePromoDiscount(subtotal);
+    const finalTotal = Math.max(0, subtotal - premiumDiscount - promoDiscount);
 
+    if (summaryPremiumRow && summaryPremiumDiscount) {
+      summaryPremiumRow.hidden = premiumDiscount === 0;
+      summaryPremiumDiscount.textContent = `-${formatRupiah(premiumDiscount)}`;
+    }
     if (summaryDiscountRow && summaryDiscount) {
-      summaryDiscountRow.hidden = discount === 0;
-      summaryDiscount.textContent = `-${formatRupiah(discount)}`;
+      summaryDiscountRow.hidden = promoDiscount === 0;
+      summaryDiscount.textContent = `-${formatRupiah(promoDiscount)}`;
     }
     if (summaryTotal) summaryTotal.textContent = nominal ? formatRupiah(finalTotal) : 'Rp0';
     if (summaryEmptyNote) summaryEmptyNote.hidden = Boolean(nominal);
@@ -617,6 +660,7 @@
     const rows = [
       ['Kode Referensi', data.refCode],
       ['Akun Pembeli', data.buyerEmail || state.user?.email || '-'],
+      ['Role Akun', authApi.getRoleLabel(state.role)],
       ['Kategori', data.category],
       ['Produk', data.product],
       ['Tujuan', data.target],
@@ -764,8 +808,9 @@
           submitOrderBtn.disabled = false;
           submitOrderBtn.textContent = 'Buat Pesanan Simulasi';
         }
-        const discount = computeDiscount(nominal.price);
-        const totalPaid = Math.max(0, nominal.price - discount);
+        const premiumDiscount = computePremiumDiscount(nominal.price);
+        const promoDiscount = computePromoDiscount(nominal.price);
+        const totalPaid = Math.max(0, nominal.price - premiumDiscount - promoDiscount);
         const receipt = {
           refCode: 'SIM-' + String(Math.floor(100000 + Math.random() * 900000)),
           buyerEmail: state.user?.email || '-',
@@ -815,13 +860,35 @@
     }
   }
 
-  function renderMemberBar(user) {
+  function renderMemberBar(user, role) {
     const displayName = user.displayName || user.email || 'Pengguna Google';
     const email = user.email || '-';
     const initialChar = (displayName.trim()[0] || 'G').toUpperCase();
+    const isAdmin = role === 'admin' && authApi.isAdminUser(user);
+    const isPremium = authApi.isPremiumRole(role);
 
     if (memberName) memberName.textContent = `Halo, ${displayName}`;
     if (memberEmail) memberEmail.textContent = email;
+
+    if (memberRoleBadge) {
+      memberRoleBadge.textContent = authApi.getRoleLabel(role);
+      memberRoleBadge.className = `role-badge${isAdmin ? ' is-admin' : isPremium ? ' is-premium' : ''}`;
+    }
+
+    if (topupAdminLink) {
+      topupAdminLink.hidden = !isAdmin;
+    }
+
+    if (premiumBanner && premiumBannerTitle && premiumBannerDesc) {
+      premiumBanner.classList.toggle('is-standard', !isPremium);
+      if (isPremium) {
+        premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Premium Aktif)' : 'Status: Role Premium Aktif';
+        premiumBannerDesc.textContent = 'Anda mendapat diskon otomatis 5% untuk semua nominal serta akses paket eksklusif Premium.';
+      } else {
+        premiumBannerTitle.textContent = 'Status Akun: Reguler';
+        premiumBannerDesc.textContent = 'Akun yang ditandai sebagai Role Premium oleh administrator mendapat diskon otomatis 5% serta akses paket eksklusif.';
+      }
+    }
 
     if (user.photoURL && memberAvatarImg && memberAvatarInitials) {
       memberAvatarImg.src = user.photoURL;
@@ -847,7 +914,7 @@
     });
   }
 
-  authApi.subscribe((user, resolved) => {
+  authApi.subscribe((user, resolved, role) => {
     if (!resolved) {
       if (authGate) authGate.hidden = false;
       if (topupWorkspace) topupWorkspace.hidden = true;
@@ -856,6 +923,7 @@
 
     if (!user) {
       state.user = null;
+      state.role = 'guest';
       if (topupWorkspace) topupWorkspace.hidden = true;
       if (authGate) authGate.hidden = false;
       if (authGateTitle) authGateTitle.textContent = 'Login Diperlukan untuk Halaman TopUp';
@@ -874,10 +942,12 @@
     }
 
     state.user = user;
+    state.role = role || 'member';
     if (authGate) authGate.hidden = true;
     if (topupWorkspace) topupWorkspace.hidden = false;
-    renderMemberBar(user);
+    renderMemberBar(user, state.role);
     hydrateFromQueryParams();
+    renderNominals();
     updateSummary();
     renderHistory();
   });

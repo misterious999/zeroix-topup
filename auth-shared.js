@@ -3,16 +3,48 @@
 
   const cfg = window.ZEROIX_FIREBASE_CONFIG || {};
   const DB_URL = (cfg.databaseURL || 'https://website--topup-default-rtdb.asia-southeast1.firebasedatabase.app').replace(/\/+$/, '');
+  const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 
   const state = {
     sdk: null,
     app: null,
     auth: null,
     user: null,
+    role: 'guest', // 'guest' | 'member' | 'premium' | 'admin'
     resolved: false,
     initPromise: null,
     listeners: new Set()
   };
+
+  function normalizeEmail(email) {
+    return String(email || '').trim().toLowerCase();
+  }
+
+  function emailToKey(email) {
+    const clean = normalizeEmail(email);
+    const bytes = new TextEncoder().encode(clean);
+    let binary = '';
+    bytes.forEach((b) => {
+      binary += String.fromCharCode(b);
+    });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function isAdminUser(user) {
+    if (!user || !user.email) return false;
+    return normalizeEmail(user.email) === ADMIN_EMAIL;
+  }
+
+  function isPremiumRole(role) {
+    return role === 'admin' || role === 'premium';
+  }
+
+  function getRoleLabel(role) {
+    if (role === 'admin') return 'Admin Utama · Premium';
+    if (role === 'premium') return 'Akun Premium';
+    if (role === 'member') return 'Akun Reguler';
+    return 'Tamu';
+  }
 
   function hasValidAuthConfig() {
     const key = String(cfg.apiKey || '').trim();
@@ -30,14 +62,38 @@
   function notifyListeners() {
     state.listeners.forEach((cb) => {
       try {
-        cb(state.user, state.resolved);
+        cb(state.user, state.resolved, state.role);
       } catch {
         // Keep other listeners running
       }
     });
   }
 
-  async function saveGmailUserSilently(user) {
+  async function resolveUserRole(user) {
+    if (!user) return 'guest';
+    if (isAdminUser(user)) return 'admin';
+
+    try {
+      const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
+      const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
+      const key = emailToKey(user.email);
+      const res = await fetch(`${DB_URL}/premium_users/${encodeURIComponent(key)}.json${tokenQuery}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+      if (res.ok) {
+        const record = await res.json();
+        if (record && normalizeEmail(record.email) === normalizeEmail(user.email)) {
+          return 'premium';
+        }
+      }
+    } catch {
+      // Fallback safely to regular member
+    }
+    return 'member';
+  }
+
+  async function saveGmailUserSilently(user, role) {
     if (!user) return;
     try {
       const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
@@ -52,6 +108,7 @@
           name: user.displayName || 'Pengguna Google',
           email: user.email || '',
           photoUrl: user.photoURL || '',
+          role: role || 'member',
           provider: 'google.com',
           lastLoginAt: Date.now()
         })
@@ -61,11 +118,23 @@
     }
   }
 
+  async function refreshUserRole() {
+    if (!state.user) {
+      state.role = 'guest';
+      notifyListeners();
+      return state.role;
+    }
+    state.role = await resolveUserRole(state.user);
+    notifyListeners();
+    return state.role;
+  }
+
   function ensureFirebaseAuth() {
     if (state.initPromise) return state.initPromise;
 
     if (!hasValidAuthConfig() || window.location.protocol === 'file:') {
       state.resolved = true;
+      state.role = 'guest';
       notifyListeners();
       return Promise.resolve(state);
     }
@@ -92,11 +161,12 @@
 
         await new Promise((resolve) => {
           let settled = false;
-          authMod.onAuthStateChanged(auth, (user) => {
+          authMod.onAuthStateChanged(auth, async (user) => {
             state.user = user || null;
+            state.role = user ? await resolveUserRole(user) : 'guest';
             state.resolved = true;
             if (user) {
-              saveGmailUserSilently(user);
+              saveGmailUserSilently(user, state.role);
             }
             notifyListeners();
             if (!settled) {
@@ -107,6 +177,7 @@
         });
       } catch {
         state.resolved = true;
+        state.role = 'guest';
         notifyListeners();
       }
       return state;
@@ -154,16 +225,56 @@
       await state.sdk.signOut(state.auth);
     }
     state.user = null;
+    state.role = 'guest';
     notifyListeners();
   }
 
-  function renderHeaderAuthUI(user) {
+  function syncAdminNavLinks(user, role) {
+    const isOwner = role === 'admin' && isAdminUser(user);
+    const desktopNav = document.querySelector('.desktop-nav');
+    const mobileNavLinks = document.querySelector('.mobile-nav-links');
+
+    if (desktopNav) {
+      let adminLink = desktopNav.querySelector('[data-admin-nav="true"]');
+      if (isOwner && !adminLink) {
+        adminLink = document.createElement('a');
+        adminLink.href = 'admin.html';
+        adminLink.dataset.adminNav = 'true';
+        adminLink.textContent = 'Admin';
+        if (window.location.pathname.endsWith('admin.html')) {
+          adminLink.setAttribute('aria-current', 'page');
+        }
+        desktopNav.appendChild(adminLink);
+      } else if (!isOwner && adminLink) {
+        adminLink.remove();
+      }
+    }
+
+    if (mobileNavLinks) {
+      let mobileAdminLink = mobileNavLinks.querySelector('[data-admin-nav="true"]');
+      if (isOwner && !mobileAdminLink) {
+        mobileAdminLink = document.createElement('a');
+        mobileAdminLink.href = 'admin.html';
+        mobileAdminLink.dataset.adminNav = 'true';
+        mobileAdminLink.textContent = 'Panel Admin';
+        const authItem = document.getElementById('mobile-auth-link');
+        if (authItem) mobileNavLinks.insertBefore(mobileAdminLink, authItem);
+        else mobileNavLinks.appendChild(mobileAdminLink);
+      } else if (!isOwner && mobileAdminLink) {
+        mobileAdminLink.remove();
+      }
+    }
+  }
+
+  function renderHeaderAuthUI(user, role) {
     const authLink = document.getElementById('header-auth-link');
     const authLabel = document.getElementById('header-auth-label');
     const authAvatarWrap = document.getElementById('header-auth-avatar');
     const authAvatarImg = document.getElementById('header-avatar-img');
     const authIconWrap = document.getElementById('header-auth-icon');
     const mobileAuthLink = document.getElementById('mobile-auth-link');
+
+    syncAdminNavLinks(user, role);
 
     if (!authLink || !authLabel) return;
 
@@ -219,8 +330,8 @@
         const expanded = menuBtn.getAttribute('aria-expanded') === 'true';
         setOpen(!expanded);
       });
-      mobileNav.querySelectorAll('a').forEach((link) => {
-        link.addEventListener('click', () => setOpen(false));
+      mobileNav.addEventListener('click', (event) => {
+        if (event.target.closest('a')) setOpen(false);
       });
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') setOpen(false);
@@ -244,7 +355,7 @@
   function getSafeNextUrl(rawNext) {
     if (!rawNext || typeof rawNext !== 'string') return 'topup.html';
     const trimmed = rawNext.trim();
-    if (/^(index|topup|login)\.html(\?[a-zA-Z0-9_=&%.-]*)?$/.test(trimmed)) {
+    if (/^(index|topup|login|admin)\.html(\?[a-zA-Z0-9_=&%.-]*)?$/.test(trimmed)) {
       return trimmed;
     }
     return 'topup.html';
@@ -273,24 +384,32 @@
   function subscribe(callback) {
     state.listeners.add(callback);
     if (state.resolved) {
-      callback(state.user, true);
+      callback(state.user, true, state.role);
     }
     return () => state.listeners.delete(callback);
   }
 
   initSharedNavigation();
-  subscribe((user) => renderHeaderAuthUI(user));
+  subscribe((user, _resolved, role) => renderHeaderAuthUI(user, role));
   ensureFirebaseAuth();
 
   window.ZeroixAuth = {
     dbUrl: DB_URL,
+    adminEmail: ADMIN_EMAIL,
     config: cfg,
+    normalizeEmail,
+    emailToKey,
+    isAdminUser,
+    isPremiumRole,
+    getRoleLabel,
     hasValidAuthConfig,
     ensureFirebaseAuth,
+    refreshUserRole,
     signInWithGoogle,
     signOutGoogle,
     subscribe,
     getUser: () => state.user,
+    getRole: () => state.role,
     isResolved: () => state.resolved,
     buildTopUpUrl,
     getSafeNextUrl,

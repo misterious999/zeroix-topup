@@ -6,7 +6,8 @@ Website TopUp **Game, Pulsa Reguler, dan Paket Data** berbasis HTML5, CSS3, dan 
 
 - `index.html` & `app.js`: Halaman **Home** (Hero + kubus 3D interaktif, katalog kartu isometrik, alur transaksi 4 lapis, pintasan pembayaran/operator, serta ulasan & rating bintang Firebase RTDB).
 - `login.html` & `login.js`: Halaman **Login** khusus akun Google (Gmail) yang menyimpan data profil login secara diam-diam dan mengarahkan kembali ke halaman TopUp.
-- `topup.html` & `topup.js`: Halaman **TopUp** (khusus pengguna yang sudah login Google) berisi form pemesanan Game/Pulsa/Paket Data, deteksi operator otomatis, kode promo simulasi (`ZEROIX5`), nota simulasi, serta riwayat transaksi per akun beserta tombol Pesan Lagi.
+- `topup.html` & `topup.js`: Halaman **TopUp** (khusus pengguna yang sudah login Google) berisi form pemesanan Game/Pulsa/Paket Data, deteksi operator otomatis, diskon otomatis 5% & paket eksklusif untuk **Role Premium**, kode promo simulasi (`ZEROIX5`), nota simulasi, serta riwayat transaksi per akun beserta tombol Pesan Lagi.
+- `admin.html` & `admin.js`: Halaman **Administrator Utama** (khusus akun `sayasukaduid@gmail.com`) untuk menambah, melihat, mencari, dan menghapus role akun Google Premium di Firebase Realtime Database (`/premium_users`).
 - `auth-shared.js`: Modul autentikasi & navigasi bersama di seluruh halaman.
 - `styles.css`: Sistem gaya isometrik 3D dan tata letak responsif Mobile, Tablet, dan PC/Laptop.
 - `firebase-config.js`: Konfigurasi Web App Firebase.

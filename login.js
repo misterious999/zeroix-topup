@@ -24,6 +24,8 @@
   const profileInitials = document.getElementById('auth-profile-initials');
   const profileName = document.getElementById('auth-profile-name');
   const profileEmail = document.getElementById('auth-profile-email');
+  const roleBadge = document.getElementById('auth-role-badge');
+  const openAdminBtn = document.getElementById('open-admin-btn');
 
   let isBusy = false;
   let signedInViaAction = false;
@@ -48,7 +50,7 @@
     authFeedback.textContent = '';
   }
 
-  function renderView(user, resolved) {
+  function renderView(user, resolved, role) {
     if (!resolved) {
       if (loadingView) loadingView.hidden = false;
       if (signedOutView) signedOutView.hidden = true;
@@ -62,12 +64,25 @@
       if (signedOutView) signedOutView.hidden = false;
       if (signedInView) signedInView.hidden = true;
       if (configWarning) configWarning.hidden = authApi.hasValidAuthConfig();
+      if (openAdminBtn) openAdminBtn.hidden = true;
       return;
     }
 
     if (signedOutView) signedOutView.hidden = true;
     if (signedInView) signedInView.hidden = false;
     if (redirectAlert) redirectAlert.hidden = true;
+
+    const activeRole = role || authApi.getRole();
+    const isAdmin = activeRole === 'admin' && authApi.isAdminUser(user);
+    const isPremium = authApi.isPremiumRole(activeRole);
+
+    if (roleBadge) {
+      roleBadge.textContent = authApi.getRoleLabel(activeRole);
+      roleBadge.className = `role-badge${isAdmin ? ' is-admin' : isPremium ? ' is-premium' : ''}`;
+    }
+    if (openAdminBtn) {
+      openAdminBtn.hidden = !isAdmin;
+    }
 
     const displayName = user.displayName || user.email || 'Akun Google';
     const email = user.email || '-';
@@ -92,7 +107,7 @@
     }
 
     if (signedInViaAction) {
-      showFeedback('Login berhasil. Mengarahkan ke halaman TopUp...', 'success');
+      showFeedback('Login berhasil. Mengarahkan ke halaman tujuan...', 'success');
       window.setTimeout(() => {
         window.location.replace(nextUrl);
       }, 450);

@@ -113,11 +113,22 @@
               <div class="member-bar-text">
                 <p id="member-name" class="member-bar-name">Pengguna Zeroix</p>
                 <p id="member-email" class="member-bar-email"></p>
+                <span id="member-role-badge" class="role-badge">Akun Reguler</span>
               </div>
             </div>
             <div class="member-bar-actions">
+              <a id="topup-admin-link" href="admin.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;background:#F6CF4E;" hidden>Panel Admin</a>
               <a href="index.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;">Home</a>
               <button type="button" id="topup-signout-btn" class="btn-mini">Keluar Akun</button>
+            </div>
+          </div>
+
+          <div id="premium-banner" class="premium-banner is-standard">
+            <div>
+              <p id="premium-banner-title" class="premium-banner-title">Status Akun: Reguler</p>
+              <p id="premium-banner-desc" class="premium-banner-desc">
+                Akun yang ditandai sebagai Role Premium oleh administrator mendapat diskon otomatis 5% serta akses paket eksklusif.
+              </p>
             </div>
           </div>
 
@@ -233,6 +244,10 @@
                 <div class="summary-row">
                   <dt>Metode Bayar</dt>
                   <dd id="summary-payment">QRIS</dd>
+                </div>
+                <div class="summary-row" id="summary-premium-row" hidden>
+                  <dt>Diskon Premium (5%)</dt>
+                  <dd id="summary-premium-discount">-Rp0</dd>
                 </div>
                 <div class="summary-row" id="summary-discount-row" hidden>
                   <dt>Diskon Promo</dt>

@@ -1,0 +1,364 @@
+(() => {
+  'use strict';
+
+  const authApi = window.ZeroixAuth;
+  if (!authApi) return;
+
+  const adminGate = document.getElementById('admin-auth-gate');
+  const adminGateTitle = document.getElementById('admin-gate-title');
+  const adminGateDesc = document.getElementById('admin-gate-desc');
+  const adminGateActions = document.getElementById('admin-gate-actions');
+  const adminGatePrimary = document.getElementById('admin-gate-primary');
+  const adminWorkspace = document.getElementById('admin-workspace');
+
+  const adminAvatarImg = document.getElementById('admin-avatar-img');
+  const adminAvatarInitials = document.getElementById('admin-avatar-initials');
+  const adminName = document.getElementById('admin-name');
+  const adminEmail = document.getElementById('admin-email');
+  const adminSignoutBtn = document.getElementById('admin-signout-btn');
+
+  const addPremiumForm = document.getElementById('add-premium-form');
+  const premiumEmailInput = document.getElementById('premium-email-input');
+  const premiumNoteInput = document.getElementById('premium-note-input');
+  const adminFormFeedback = document.getElementById('admin-form-feedback');
+  const addPremiumBtn = document.getElementById('add-premium-btn');
+
+  const premiumCountPill = document.getElementById('premium-count-pill');
+  const refreshPremiumBtn = document.getElementById('refresh-premium-btn');
+  const retryPremiumBtn = document.getElementById('retry-premium-btn');
+  const premiumSearch = document.getElementById('premium-search');
+  const premiumLoading = document.getElementById('premium-loading');
+  const premiumError = document.getElementById('premium-error');
+  const premiumErrorMsg = document.getElementById('premium-error-msg');
+  const premiumEmpty = document.getElementById('premium-empty');
+  const premiumList = document.getElementById('premium-list');
+
+  let currentAdminUser = null;
+  let cachedRecords = [];
+  let isMutating = false;
+  let pendingDeleteKey = '';
+
+  function showFormFeedback(message, type) {
+    if (!adminFormFeedback) return;
+    adminFormFeedback.textContent = message;
+    adminFormFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    adminFormFeedback.hidden = false;
+  }
+
+  function clearFormFeedback() {
+    if (!adminFormFeedback) return;
+    adminFormFeedback.hidden = true;
+    adminFormFeedback.textContent = '';
+  }
+
+  function setListViewState(mode, errorText) {
+    if (premiumLoading) premiumLoading.hidden = mode !== 'loading';
+    if (premiumError) premiumError.hidden = mode !== 'error';
+    if (premiumEmpty) premiumEmpty.hidden = mode !== 'empty';
+    if (premiumList) premiumList.hidden = mode !== 'list';
+    if (mode === 'error' && premiumErrorMsg) {
+      premiumErrorMsg.textContent = errorText || 'Gagal memuat daftar akun Premium.';
+    }
+  }
+
+  async function getAuthQuery() {
+    if (!currentAdminUser || typeof currentAdminUser.getIdToken !== 'function') return '';
+    const token = await currentAdminUser.getIdToken();
+    return token ? `?auth=${encodeURIComponent(token)}` : '';
+  }
+
+  function renderPremiumList() {
+    if (!premiumList || !premiumCountPill) return;
+    const query = (premiumSearch?.value || '').trim().toLowerCase();
+
+    premiumCountPill.textContent = `${cachedRecords.length} akun`;
+
+    const filtered = cachedRecords.filter((item) => {
+      if (!query) return true;
+      return (
+        String(item.email || '').toLowerCase().includes(query) ||
+        String(item.note || '').toLowerCase().includes(query)
+      );
+    });
+
+    premiumList.replaceChildren();
+    if (filtered.length === 0) {
+      setListViewState('empty');
+      return;
+    }
+
+    filtered.forEach((item) => {
+      const li = document.createElement('li');
+      li.className = 'admin-item';
+
+      const info = document.createElement('div');
+      const emailEl = document.createElement('p');
+      emailEl.className = 'admin-item-email';
+      emailEl.textContent = item.email;
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'admin-item-meta';
+      const dateStr = item.addedAt
+        ? new Date(Number(item.addedAt)).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
+        : '-';
+      metaEl.textContent = item.note
+        ? `${item.note} · Ditambahkan ${dateStr}`
+        : `Ditambahkan ${dateStr}`;
+
+      info.append(emailEl, metaEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'admin-item-actions';
+
+      if (pendingDeleteKey === item.key) {
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'btn-danger-mini';
+        confirmBtn.textContent = 'Konfirmasi Hapus';
+        confirmBtn.disabled = isMutating;
+        confirmBtn.addEventListener('click', () => deletePremiumAccount(item.key, item.email));
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-mini';
+        cancelBtn.textContent = 'Batal';
+        cancelBtn.disabled = isMutating;
+        cancelBtn.addEventListener('click', () => {
+          pendingDeleteKey = '';
+          renderPremiumList();
+        });
+
+        actions.append(confirmBtn, cancelBtn);
+      } else {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-danger-mini';
+        delBtn.textContent = 'Hapus Role';
+        delBtn.addEventListener('click', () => {
+          pendingDeleteKey = item.key;
+          renderPremiumList();
+        });
+        actions.appendChild(delBtn);
+      }
+
+      li.append(info, actions);
+      premiumList.appendChild(li);
+    });
+
+    setListViewState('list');
+  }
+
+  async function loadPremiumAccounts() {
+    if (!currentAdminUser) return;
+    setListViewState('loading');
+    try {
+      const authQuery = await getAuthQuery();
+      const res = await fetch(`${authApi.dbUrl}/premium_users.json${authQuery}`, {
+        method: 'GET',
+        headers: { Accept: 'application/json' }
+      });
+
+      if (!res.ok) {
+        let reason = `HTTP ${res.status}`;
+        try {
+          const errJson = await res.json();
+          if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
+        } catch {
+          // ignore
+        }
+        setListViewState('error', `Gagal membaca data Premium: ${reason}.`);
+        return;
+      }
+
+      const data = await res.json();
+      cachedRecords = data && typeof data === 'object'
+        ? Object.entries(data)
+            .map(([key, val]) => ({ key, ...(val || {}) }))
+            .filter((item) => item.email)
+            .sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0))
+        : [];
+      renderPremiumList();
+    } catch {
+      setListViewState('error', 'Koneksi ke Firebase gagal. Periksa jaringan Anda.');
+    }
+  }
+
+  async function deletePremiumAccount(emailKey, emailLabel) {
+    if (!currentAdminUser || isMutating) return;
+    isMutating = true;
+    clearFormFeedback();
+    try {
+      const authQuery = await getAuthQuery();
+      const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(emailKey)}.json${authQuery}`, {
+        method: 'DELETE'
+      });
+      if (!res.ok) {
+        showFormFeedback(`Gagal menghapus ${emailLabel} (HTTP ${res.status}).`, 'error');
+        return;
+      }
+      pendingDeleteKey = '';
+      showFormFeedback(`Role Premium untuk ${emailLabel} telah dihapus.`, 'success');
+      await loadPremiumAccounts();
+    } catch {
+      showFormFeedback('Gagal menghapus akun karena gangguan jaringan.', 'error');
+    } finally {
+      isMutating = false;
+      renderPremiumList();
+    }
+  }
+
+  if (addPremiumForm) {
+    addPremiumForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!currentAdminUser || isMutating) return;
+
+      const rawEmail = authApi.normalizeEmail(premiumEmailInput?.value || '');
+      const note = (premiumNoteInput?.value || '').trim();
+
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+        showFormFeedback('Masukkan alamat email Google yang valid.', 'error');
+        premiumEmailInput?.focus();
+        return;
+      }
+
+      if (rawEmail === authApi.adminEmail) {
+        showFormFeedback('Akun administrator utama sudah memiliki hak akses penuh dan Premium secara otomatis.', 'error');
+        return;
+      }
+
+      clearFormFeedback();
+      isMutating = true;
+      if (addPremiumBtn) {
+        addPremiumBtn.disabled = true;
+        addPremiumBtn.textContent = 'Menyimpan...';
+      }
+
+      try {
+        const key = authApi.emailToKey(rawEmail);
+        const authQuery = await getAuthQuery();
+        const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(key)}.json${authQuery}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            email: rawEmail,
+            note,
+            addedBy: currentAdminUser.email || authApi.adminEmail,
+            addedAt: Date.now()
+          })
+        });
+
+        if (!res.ok) {
+          let reason = `HTTP ${res.status}`;
+          try {
+            const errJson = await res.json();
+            if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
+          } catch {
+            // ignore
+          }
+          showFormFeedback(`Gagal menambahkan role Premium: ${reason}.`, 'error');
+          return;
+        }
+
+        addPremiumForm.reset();
+        showFormFeedback(`Akun ${rawEmail} berhasil ditandai sebagai Akun Premium.`, 'success');
+        await loadPremiumAccounts();
+      } catch {
+        showFormFeedback('Gagal menghubungi Firebase saat menyimpan akun Premium.', 'error');
+      } finally {
+        isMutating = false;
+        if (addPremiumBtn) {
+          addPremiumBtn.disabled = false;
+          addPremiumBtn.textContent = 'Tambahkan Role Premium';
+        }
+      }
+    });
+  }
+
+  if (premiumSearch) {
+    premiumSearch.addEventListener('input', renderPremiumList);
+  }
+  if (refreshPremiumBtn) {
+    refreshPremiumBtn.addEventListener('click', loadPremiumAccounts);
+  }
+  if (retryPremiumBtn) {
+    retryPremiumBtn.addEventListener('click', loadPremiumAccounts);
+  }
+
+  if (adminSignoutBtn) {
+    adminSignoutBtn.addEventListener('click', async () => {
+      adminSignoutBtn.disabled = true;
+      await authApi.signOutGoogle();
+      window.location.replace('login.html');
+    });
+  }
+
+  function renderAdminHeader(user) {
+    const displayName = user.displayName || 'Administrator Utama';
+    const initialChar = (displayName.trim()[0] || 'A').toUpperCase();
+    if (adminName) adminName.textContent = displayName;
+    if (adminEmail) adminEmail.textContent = user.email || authApi.adminEmail;
+
+    if (user.photoURL && adminAvatarImg && adminAvatarInitials) {
+      adminAvatarImg.src = user.photoURL;
+      adminAvatarImg.hidden = false;
+      adminAvatarInitials.hidden = true;
+      adminAvatarImg.onerror = () => {
+        adminAvatarImg.hidden = true;
+        adminAvatarInitials.hidden = false;
+        adminAvatarInitials.textContent = initialChar;
+      };
+    } else if (adminAvatarImg && adminAvatarInitials) {
+      adminAvatarImg.hidden = true;
+      adminAvatarInitials.hidden = false;
+      adminAvatarInitials.textContent = initialChar;
+    }
+  }
+
+  authApi.subscribe((user, resolved, role) => {
+    if (!resolved) {
+      if (adminGate) adminGate.hidden = false;
+      if (adminWorkspace) adminWorkspace.hidden = true;
+      return;
+    }
+
+    if (!user) {
+      currentAdminUser = null;
+      if (adminWorkspace) adminWorkspace.hidden = true;
+      if (adminGate) adminGate.hidden = false;
+      if (adminGateTitle) adminGateTitle.textContent = 'Login Diperlukan';
+      if (adminGateDesc) {
+        adminGateDesc.textContent = 'Silakan masuk menggunakan akun administrator utama terlebih dahulu.';
+      }
+      if (adminGateActions) adminGateActions.hidden = false;
+      if (window.location.protocol !== 'file:') {
+        window.location.replace('login.html?reason=auth-required&next=admin.html');
+      }
+      return;
+    }
+
+    if (role !== 'admin' || !authApi.isAdminUser(user)) {
+      currentAdminUser = null;
+      if (adminWorkspace) adminWorkspace.hidden = true;
+      if (adminGate) adminGate.hidden = false;
+      if (adminGateTitle) adminGateTitle.textContent = 'Akses Ditolak';
+      if (adminGateDesc) {
+        adminGateDesc.textContent = 'Halaman Administrator ini hanya dapat dibuka oleh akun pemilik utama website.';
+      }
+      if (adminGatePrimary) {
+        adminGatePrimary.href = 'topup.html';
+        adminGatePrimary.textContent = 'Buka Halaman TopUp';
+      }
+      if (adminGateActions) adminGateActions.hidden = false;
+      return;
+    }
+
+    const firstUnlock = !currentAdminUser || currentAdminUser.uid !== user.uid;
+    currentAdminUser = user;
+    if (adminGate) adminGate.hidden = true;
+    if (adminWorkspace) adminWorkspace.hidden = false;
+    renderAdminHeader(user);
+    if (firstUnlock) {
+      loadPremiumAccounts();
+    }
+  });
+})();

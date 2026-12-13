@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
+  <meta name="description" content="Panel Administrator Zeroix TopUp untuk mengelola role akun Google Premium.">
+  <title>Panel Administrator | Zeroix TopUp</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand-mark" aria-label="Zeroix TopUp Beranda">
+        <span class="brand-cube" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M18 2L32 9.8L18 17.6L4 9.8L18 2Z" fill="#F6CF4E" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M4 9.8L18 17.6V34L4 26.2V9.8Z" fill="#FF7854" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#16123B" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">Zeroix TopUp</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Navigasi utama">
+        <a href="index.html">Home</a>
+        <a href="topup.html">Halaman TopUp</a>
+        <a href="index.html#ulasan">Ulasan</a>
+      </nav>
+
+      <div class="header-actions">
+        <a id="header-auth-link" href="login.html" class="auth-header-btn">
+          <span id="header-auth-avatar" class="header-avatar-wrap" hidden>
+            <img id="header-avatar-img" src="" alt="" width="24" height="24" class="header-avatar-img">
+          </span>
+          <span id="header-auth-icon" class="header-avatar-wrap">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="10" cy="7" r="3.5" stroke="currentColor" stroke-width="2"/>
+              <path d="M4 17C4.8 13.8 7.1 12.2 10 12.2C12.9 12.2 15.2 13.8 16 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span id="header-auth-label">Masuk</span>
+        </a>
+
+        <button
+          type="button"
+          id="menu-toggle-btn"
+          class="mobile-menu-btn"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5H17M3 10H17M3 15H17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span>Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav" class="mobile-nav" hidden>
+      <div class="container mobile-nav-links">
+        <a href="index.html">Home</a>
+        <a href="topup.html">Halaman TopUp</a>
+        <a href="index.html#ulasan">Ulasan Website</a>
+        <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Strict Admin Auth Gate -->
+    <section id="admin-auth-gate" class="auth-gate-section">
+      <div class="container">
+        <div class="surface-card auth-gate-card">
+          <div class="auth-gate-icon" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none">
+              <path d="M12 2L19 5.5V11.5C19 16.2 16 20.1 12 22C8 20.1 5 16.2 5 11.5V5.5L12 2Z" stroke="#16123B" stroke-width="2.2" stroke-linejoin="round"/>
+              <path d="M9.5 12L11.2 13.8L14.8 10.2" stroke="#16123B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </div>
+          <h1 id="admin-gate-title" class="section-title">Memeriksa Akses Administrator</h1>
+          <p id="admin-gate-desc" class="section-desc" style="margin-inline: auto; margin-bottom: 20px;">
+            Memverifikasi hak akses pemilik utama sebelum membuka panel administrator...
+          </p>
+          <div id="admin-gate-actions" class="hero-actions" style="justify-content: center;" hidden>
+            <a id="admin-gate-primary" href="login.html?reason=auth-required&next=admin.html" class="btn btn-primary">Masuk dengan Google</a>
+            <a href="index.html" class="btn btn-secondary">Kembali ke Home</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Protected Admin Workspace -->
+    <div id="admin-workspace" hidden>
+      <section class="section-block">
+        <div class="container">
+          <div class="member-bar">
+            <div class="member-bar-user">
+              <img id="admin-avatar-img" src="" alt="Foto Administrator" width="44" height="44" class="header-avatar-img" style="width:44px;height:44px;" hidden>
+              <div id="admin-avatar-initials" class="auth-profile-initials" style="width:44px;height:44px;font-size:1.05rem;" aria-hidden="true">A</div>
+              <div class="member-bar-text">
+                <p id="admin-name" class="member-bar-name">Administrator Utama</p>
+                <p id="admin-email" class="member-bar-email"></p>
+                <span class="role-badge is-admin">Pemilik Mutlak · Admin Utama</span>
+              </div>
+            </div>
+            <div class="member-bar-actions">
+              <a href="topup.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;">Halaman TopUp</a>
+              <a href="index.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;">Home</a>
+              <button type="button" id="admin-signout-btn" class="btn-mini">Keluar Akun</button>
+            </div>
+          </div>
+
+          <div class="section-head">
+            <h1 class="section-title">Manajemen Role Akun Premium</h1>
+            <p class="section-desc">
+              Tambah, lihat, atau hapus akun Google (Gmail) yang ditandai sebagai <strong>Akun Premium</strong> untuk mendapatkan diskon otomatis 5% dan akses nominal eksklusif.
+            </p>
+          </div>
+
+          <div class="admin-grid">
+            <form id="add-premium-form" class="surface-card admin-form-card" novalidate>
+              <h2 class="review-card-heading">Tambah Akun Premium</h2>
+
+              <div class="field-group">
+                <label for="premium-email-input" class="field-label">Alamat Gmail Akun</label>
+                <input
+                  type="email"
+                  id="premium-email-input"
+                  class="text-input"
+                  placeholder="contoh: pelanggan@gmail.com"
+                  required
+                  autocomplete="off"
+                >
+              </div>
+
+              <div class="field-group">
+                <label for="premium-note-input" class="field-label">Catatan / Label (Opsional)</label>
+                <input
+                  type="text"
+                  id="premium-note-input"
+                  class="text-input"
+                  placeholder="Contoh: Reseller VIP atau Member Bulanan"
+                  maxlength="60"
+                  autocomplete="off"
+                >
+              </div>
+
+              <div id="admin-form-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+
+              <button type="submit" id="add-premium-btn" class="btn btn-primary btn-full">
+                Tambahkan Role Premium
+              </button>
+            </form>
+
+            <div class="surface-card">
+              <div class="admin-list-head">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <h2 class="review-card-heading">Daftar Akun Premium</h2>
+                  <span id="premium-count-pill" class="admin-count-pill">0 akun</span>
+                </div>
+                <button type="button" id="refresh-premium-btn" class="btn-mini">Muat Ulang</button>
+              </div>
+
+              <div class="field-group" style="margin-bottom:14px;">
+                <label for="premium-search" class="sr-only">Cari email akun premium</label>
+                <input
+                  type="search"
+                  id="premium-search"
+                  class="text-input"
+                  placeholder="Cari alamat Gmail atau catatan..."
+                  autocomplete="off"
+                >
+              </div>
+
+              <div id="premium-loading" class="review-state-box">
+                Memuat daftar akun Premium dari Firebase...
+              </div>
+
+              <div id="premium-error" class="review-state-box is-error" hidden>
+                <p id="premium-error-msg" class="review-state-title"></p>
+                <p class="review-state-hint">
+                  Pastikan Firebase Realtime Database Rules sudah mengizinkan baca/tulis pada <code>premium_users</code> untuk akun administrator utama.
+                </p>
+                <button type="button" id="retry-premium-btn" class="btn btn-secondary">Coba Muat Ulang</button>
+              </div>
+
+              <div id="premium-empty" class="review-state-box" hidden>
+                <p class="review-state-title">Belum ada akun Premium</p>
+                <p class="review-state-hint">Tambahkan alamat Gmail di formulir sebelah kiri untuk memberi role Premium.</p>
+              </div>
+
+              <ul id="premium-list" class="admin-list" hidden></ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-brand">Zeroix TopUp · Website TopUp Game, Pulsa &amp; Paket Data</p>
+      <div class="footer-links">
+        <a href="index.html">Kembali ke Home</a>
+        <div class="footer-credits">
+          <span class="footer-credit-main">Create by Pstar7</span>
+          <span class="footer-credit-sub">Assisted by Antigravity</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <script src="firebase-config.js" defer></script>
+  <script src="auth-shared.js" defer></script>
+  <script src="admin.js" defer></script>
+</body>
+</html>
