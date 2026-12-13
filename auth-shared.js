@@ -616,7 +616,192 @@
     return () => state.listeners.delete(callback);
   }
 
+  function initThemedSelects() {
+    const selects = document.querySelectorAll('select.text-input');
+    if (!selects.length) return;
+
+    const closeAll = (exceptWrapper = null) => {
+      document.querySelectorAll('.zx-select.is-open').forEach((w) => {
+        if (w === exceptWrapper) return;
+        w.classList.remove('is-open');
+        const btn = w.querySelector('.zx-select-trigger');
+        const menu = w.querySelector('.zx-select-menu');
+        if (btn) btn.setAttribute('aria-expanded', 'false');
+        if (menu) menu.hidden = true;
+      });
+    };
+
+    selects.forEach((selectEl) => {
+      if (selectEl.dataset.zxUpgraded === 'true') return;
+      selectEl.dataset.zxUpgraded = 'true';
+
+      const wrapper = document.createElement('div');
+      wrapper.className = 'zx-select';
+      selectEl.parentNode.insertBefore(wrapper, selectEl);
+      wrapper.appendChild(selectEl);
+
+      selectEl.classList.add('zx-select-native');
+      selectEl.tabIndex = -1;
+      selectEl.setAttribute('aria-hidden', 'true');
+
+      const trigger = document.createElement('button');
+      trigger.type = 'button';
+      trigger.className = 'zx-select-trigger';
+      trigger.setAttribute('aria-haspopup', 'listbox');
+      trigger.setAttribute('aria-expanded', 'false');
+      if (selectEl.id) {
+        const label = document.querySelector(`label[for="${selectEl.id}"]`);
+        if (label) {
+          if (!label.id) label.id = `${selectEl.id}-label`;
+          trigger.setAttribute('aria-labelledby', label.id);
+          label.addEventListener('click', (e) => {
+            e.preventDefault();
+            trigger.focus();
+          });
+        }
+      }
+
+      const textSpan = document.createElement('span');
+      textSpan.className = 'zx-select-trigger-text';
+
+      const chevron = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      chevron.setAttribute('class', 'zx-select-chevron');
+      chevron.setAttribute('width', '18');
+      chevron.setAttribute('height', '18');
+      chevron.setAttribute('viewBox', '0 0 20 20');
+      chevron.setAttribute('fill', 'none');
+      chevron.setAttribute('aria-hidden', 'true');
+      const chevPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      chevPath.setAttribute('d', 'M5 7.5L10 12.5L15 7.5');
+      chevPath.setAttribute('stroke', 'currentColor');
+      chevPath.setAttribute('stroke-width', '2.4');
+      chevPath.setAttribute('stroke-linecap', 'round');
+      chevPath.setAttribute('stroke-linejoin', 'round');
+      chevron.appendChild(chevPath);
+
+      trigger.append(textSpan, chevron);
+
+      const menu = document.createElement('div');
+      menu.className = 'zx-select-menu';
+      menu.setAttribute('role', 'listbox');
+      menu.hidden = true;
+
+      const optionButtons = [];
+      Array.from(selectEl.options).forEach((opt) => {
+        const optBtn = document.createElement('button');
+        optBtn.type = 'button';
+        optBtn.className = 'zx-select-option';
+        optBtn.setAttribute('role', 'option');
+        optBtn.dataset.value = opt.value;
+
+        const lbl = document.createElement('span');
+        lbl.textContent = opt.textContent;
+
+        const checkSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        checkSvg.setAttribute('class', 'zx-select-check');
+        checkSvg.setAttribute('width', '16');
+        checkSvg.setAttribute('height', '16');
+        checkSvg.setAttribute('viewBox', '0 0 20 20');
+        checkSvg.setAttribute('fill', 'none');
+        checkSvg.setAttribute('aria-hidden', 'true');
+        const chkPath = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        chkPath.setAttribute('d', 'M4.5 10.5L8.2 14.2L15.5 6.5');
+        chkPath.setAttribute('stroke', 'currentColor');
+        chkPath.setAttribute('stroke-width', '2.5');
+        chkPath.setAttribute('stroke-linecap', 'round');
+        chkPath.setAttribute('stroke-linejoin', 'round');
+        checkSvg.appendChild(chkPath);
+
+        optBtn.append(lbl, checkSvg);
+        optBtn.addEventListener('click', () => {
+          const changed = selectEl.value !== opt.value;
+          selectEl.value = opt.value;
+          syncUI();
+          setOpen(false);
+          trigger.focus();
+          if (changed) {
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+        optionButtons.push(optBtn);
+        menu.appendChild(optBtn);
+      });
+
+      const syncUI = () => {
+        const selectedOpt = selectEl.options[selectEl.selectedIndex] || selectEl.options[0];
+        textSpan.textContent = selectedOpt ? selectedOpt.textContent : '';
+        optionButtons.forEach((btn) => {
+          btn.setAttribute('aria-selected', String(btn.dataset.value === selectEl.value));
+        });
+      };
+
+      const setOpen = (isOpen) => {
+        if (isOpen) closeAll(wrapper);
+        wrapper.classList.toggle('is-open', isOpen);
+        trigger.setAttribute('aria-expanded', String(isOpen));
+        menu.hidden = !isOpen;
+        if (isOpen) {
+          const activeBtn = optionButtons.find((b) => b.dataset.value === selectEl.value) || optionButtons[0];
+          activeBtn?.focus();
+        }
+      };
+
+      trigger.addEventListener('click', () => {
+        setOpen(!wrapper.classList.contains('is-open'));
+      });
+
+      trigger.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          setOpen(true);
+        }
+      });
+
+      menu.addEventListener('keydown', (e) => {
+        const idx = optionButtons.indexOf(document.activeElement);
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          optionButtons[Math.min(optionButtons.length - 1, idx + 1)]?.focus();
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          optionButtons[Math.max(0, idx - 1)]?.focus();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          setOpen(false);
+          trigger.focus();
+        }
+      });
+
+      // Sinkronkan saat .value diubah lewat JS tanpa memicu event change
+      const nativeDesc = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value');
+      if (nativeDesc && nativeDesc.set && nativeDesc.get) {
+        Object.defineProperty(selectEl, 'value', {
+          configurable: true,
+          get() {
+            return nativeDesc.get.call(this);
+          },
+          set(v) {
+            nativeDesc.set.call(this, v);
+            syncUI();
+          }
+        });
+      }
+      selectEl.addEventListener('change', syncUI);
+
+      wrapper.append(trigger, menu);
+      syncUI();
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('.zx-select')) closeAll(null);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeAll(null);
+    });
+  }
+
   initSharedNavigation();
+  initThemedSelects();
   subscribe((user, _resolved, role) => renderHeaderAuthUI(user, role));
   ensureFirebaseAuth();
 
