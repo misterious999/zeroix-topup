@@ -2,6 +2,18 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [
+    {
+      "source": "/topup",
+      "destination": "/dashboard",
+      "permanent": false
+    },
+    {
+      "source": "/topup.html",
+      "destination": "/dashboard",
+      "permanent": false
+    }
+  ],
   "headers": [
     {
       "source": "/(.*)",

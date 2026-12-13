@@ -1,21 +1,23 @@
-# Zeroix TopUp
+# Zeroix Gateway
 
-Website TopUp **Game, Pulsa Reguler, dan Paket Data** berbasis HTML5, CSS3, dan JavaScript dengan tema Neo-Brutalist Isometric 3D, arsitektur multi-halaman, Firebase Realtime Database, serta Firebase Google Authentication.
+Website Payment Gateway **QRIS Statis ke Dinamis + QRIS Notification Listener** berbasis HTML5, CSS3, dan JavaScript dengan tema Neo-Brutalist Isometric 3D, arsitektur multi-halaman, Vercel Serverless Endpoint, Firebase Realtime Database, serta Firebase Google Authentication.
 
 ## Struktur Halaman & File
 
-- `index.html` & `app.js`: Halaman **Home** (Hero + kubus 3D interaktif, katalog kartu isometrik, alur transaksi 4 lapis, pintasan pembayaran/operator, serta ulasan & rating bintang Firebase RTDB).
-- `login.html` & `login.js`: Halaman **Login** khusus akun Google (Gmail) yang menyimpan data profil login secara diam-diam dan mengarahkan kembali ke halaman TopUp.
-- `topup.html` & `topup.js`: Halaman **TopUp** (khusus pengguna yang sudah login Google) berisi form pemesanan Game/Pulsa/Paket Data, deteksi operator otomatis, diskon otomatis 5% & paket eksklusif untuk **Role Premium**, kode promo simulasi (`ZEROIX5`), nota simulasi, serta riwayat transaksi per akun beserta tombol Pesan Lagi.
-- `admin.html` & `admin.js`: Halaman **Administrator Utama** (khusus akun `sayasukaduid@gmail.com`) untuk menambah, melihat, mencari, dan menghapus role akun Google Premium di Firebase Realtime Database (`/premium_users`).
-- `auth-shared.js`: Modul autentikasi & navigasi bersama di seluruh halaman.
+- `index.html` & `app.js`: Halaman **Home** (Hero + kubus 3D interaktif, 6 fitur gateway isometrik, arsitektur alur QRIS Statis + Listener 4 lapis, kanal scan QRIS e-wallet/m-banking, serta ulasan & rating bintang Firebase RTDB).
+- `login.html` & `login.js`: Halaman **Login** khusus akun Google (Gmail) yang menyimpan data profil login secara diam-diam dan mengarahkan ke Dashboard Gateway.
+- `dashboard.html` & `dashboard.js`: Halaman **Dashboard Merchant** (khusus pengguna yang sudah login Google) berisi konverter EMVCo **QRIS Statis -> QRIS Dinamis** (Tag `01` menjadi `12`, nominal Tag `54`, hitung ulang CRC16 Tag `63`), kode unik 3 digit otomatis, generator QR visual, simulator & sinkronisasi **QRIS Listener**, pengaturan API Key / Callback Webhook, tarif khusus **Merchant Premium** (`Rp0` biaya layanan vs `Rp1.000` Reguler & kuota PENDING tanpa batas), serta daftar & modal detail invoice.
+- `api/qris-webhook.js`: Endpoint **Vercel Serverless Function** (`POST /api/qris-webhook`) untuk menerima notifikasi nominal masuk dari aplikasi Android QRIS Listener dan mencocokkan invoice `PENDING` di Firebase Realtime Database (`/qris_invoices/{uid}`) menjadi `PAID`.
+- `admin.html` & `admin.js`: Halaman **Administrator Utama** (khusus akun `sayasukaduid@gmail.com`) untuk menambah, melihat, mencari, memperpanjang timer hari, dan menghapus role akun **Merchant Premium** di Firebase Realtime Database (`/premium_users`).
+- `auth-shared.js`: Modul autentikasi & manajemen role bersama di seluruh halaman.
 - `styles.css`: Sistem gaya isometrik 3D dan tata letak responsif Mobile, Tablet, dan PC/Laptop.
 - `firebase-config.js`: Konfigurasi Web App Firebase.
-- `vercel.json`: Konfigurasi static hosting Vercel termasuk header `Cross-Origin-Opener-Policy: same-origin-allow-popups` untuk popup login Google.
+- `vercel.json`: Konfigurasi hosting Vercel (Clean URLs, redirect `/topup` -> `/dashboard`, security headers & COOP `same-origin-allow-popups`).
 
-## Deploy ke Vercel
+## Deploy & Konfigurasi Vercel + Listener
 
-1. Hubungkan repository ini di [Vercel Dashboard](https://vercel.com/new).
-2. Pilih **Framework Preset: Other** (tanpa Build Command dan Output Directory tetap `.`).
-3. Klik **Deploy**.
-4. Pastikan domain `*.vercel.app` Anda sudah terdaftar di **Firebase Console -> Authentication -> Settings -> Authorized domains**.
+1. Hubungkan repository ini di [Vercel Dashboard](https://vercel.com/new) dengan **Framework Preset: Other** (Output Directory `.`).
+2. Tambahkan Environment Variable di Vercel (**Project -> Settings -> Environment Variables**):
+   - `QRIS_LISTENER_SECRET`: secret bebas yang sama dengan konfigurasi aplikasi/HTTP forwarder QRIS Listener Android Anda.
+   - `FIREBASE_RTDB_SECRET` *(opsional)*: Database Secret / Legacy token jika `/qris_invoices` diproteksi rules ketat agar Serverless Webhook bisa membaca & memperbarui status `PAID`.
+3. Pastikan domain `*.vercel.app` Anda terdaftar di **Firebase Console -> Authentication -> Settings -> Authorized domains**.

@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
-  <meta name="description" content="Zeroix TopUp: halaman utama website TopUp game, pulsa reguler, dan paket data dengan gaya isometrik 3D taktil.">
-  <title>Zeroix TopUp | TopUp Game, Pulsa &amp; Paket Data</title>
+  <meta name="description" content="Zeroix Gateway: platform payment gateway QRIS dinamis berbasis QRIS statis, kode unik nominal, dan QRIS listener otomatis.">
+  <title>Zeroix Gateway | Payment Gateway QRIS &amp; Listener Otomatis</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
 
   <header class="site-header">
     <div class="container header-inner">
-      <a href="index.html" class="brand-mark" aria-label="Zeroix TopUp Beranda">
+      <a href="index.html" class="brand-mark" aria-label="Zeroix Gateway Beranda">
         <span class="brand-cube" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
             <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
@@ -27,14 +27,14 @@
             <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <span class="brand-text">Zeroix TopUp</span>
+        <span class="brand-text">Zeroix Gateway</span>
       </a>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
         <a href="#hero">Home</a>
-        <a href="#katalog">Katalog</a>
-        <a href="topup.html" data-topup-link="true">Halaman TopUp</a>
-        <a href="#alur">Alur Pesan</a>
+        <a href="#fitur">Fitur Gateway</a>
+        <a href="dashboard.html" data-dashboard-link="true">Dashboard</a>
+        <a href="#alur">Alur QRIS</a>
         <a href="#ulasan">Ulasan</a>
       </nav>
 
@@ -70,10 +70,10 @@
     <div id="mobile-nav" class="mobile-nav" hidden>
       <div class="container mobile-nav-links">
         <a href="#hero">Home</a>
-        <a href="#katalog">Katalog Layanan</a>
-        <a href="topup.html" data-topup-link="true">Halaman TopUp</a>
-        <a href="#alur">Alur Transaksi</a>
-        <a href="#pembayaran">Metode Pembayaran</a>
+        <a href="#fitur">Fitur Gateway</a>
+        <a href="dashboard.html" data-dashboard-link="true">Dashboard Merchant</a>
+        <a href="#alur">Alur Listener QRIS</a>
+        <a href="#kanal">Kanal Kompatibel</a>
         <a href="#ulasan">Ulasan Website</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
@@ -85,23 +85,23 @@
       <div class="container hero-grid">
         <div class="hero-copy">
           <h1 class="hero-title">
-            TopUp Game, Pulsa, dan
-            <span class="hero-highlight">Paket Data</span>
+            Payment Gateway
+            <span class="hero-highlight">QRIS Otomatis</span>
           </h1>
           <p class="hero-subtitle">
-            Satu tempat untuk mengisi diamond game, pulsa semua operator, dan kuota internet dengan rincian nominal serta metode bayar yang jelas sebelum checkout.
+            Ubah QRIS statis menjadi tagihan dinamis bernominal unik, sambungkan listener notifikasi QRIS Anda ke webhook, dan pantau pelunasan invoice dalam satu dashboard.
           </p>
           <div class="hero-actions">
-            <a href="topup.html" id="hero-topup-cta" class="btn btn-primary" data-topup-link="true">
+            <a href="dashboard.html" id="hero-dashboard-cta" class="btn btn-primary" data-dashboard-link="true">
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path d="M6 6L14 14M14 14H7M14 14V7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <span>Buka Halaman TopUp</span>
+              <span>Buka Dashboard Gateway</span>
             </a>
-            <a href="#katalog" class="btn btn-secondary">Lihat Katalog</a>
+            <a href="#fitur" class="btn btn-secondary">Lihat Fitur</a>
           </div>
           <p class="prototype-note">
-            <strong>Akses Halaman TopUp:</strong> Pengisian diamond, pulsa, dan kuota kini berada di halaman khusus yang terbuka setelah Anda masuk menggunakan akun Google.
+            <strong>Arsitektur QRIS Statis + Listener:</strong> Nominal tagihan diberi 3 digit kode unik dan Tag 54 + CRC16 dinamis agar listener QRIS Anda bisa mencocokkan pembayaran masuk otomatis.
           </p>
         </div>
 
@@ -112,47 +112,45 @@
               id="hero-cube"
               tabindex="0"
               role="region"
-              aria-label="Kubus interaktif empat kategori layanan TopUp. Gunakan tombol panah atau geser untuk memutar."
+              aria-label="Kubus interaktif empat pilar Zeroix Gateway. Gunakan tombol panah atau geser untuk memutar."
             >
-              <div class="cube-face face-front" data-category="game">
+              <div class="cube-face face-front" data-tab="invoice">
                 <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                  <rect x="4" y="9" width="28" height="18" rx="6" fill="#16123B"/>
-                  <path d="M11 15V21M8 18H14" stroke="#FF7854" stroke-width="2.4" stroke-linecap="round"/>
-                  <circle cx="24" cy="16" r="1.8" fill="#F6CF4E"/>
-                  <circle cx="27" cy="19" r="1.8" fill="#00C49A"/>
+                  <rect x="6" y="6" width="9" height="9" rx="1.5" fill="#16123B"/>
+                  <rect x="21" y="6" width="9" height="9" rx="1.5" fill="#16123B"/>
+                  <rect x="6" y="21" width="9" height="9" rx="1.5" fill="#16123B"/>
+                  <rect x="21" y="21" width="4" height="4" fill="#F6CF4E"/>
+                  <rect x="26" y="26" width="4" height="4" fill="#00C49A"/>
                 </svg>
-                <span class="cube-face-title">TopUp Game</span>
-                <span class="cube-face-sub">MLBB, FF, Valorant</span>
+                <span class="cube-face-title">QRIS Dinamis</span>
+                <span class="cube-face-sub">Tag 54 + CRC16</span>
               </div>
 
-              <div class="cube-face face-right" data-category="pulsa">
+              <div class="cube-face face-right" data-tab="invoice">
                 <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                  <rect x="9" y="4" width="18" height="28" rx="4" fill="#FFFFFF" stroke="#16123B" stroke-width="2.4"/>
-                  <path d="M14 27H22" stroke="#16123B" stroke-width="2.4" stroke-linecap="round"/>
-                  <path d="M15 13L18 10L21 13M18 10V20" stroke="#5B46E5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                  <rect x="6" y="7" width="24" height="22" rx="4" fill="#FFFFFF" stroke="#16123B" stroke-width="2.4"/>
+                  <path d="M11 15H25M11 21H19" stroke="#5B46E5" stroke-width="2.6" stroke-linecap="round"/>
                 </svg>
-                <span class="cube-face-title">Pulsa Reguler</span>
-                <span class="cube-face-sub">Semua Operator</span>
+                <span class="cube-face-title">Kode Unik</span>
+                <span class="cube-face-sub">Nominal 3 Digit</span>
               </div>
 
-              <div class="cube-face face-back" data-category="data">
+              <div class="cube-face face-back" data-tab="listener">
                 <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                  <circle cx="18" cy="18" r="11" stroke="#16123B" stroke-width="2.5"/>
-                  <ellipse cx="18" cy="18" rx="5.5" ry="11" stroke="#16123B" stroke-width="2.2"/>
-                  <path d="M7.5 18H28.5" stroke="#16123B" stroke-width="2.2"/>
+                  <circle cx="18" cy="18" r="10" stroke="#16123B" stroke-width="2.5"/>
+                  <path d="M13 18L16.5 21.5L23.5 14.5" stroke="#16123B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                <span class="cube-face-title">Paket Data</span>
-                <span class="cube-face-sub">Harian &amp; Bulanan</span>
+                <span class="cube-face-title">Listener Sync</span>
+                <span class="cube-face-sub">Webhook Mutasi</span>
               </div>
 
-              <div class="cube-face face-left" data-category="pembayaran">
+              <div class="cube-face face-left" data-tab="api">
                 <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
-                  <rect x="5" y="9" width="26" height="18" rx="4" fill="#FFFFFF" stroke="#16123B" stroke-width="2.4"/>
-                  <path d="M5 15H31" stroke="#16123B" stroke-width="2.4"/>
-                  <rect x="21" y="19" width="6" height="4" rx="1" fill="#16123B"/>
+                  <path d="M13 12L7 18L13 24M23 12L29 18L23 24" stroke="#16123B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+                  <path d="M20 10L16 26" stroke="#5B46E5" stroke-width="2.6" stroke-linecap="round"/>
                 </svg>
-                <span class="cube-face-title">Metode Bayar</span>
-                <span class="cube-face-sub">QRIS, VA, E-Wallet</span>
+                <span class="cube-face-title">API &amp; Callback</span>
+                <span class="cube-face-sub">JSON Endpoint</span>
               </div>
 
               <div class="cube-face face-top" aria-hidden="true"></div>
@@ -165,138 +163,138 @@
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M10 2V18M2 10H18M10 2L7.5 4.5M10 2L12.5 4.5M10 18L7.5 15.5M10 18L12.5 15.5M2 10L4.5 7.5M2 10L4.5 12.5M18 10L15.5 7.5M18 10L15.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>Geser untuk memutar kubus atau pilih sisi:</span>
+            <span>Geser untuk memutar kubus atau pilih modul:</span>
           </p>
 
-          <div class="cube-controls" role="group" aria-label="Pilih sisi kubus layanan">
-            <button type="button" class="cube-face-btn is-active" data-face="front" data-jump-category="game">Game</button>
-            <button type="button" class="cube-face-btn" data-face="right" data-jump-category="pulsa">Pulsa</button>
-            <button type="button" class="cube-face-btn" data-face="back" data-jump-category="data">Paket Data</button>
-            <button type="button" class="cube-face-btn" data-face="left" data-jump-category="pembayaran">Pembayaran</button>
+          <div class="cube-controls" role="group" aria-label="Pilih sisi kubus modul gateway">
+            <button type="button" class="cube-face-btn is-active" data-face="front">QRIS Dinamis</button>
+            <button type="button" class="cube-face-btn" data-face="right">Kode Unik</button>
+            <button type="button" class="cube-face-btn" data-face="back">Listener</button>
+            <button type="button" class="cube-face-btn" data-face="left">API</button>
           </div>
         </div>
       </div>
     </section>
 
-    <section id="katalog" class="section-block">
+    <section id="fitur" class="section-block">
       <div class="container">
         <div class="section-head-split">
           <div>
-            <h2 class="section-title">Katalog Pilihan</h2>
-            <p class="section-desc">Pilih produk di bawah untuk langsung membukanya di halaman TopUp (diarahkan ke halaman Login jika belum masuk).</p>
+            <h2 class="section-title">Modul Payment Gateway</h2>
+            <p class="section-desc">Pilih modul di bawah untuk langsung membukanya di Dashboard Merchant (diarahkan ke halaman Login jika belum masuk).</p>
           </div>
 
           <div class="catalog-toolbar">
             <div class="search-field-wrap">
-              <label for="catalog-search" class="sr-only">Cari layanan TopUp</label>
+              <label for="catalog-search" class="sr-only">Cari modul gateway</label>
               <input
                 type="search"
                 id="catalog-search"
                 class="text-input search-input"
-                placeholder="Cari game, pulsa, atau kuota..."
+                placeholder="Cari modul QRIS, listener, API..."
                 autocomplete="off"
               >
             </div>
-            <div class="filter-group" role="group" aria-label="Filter kategori katalog">
+            <div class="filter-group" role="group" aria-label="Filter modul gateway">
               <button type="button" class="chip-filter is-active" data-filter="all" aria-pressed="true">Semua</button>
-              <button type="button" class="chip-filter" data-filter="game" aria-pressed="false">Game</button>
-              <button type="button" class="chip-filter" data-filter="pulsa" aria-pressed="false">Pulsa</button>
-              <button type="button" class="chip-filter" data-filter="data" aria-pressed="false">Paket Data</button>
+              <button type="button" class="chip-filter" data-filter="qris" aria-pressed="false">QRIS</button>
+              <button type="button" class="chip-filter" data-filter="listener" aria-pressed="false">Listener</button>
+              <button type="button" class="chip-filter" data-filter="api" aria-pressed="false">API</button>
             </div>
           </div>
         </div>
 
         <div id="catalog-grid" class="iso-card-grid">
-          <button type="button" class="iso-card" data-category="game" data-product-id="mlbb" data-keywords="mobile legends mlbb diamond weekly pass game">
+          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="qris statis dinamis tag 54 crc16 converter">
             <span class="iso-card-visual theme-coral">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
-                <polygon points="130,20 185,55 162,125 98,125 75,55" fill="#16123B"/>
-                <polygon points="130,32 172,58 154,114 106,114 88,58" fill="#F6CF4E" stroke="#16123B" stroke-width="4"/>
-                <polygon points="130,48 152,72 130,102 108,72" fill="#5B46E5" stroke="#16123B" stroke-width="3.5"/>
+                <rect x="78" y="20" width="104" height="104" rx="14" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <rect x="94" y="36" width="26" height="26" rx="4" fill="#16123B"/>
+                <rect x="140" y="36" width="26" height="26" rx="4" fill="#16123B"/>
+                <rect x="94" y="82" width="26" height="26" rx="4" fill="#16123B"/>
+                <rect x="140" y="82" width="26" height="26" rx="4" fill="#F6CF4E" stroke="#16123B" stroke-width="3"/>
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Mobile Legends</span>
-              <span class="iso-card-meta">TopUp Game · Diamond &amp; Pass</span>
+              <span class="iso-card-title">Konverter QRIS Dinamis</span>
+              <span class="iso-card-meta">QRIS · Injeksi Tag 54 &amp; CRC16</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="game" data-product-id="freefire" data-keywords="free fire ff diamond membership game">
+          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="kode unik nominal invoice tagihan otomatis">
             <span class="iso-card-visual theme-yellow">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
-                <rect x="65" y="25" width="130" height="96" rx="18" fill="#16123B"/>
-                <path d="M132 38L154 68L142 74L158 106H104L116 74L104 68L132 38Z" fill="#FF7854" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round"/>
-                <circle cx="132" cy="84" r="9" fill="#F6CF4E" stroke="#16123B" stroke-width="3"/>
+                <rect x="65" y="26" width="130" height="94" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <rect x="84" y="46" width="92" height="22" rx="6" fill="#5B46E5" stroke="#16123B" stroke-width="3"/>
+                <rect x="84" y="80" width="54" height="18" rx="6" fill="#00C49A" stroke="#16123B" stroke-width="3"/>
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Free Fire</span>
-              <span class="iso-card-meta">TopUp Game · Diamond Instan</span>
+              <span class="iso-card-title">Generator Kode Unik</span>
+              <span class="iso-card-meta">QRIS · Pembeda Nominal 3 Digit</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="game" data-product-id="valorant" data-keywords="valorant vp riot points game pc">
-            <span class="iso-card-visual theme-indigo">
-              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
-                <rect x="60" y="24" width="140" height="98" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
-                <path d="M90 46L128 98H106L90 74V46Z" fill="#FF7854" stroke="#16123B" stroke-width="3" stroke-linejoin="round"/>
-                <path d="M170 46V74L154 98H134L170 46Z" fill="#16123B"/>
-              </svg>
-            </span>
-            <span class="iso-card-plate">
-              <span class="iso-card-title">Valorant</span>
-              <span class="iso-card-meta">TopUp Game · Valorant Points</span>
-            </span>
-          </button>
-
-          <button type="button" class="iso-card" data-category="pulsa" data-product-id="pulsa-all" data-keywords="pulsa reguler telkomsel indosat xl tri axis smartfren">
+          <button type="button" class="iso-card" data-category="listener" data-tab="listener" data-keywords="listener qris webhook notifikasi android mutasi">
             <span class="iso-card-visual theme-mint">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
-                <rect x="86" y="18" width="88" height="114" rx="14" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
-                <rect x="102" y="34" width="56" height="58" rx="8" fill="#F6CF4E" stroke="#16123B" stroke-width="3.5"/>
-                <path d="M114 74V62M130 74V54M146 74V46" stroke="#16123B" stroke-width="5" stroke-linecap="round"/>
-                <circle cx="130" cy="111" r="6" fill="#5B46E5" stroke="#16123B" stroke-width="2.5"/>
+                <circle cx="130" cy="74" r="46" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <path d="M108 74L124 90L154 58" fill="none" stroke="#16123B" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Pulsa Semua Operator</span>
-              <span class="iso-card-meta">Pulsa Reguler · Telkomsel, XL, Indosat</span>
+              <span class="iso-card-title">Endpoint QRIS Listener</span>
+              <span class="iso-card-meta">Listener · /api/qris-webhook</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="data" data-product-id="data-all" data-keywords="paket data kuota internet harian bulanan telkomsel xl indosat">
+          <button type="button" class="iso-card" data-category="listener" data-tab="listener" data-keywords="pencocokan mutasi status pending paid otomatis">
             <span class="iso-card-visual theme-indigo">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
-                <circle cx="130" cy="74" r="46" fill="#00C49A" stroke="#16123B" stroke-width="4"/>
-                <ellipse cx="130" cy="74" rx="22" ry="46" fill="none" stroke="#16123B" stroke-width="3.5"/>
-                <path d="M84 74H176M92 52H168M92 96H168" stroke="#16123B" stroke-width="3.5"/>
-                <rect x="148" y="24" width="44" height="24" rx="8" fill="#F6CF4E" stroke="#16123B" stroke-width="3"/>
+                <rect x="64" y="28" width="132" height="90" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <path d="M88 60H172M88 86H142" stroke="#16123B" stroke-width="6" stroke-linecap="round"/>
+                <circle cx="172" cy="86" r="10" fill="#00C49A" stroke="#16123B" stroke-width="3"/>
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Paket Data Internet</span>
-              <span class="iso-card-meta">Kuota Data · Harian &amp; Bulanan</span>
+              <span class="iso-card-title">Pencocokan Mutasi Masuk</span>
+              <span class="iso-card-meta">Listener · PENDING ke PAID</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="game" data-product-id="genshin" data-keywords="genshin impact genesis crystal welkin game">
+          <button type="button" class="iso-card" data-category="api" data-tab="api" data-keywords="api key merchant secret callback webhook json">
             <span class="iso-card-visual theme-coral">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
-                <polygon points="130,18 156,56 196,74 156,92 130,130 104,92 64,74 104,56" fill="#FFFFFF" stroke="#16123B" stroke-width="4" stroke-linejoin="round"/>
-                <circle cx="130" cy="74" r="18" fill="#5B46E5" stroke="#16123B" stroke-width="3.5"/>
+                <rect x="66" y="26" width="128" height="94" rx="16" fill="#16123B"/>
+                <path d="M108 54L86 73L108 92M152 54L174 73L152 92" stroke="#F6CF4E" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+                <path d="M138 48L122 98" stroke="#00C49A" stroke-width="5" stroke-linecap="round"/>
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Genshin Impact</span>
-              <span class="iso-card-meta">TopUp Game · Genesis Crystal</span>
+              <span class="iso-card-title">API Key &amp; Callback</span>
+              <span class="iso-card-meta">API · Integrasi Toko Online</span>
+            </span>
+          </button>
+
+          <button type="button" class="iso-card" data-category="api" data-tab="invoice" data-keywords="invoice payment link riwayat transaksi merchant">
+            <span class="iso-card-visual theme-yellow">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <rect x="76" y="20" width="108" height="108" rx="14" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <path d="M98 48H162M98 70H162M98 92H136" stroke="#16123B" stroke-width="5.5" stroke-linecap="round"/>
+                <rect x="142" y="84" width="22" height="16" rx="4" fill="#5B46E5" stroke="#16123B" stroke-width="2.5"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Invoice &amp; Payment Link</span>
+              <span class="iso-card-meta">API · Manajemen Tagihan</span>
             </span>
           </button>
         </div>
 
         <div id="catalog-empty" class="empty-state-box" hidden>
-          <p class="empty-state-title">Layanan tidak ditemukan</p>
-          <p class="empty-state-desc">Tidak ada produk yang cocok dengan kata kunci atau filter kategori tersebut.</p>
-          <button type="button" id="reset-catalog-btn" class="btn btn-secondary">Tampilkan Semua Produk</button>
+          <p class="empty-state-title">Modul tidak ditemukan</p>
+          <p class="empty-state-desc">Tidak ada modul yang cocok dengan kata kunci atau filter kategori tersebut.</p>
+          <button type="button" id="reset-catalog-btn" class="btn btn-secondary">Tampilkan Semua Modul</button>
         </div>
       </div>
     </section>
@@ -304,23 +302,23 @@
     <section id="alur" class="section-block">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title">Alur Transaksi Berlapis</h2>
-          <p class="section-desc">Setiap lapisan memisahkan tahap akses akun, pengisian tujuan, pembayaran, hingga riwayat pesanan Anda.</p>
+          <h2 class="section-title">Alur Kerja QRIS Statis + Listener</h2>
+          <p class="section-desc">Cara Zeroix Gateway mengubah satu string QRIS statis menjadi verifikasi transaksi otomatis empat lapis.</p>
         </div>
 
         <div class="process-grid">
-          <div class="iso-stack-wrap" role="group" aria-label="Diagram 4 lapisan proses TopUp">
+          <div class="iso-stack-wrap" role="group" aria-label="Diagram 4 lapisan alur Zeroix Gateway">
             <button type="button" class="iso-layer layer-4 is-active" data-step="4">
-              <span class="iso-layer-label">04 · Nota &amp; Riwayat</span>
+              <span class="iso-layer-label">04 · Status PAID &amp; Callback</span>
             </button>
             <button type="button" class="iso-layer layer-3" data-step="3">
-              <span class="iso-layer-label">03 · Nominal &amp; Bayar</span>
+              <span class="iso-layer-label">03 · Listener Kirim Mutasi</span>
             </button>
             <button type="button" class="iso-layer layer-2" data-step="2">
-              <span class="iso-layer-label">02 · Isi ID / Nomor HP</span>
+              <span class="iso-layer-label">02 · QRIS Dinamis + Kode Unik</span>
             </button>
             <button type="button" class="iso-layer layer-1" data-step="1">
-              <span class="iso-layer-label">01 · Masuk Google</span>
+              <span class="iso-layer-label">01 · Simpan QRIS Statis</span>
             </button>
           </div>
 
@@ -328,32 +326,32 @@
             <button type="button" class="step-card" data-step="1">
               <span class="step-badge badge-yellow">01</span>
               <span class="step-content">
-                <span class="step-title">Masuk Google &amp; pilih produk</span>
-                <span class="step-desc">Login lewat halaman Login untuk membuka halaman TopUp pribadi dan membawa pilihan katalog Anda.</span>
+                <span class="step-title">Masuk Google &amp; simpan QRIS statis</span>
+                <span class="step-desc">Tempel string QRIS statis toko Anda sekali di Dashboard Merchant atau gunakan contoh sandbox.</span>
               </span>
             </button>
 
             <button type="button" class="step-card" data-step="2">
               <span class="step-badge badge-mint">02</span>
               <span class="step-content">
-                <span class="step-title">Isi ID akun atau nomor HP</span>
-                <span class="step-desc">Format ID game dan awalan nomor operator Indonesia diperiksa otomatis sebelum lanjut.</span>
+                <span class="step-title">Buat tagihan bernominal unik</span>
+                <span class="step-desc">Sistem menambah 3 digit kode unik dan menghitung ulang Tag 54 + CRC16 QRIS dinamis secara otomatis.</span>
               </span>
             </button>
 
             <button type="button" class="step-card" data-step="3">
               <span class="step-badge badge-coral">03</span>
               <span class="step-content">
-                <span class="step-title">Pilih nominal, promo &amp; bayar</span>
-                <span class="step-desc">Ringkasan total dihitung langsung sesuai nominal, kode promo simulasi, dan kanal pembayaran.</span>
+                <span class="step-title">Listener menangkap notifikasi masuk</span>
+                <span class="step-desc">Aplikasi listener QRIS Anda membaca nominal pembayaran yang masuk lalu menembak endpoint webhook.</span>
               </span>
             </button>
 
             <button type="button" class="step-card is-active" data-step="4">
               <span class="step-badge badge-indigo">04</span>
               <span class="step-content">
-                <span class="step-title">Pantau nota &amp; riwayat akun</span>
-                <span class="step-desc">Setiap pesanan simulasi tersimpan di daftar riwayat akun Anda dan dapat diulang dalam satu klik.</span>
+                <span class="step-title">Cocokkan nominal &amp; tandai PAID</span>
+                <span class="step-desc">Tagihan PENDING dengan total nominal persis otomatis berubah menjadi PAID dan siap memicu callback toko.</span>
               </span>
             </button>
           </div>
@@ -361,111 +359,34 @@
       </div>
     </section>
 
-    <section id="pembayaran" class="section-block">
+    <section id="kanal" class="section-block">
       <div class="container">
         <div class="chips-layout">
           <div>
-            <h2 class="section-title">Pembayaran &amp; Operator</h2>
-            <p class="section-desc">Pilih metode pembayaran atau pintasan operator untuk langsung menuju halaman TopUp dengan pilihan tersebut.</p>
+            <h2 class="section-title">Aplikasi Pembayaran Kompatibel</h2>
+            <p class="section-desc">QRIS dinamis hasil konversi dapat dipindai dari seluruh e-wallet dan mobile banking Indonesia pendukung standar QRIS.</p>
           </div>
 
           <div class="chips-columns">
             <div>
-              <h3 class="chips-group-title">Kanal Pembayaran</h3>
-              <div class="tool-chips-grid" id="payment-chips" role="group" aria-label="Pilih metode pembayaran">
-                <button type="button" class="tool-chip payment-route-chip" data-payment="QRIS">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <rect x="3" y="3" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
-                    <rect x="11" y="3" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
-                    <rect x="3" y="11" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
-                    <path d="M12 12H14V14H12V12ZM15 15H17V17H15V15Z" fill="currentColor"/>
-                  </svg>
-                  <span>QRIS</span>
-                </button>
-
-                <button type="button" class="tool-chip payment-route-chip" data-payment="BCA Virtual Account">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                    <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                  </svg>
-                  <span>BCA VA</span>
-                </button>
-
-                <button type="button" class="tool-chip payment-route-chip" data-payment="Mandiri Virtual Account">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                    <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                  </svg>
-                  <span>Mandiri VA</span>
-                </button>
-
-                <button type="button" class="tool-chip payment-route-chip" data-payment="BRI Virtual Account">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
-                    <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
-                  </svg>
-                  <span>BRI VA</span>
-                </button>
-
-                <button type="button" class="tool-chip payment-route-chip" data-payment="GoPay">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <rect x="2.5" y="5" width="15" height="10" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
-                    <circle cx="13.5" cy="10" r="1.5" fill="currentColor"/>
-                  </svg>
-                  <span>GoPay</span>
-                </button>
-
-                <button type="button" class="tool-chip payment-route-chip" data-payment="DANA">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <rect x="2.5" y="5" width="15" height="10" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
-                    <circle cx="13.5" cy="10" r="1.5" fill="currentColor"/>
-                  </svg>
-                  <span>DANA</span>
-                </button>
-
-                <button type="button" class="tool-chip payment-route-chip" data-payment="OVO">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.8"/>
-                    <circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/>
-                  </svg>
-                  <span>OVO</span>
-                </button>
+              <h3 class="chips-group-title">E-Wallet Pendukung QRIS</h3>
+              <div class="tool-chips-grid">
+                <button type="button" class="tool-chip channel-route-chip" data-channel="GoPay"><span>GoPay</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="DANA"><span>DANA</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="OVO"><span>OVO</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="ShopeePay"><span>ShopeePay</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="LinkAja"><span>LinkAja</span></button>
               </div>
             </div>
 
             <div>
-              <h3 class="chips-group-title">Pintasan Operator Pulsa &amp; Data</h3>
+              <h3 class="chips-group-title">Mobile Banking Pendukung QRIS</h3>
               <div class="tool-chips-grid">
-                <button type="button" class="tool-chip operator-jump" data-prefix="0812">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                  </svg>
-                  <span>Telkomsel</span>
-                </button>
-                <button type="button" class="tool-chip operator-jump" data-prefix="0815">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                  </svg>
-                  <span>Indosat</span>
-                </button>
-                <button type="button" class="tool-chip operator-jump" data-prefix="0818">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                  </svg>
-                  <span>XL Axiata</span>
-                </button>
-                <button type="button" class="tool-chip operator-jump" data-prefix="0896">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                  </svg>
-                  <span>Tri (3)</span>
-                </button>
-                <button type="button" class="tool-chip operator-jump" data-prefix="0881">
-                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
-                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
-                  </svg>
-                  <span>Smartfren</span>
-                </button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="BCA Mobile"><span>BCA Mobile</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="Livin Mandiri"><span>Livin Mandiri</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="BRImo"><span>BRImo</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="BNI Mobile"><span>BNI Mobile</span></button>
+                <button type="button" class="tool-chip channel-route-chip" data-channel="SeaBank"><span>SeaBank</span></button>
               </div>
             </div>
           </div>
@@ -480,7 +401,7 @@
             <div>
               <h2 class="dark-cta-title">Komentar &amp; Rating Website</h2>
               <p class="dark-cta-meta">
-                Bagikan masukan tentang tampilan dan alur website ini. Data tersambung ke Firebase Realtime Database.
+                Bagikan masukan tentang tampilan dan fitur Zeroix Gateway. Data tersambung ke Firebase Realtime Database.
               </p>
             </div>
             <div class="rating-summary-pill" id="rating-summary-pill" aria-live="polite">
@@ -547,7 +468,7 @@
                   name="comment"
                   class="text-input textarea-input"
                   rows="3"
-                  placeholder="Tulis komentar Anda tentang website ini..."
+                  placeholder="Tulis komentar Anda tentang Zeroix Gateway..."
                   maxlength="300"
                   required
                 ></textarea>
@@ -593,7 +514,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-brand">Zeroix TopUp · Website TopUp Game, Pulsa &amp; Paket Data</p>
+      <p class="footer-brand">Zeroix Gateway · Payment Gateway QRIS &amp; Manajemen Transaksi</p>
       <div class="footer-links">
         <a href="#hero">Kembali ke atas</a>
         <div class="footer-credits">

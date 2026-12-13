@@ -5,14 +5,14 @@
   const FIREBASE_DB_URL = authApi?.dbUrl || 'https://website--topup-default-rtdb.asia-southeast1.firebasedatabase.app';
   const FIREBASE_COMMENTS_ENDPOINT = `${FIREBASE_DB_URL}/comments.json`;
 
-  function navigateToTopUp(params = {}) {
-    const dest = authApi ? authApi.buildTopUpUrl(params) : 'topup.html';
+  function navigateToDashboard(params = {}) {
+    const dest = authApi ? authApi.buildDashboardUrl(params) : 'dashboard.html';
     window.location.href = dest;
   }
 
   function syncProtectedLinks() {
-    document.querySelectorAll('[data-topup-link="true"]').forEach((link) => {
-      link.setAttribute('href', authApi ? authApi.buildTopUpUrl() : 'topup.html');
+    document.querySelectorAll('[data-dashboard-link="true"]').forEach((link) => {
+      link.setAttribute('href', authApi ? authApi.buildDashboardUrl() : 'dashboard.html');
     });
   }
 
@@ -101,15 +101,10 @@
       }
     });
 
-    heroCube.querySelectorAll('.cube-face[data-category]').forEach((faceEl) => {
+    heroCube.querySelectorAll('.cube-face[data-tab]').forEach((faceEl) => {
       faceEl.addEventListener('click', () => {
         if (movedDuringDrag) return;
-        const cat = faceEl.dataset.category;
-        if (cat === 'pembayaran') {
-          document.getElementById('pembayaran')?.scrollIntoView({ behavior: 'smooth' });
-        } else if (cat) {
-          navigateToTopUp({ service: cat });
-        }
+        navigateToDashboard({ tab: faceEl.dataset.tab });
       });
     });
   }
@@ -127,7 +122,7 @@
     });
   });
 
-  /* 2. Catalog Filtering, Empty State, and Route to Protected TopUp Page */
+  /* 2. Module Filtering, Empty State, and Route to Dashboard */
   const catalogSearch = document.getElementById('catalog-search');
   const filterBtns = document.querySelectorAll('.chip-filter');
   const catalogCards = document.querySelectorAll('.iso-card');
@@ -188,9 +183,7 @@
 
   catalogCards.forEach((card) => {
     card.addEventListener('click', () => {
-      const cat = card.dataset.category;
-      const pid = card.dataset.productId;
-      navigateToTopUp({ service: cat, product: pid });
+      navigateToDashboard({ tab: card.dataset.tab || 'invoice' });
     });
   });
 
@@ -214,16 +207,10 @@
     el.addEventListener('focus', () => activateProcessStep(step));
   });
 
-  /* 4. Payment & Operator Chips Route to Protected TopUp Page */
-  document.querySelectorAll('.payment-route-chip[data-payment]').forEach((chip) => {
+  /* 4. Payment Channel Chips Route to Dashboard Invoice Builder */
+  document.querySelectorAll('.channel-route-chip[data-channel]').forEach((chip) => {
     chip.addEventListener('click', () => {
-      navigateToTopUp({ payment: chip.dataset.payment });
-    });
-  });
-
-  document.querySelectorAll('.operator-jump[data-prefix]').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      navigateToTopUp({ service: 'pulsa', prefix: btn.dataset.prefix });
+      navigateToDashboard({ tab: 'invoice', channel: chip.dataset.channel });
     });
   });
 

@@ -70,9 +70,9 @@
   }
 
   function getRoleLabel(role) {
-    if (role === 'admin') return 'Admin Utama · Premium';
-    if (role === 'premium') return 'Akun Premium';
-    if (role === 'member') return 'Akun Reguler';
+    if (role === 'admin') return 'Admin Utama · Merchant Premium';
+    if (role === 'premium') return 'Merchant Premium';
+    if (role === 'member') return 'Merchant Reguler';
     return 'Tamu';
   }
 
@@ -379,13 +379,13 @@
     }
   }
 
-  function buildTopUpUrl(params = {}) {
+  function buildDashboardUrl(params = {}) {
     const query = new URLSearchParams();
     Object.entries(params).forEach(([k, v]) => {
       if (v) query.set(k, String(v));
     });
     const qs = query.toString();
-    const target = qs ? `topup.html?${qs}` : 'topup.html';
+    const target = qs ? `dashboard.html?${qs}` : 'dashboard.html';
     if (state.user) {
       return target;
     }
@@ -393,12 +393,12 @@
   }
 
   function getSafeNextUrl(rawNext) {
-    if (!rawNext || typeof rawNext !== 'string') return 'topup.html';
+    if (!rawNext || typeof rawNext !== 'string') return 'dashboard.html';
     const trimmed = rawNext.trim();
-    if (/^(index|topup|login|admin)\.html(\?[a-zA-Z0-9_=&%.-]*)?$/.test(trimmed)) {
+    if (/^(index|dashboard|login|admin)\.html(\?[a-zA-Z0-9_=&%.-]*)?$/.test(trimmed)) {
       return trimmed;
     }
-    return 'topup.html';
+    return 'dashboard.html';
   }
 
   function formatAuthError(err) {
@@ -454,7 +454,8 @@
     getPremiumExpiresAt: () => state.premiumExpiresAt,
     isPremiumExpired: () => state.premiumExpired,
     isResolved: () => state.resolved,
-    buildTopUpUrl,
+    buildDashboardUrl,
+    buildTopUpUrl: buildDashboardUrl,
     getSafeNextUrl,
     formatAuthError
   };

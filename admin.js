@@ -453,8 +453,8 @@
         adminGateDesc.textContent = 'Halaman Administrator ini hanya dapat dibuka oleh akun pemilik utama website.';
       }
       if (adminGatePrimary) {
-        adminGatePrimary.href = 'topup.html';
-        adminGatePrimary.textContent = 'Buka Halaman TopUp';
+        adminGatePrimary.href = 'dashboard.html';
+        adminGatePrimary.textContent = 'Buka Dashboard Gateway';
       }
       if (adminGateActions) adminGateActions.hidden = false;
       return;

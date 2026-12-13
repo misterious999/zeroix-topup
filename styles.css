@@ -109,7 +109,7 @@ input:disabled {
   width: 100%;
   max-width: 1140px;
   margin-inline: auto;
-  padding-inline: 20px;
+  padding-inline: 16px;
 }
 
 /* Header & Navigation */
@@ -125,20 +125,21 @@ input:disabled {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-height: 64px;
 }
 
 .brand-mark {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   text-decoration: none;
   color: var(--ink-primary);
   font-weight: 800;
   letter-spacing: -0.02em;
   min-height: 44px;
   min-width: 0;
+  flex-shrink: 0;
 }
 
 .brand-cube {
@@ -149,7 +150,7 @@ input:disabled {
 }
 
 .brand-text {
-  font-size: 0.96rem;
+  font-size: 0.9rem;
   letter-spacing: -0.025em;
   white-space: nowrap;
 }
@@ -182,19 +183,19 @@ input:disabled {
 .header-actions {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
   flex-shrink: 0;
 }
 
 .auth-header-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-height: 44px;
-  max-width: 120px;
-  padding: 8px 10px;
+  max-width: 112px;
+  padding: 8px 9px;
   font-family: inherit;
-  font-size: 0.84rem;
+  font-size: 0.82rem;
   font-weight: 700;
   text-decoration: none;
   color: var(--ink-primary);
@@ -243,11 +244,11 @@ input:disabled {
 .mobile-menu-btn {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-height: 44px;
-  padding: 8px 12px;
+  padding: 8px 10px;
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 0.82rem;
   font-weight: 700;
   color: var(--ink-primary);
   background: var(--bg-surface);
@@ -2203,6 +2204,121 @@ input:disabled {
   background: var(--color-coral);
 }
 
+/* Gateway Dashboard Components */
+.code-block {
+  margin: 0;
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #FFFFFF;
+  background: var(--ink-primary);
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+  overflow-x: auto;
+  word-break: break-all;
+}
+
+.qris-preview-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 14px;
+  text-align: center;
+}
+
+.qris-canvas-wrap {
+  padding: 12px;
+  background: #FFFFFF;
+  border: 2.5px solid var(--ink-primary);
+  border-radius: 12px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.qris-canvas-wrap canvas,
+.qris-canvas-wrap img {
+  display: block;
+  width: 196px;
+  height: 196px;
+}
+
+.status-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border: 1.5px solid var(--ink-primary);
+  border-radius: 6px;
+}
+
+.status-badge.is-pending {
+  background: var(--accent-yellow);
+  color: var(--ink-primary);
+}
+
+.status-badge.is-paid {
+  background: var(--color-mint);
+  color: var(--ink-primary);
+}
+
+.status-badge.is-expired {
+  background: #FFE2DA;
+  color: var(--ink-primary);
+}
+
+.checkbox-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.checkbox-row input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--color-indigo);
+}
+
+.listener-log-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.listener-log-item {
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+  font-size: 0.86rem;
+}
+
+.copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.copy-row .text-input {
+  flex: 1 1 200px;
+}
+
 /* Duration Presets & Live Countdown Timer Pills */
 .duration-presets {
   display: flex;
@@ -2263,8 +2379,16 @@ input:disabled {
     padding-inline: 28px;
   }
 
+  .brand-mark {
+    gap: 8px;
+  }
+
   .brand-text {
     font-size: 1.1rem;
+  }
+
+  .header-actions {
+    gap: 8px;
   }
 
   .auth-header-btn {
