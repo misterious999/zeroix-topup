@@ -4,9 +4,6 @@
   const authApi = window.ZeroixAuth;
   if (!authApi) return;
 
-  // Contoh QRIS Sandbox valid berstruktur EMVCo untuk simulasi konversi dinamis
-  const SAMPLE_SANDBOX_QRIS = '00020101021126650013ID.CO.BRI.WWW011893600002000000000002150000000000000010303UMI51440014ID.CO.QRIS.WWW0215ID10200000000010303UMI5204549953033605802ID5914ZEROIX SANDBOX6007JAKARTA61051011062070703A01630407C4';
-
   const authGate = document.getElementById('gw-auth-gate');
   const authGateTitle = document.getElementById('auth-gate-title');
   const authGateDesc = document.getElementById('auth-gate-desc');
@@ -34,12 +31,6 @@
   const gwProviderSelect = document.getElementById('gw-provider-select');
   const checkJagoMeBtn = document.getElementById('check-jago-me-btn');
   const jagoWorkerStatus = document.getElementById('jagobayar-worker-status');
-  const staticQrisConfigBox = document.getElementById('static-qris-config-box');
-
-  const staticQrisInput = document.getElementById('static-qris-input');
-  const fillSampleQrisBtn = document.getElementById('fill-sample-qris-btn');
-  const saveQrisBtn = document.getElementById('save-qris-btn');
-  const qrisConfigStatus = document.getElementById('qris-config-status');
 
   const invoiceForm = document.getElementById('invoice-form');
   const invRefInput = document.getElementById('inv-ref-input');
@@ -65,15 +56,7 @@
 
   const jagoWebhookInput = document.getElementById('jagobayar-webhook-input');
   const copyJagoWebhookBtn = document.getElementById('copy-jago-webhook-btn');
-  const listenerEndpointInput = document.getElementById('listener-endpoint-input');
-  const copyListenerUrlBtn = document.getElementById('copy-listener-url-btn');
   const listenerPayloadSample = document.getElementById('listener-payload-sample');
-  const listenerSimForm = document.getElementById('listener-sim-form');
-  const listenerAmountInput = document.getElementById('listener-amount-input');
-  const listenerSenderInput = document.getElementById('listener-sender-input');
-  const fillLatestPendingBtn = document.getElementById('fill-latest-pending-btn');
-  const listenerFeedback = document.getElementById('listener-feedback');
-  const listenerLogList = document.getElementById('listener-log-list');
 
   const merchantApiKeyInput = document.getElementById('merchant-api-key-input');
   const copyApiKeyBtn = document.getElementById('copy-api-key-btn');
@@ -101,6 +84,7 @@
     lastTriggerEl: null,
     initialized: false,
     qrLib: null,
+    rtdbSyncDisabled: false,
     timerInterval: null
   };
 
@@ -123,73 +107,6 @@
     if (!el) return;
     el.hidden = true;
     el.textContent = '';
-  }
-
-  /* EMVCo QRIS TLV Parser & CRC16-CCITT-FALSE Converter */
-  function crc16Ccitt(str) {
-    let crc = 0xFFFF;
-    for (let i = 0; i < str.length; i += 1) {
-      crc ^= str.charCodeAt(i) << 8;
-      for (let j = 0; j < 8; j += 1) {
-        if ((crc & 0x8000) !== 0) {
-          crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
-        } else {
-          crc = (crc << 1) & 0xFFFF;
-        }
-      }
-    }
-    return crc.toString(16).toUpperCase().padStart(4, '0');
-  }
-
-  function parseEmvTlv(payload) {
-    const clean = String(payload || '').trim();
-    const tags = [];
-    let idx = 0;
-    while (idx + 4 <= clean.length) {
-      const tag = clean.slice(idx, idx + 2);
-      const lenStr = clean.slice(idx + 2, idx + 4);
-      if (!/^\d{2}$/.test(lenStr)) return null;
-      const len = parseInt(lenStr, 10);
-      if (idx + 4 + len > clean.length) return null;
-      const val = clean.slice(idx + 4, idx + 4 + len);
-      tags.push({ tag, val });
-      idx += 4 + len;
-    }
-    if (idx !== clean.length || tags.length < 3) return null;
-    return tags;
-  }
-
-  function convertStaticQrisToDynamic(staticQris, totalAmount) {
-    const parsed = parseEmvTlv(staticQris);
-    if (!parsed || parsed[0]?.tag !== '00') {
-      return null;
-    }
-
-    const amountStr = String(Math.max(1, Math.round(Number(totalAmount))));
-    const filtered = parsed.filter((item) => item.tag !== '63' && item.tag !== '54');
-
-    const rebuilt = [];
-    let inserted54 = false;
-    filtered.forEach((item) => {
-      if (item.tag === '01') {
-        rebuilt.push({ tag: '01', val: '12' }); // Dynamic QRIS
-        return;
-      }
-      if (!inserted54 && Number(item.tag) > 54) {
-        rebuilt.push({ tag: '54', val: amountStr });
-        inserted54 = true;
-      }
-      rebuilt.push(item);
-    });
-    if (!inserted54) {
-      rebuilt.push({ tag: '54', val: amountStr });
-    }
-
-    const withoutCrc = rebuilt
-      .map((item) => `${item.tag}${String(item.val.length).padStart(2, '0')}${item.val}`)
-      .join('') + '6304';
-
-    return withoutCrc + crc16Ccitt(withoutCrc);
   }
 
   async function renderQrCodeInto(containerEl, text) {
@@ -217,7 +134,7 @@
     }
   }
 
-  /* Storage Helpers per Account */
+  /* Storage & RTDB Sync Helpers per Account */
   function storageKey(suffix) {
     const uid = state.user?.uid || 'guest';
     return `zeroix_gw_${suffix}_${uid}`;
@@ -294,25 +211,6 @@
     }
   }
 
-  async function syncInvoiceToRtdb(inv) {
-    if (!inv || !inv.id) return;
-    const ctx = await getRtdbAuthContext();
-    if (!ctx) return;
-    try {
-      const url = `${ctx.baseUrl}/qris_invoices/${encodeURIComponent(ctx.uid)}/${encodeURIComponent(inv.id)}.json?auth=${encodeURIComponent(ctx.token)}`;
-      const res = await fetch(url, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(inv)
-      });
-      if (res.status === 401 || res.status === 403) {
-        state.rtdbSyncDisabled = true;
-      }
-    } catch {
-      // Offline atau rule RTDB belum diaktifkan: tetap aman dengan localStorage
-    }
-  }
-
   async function clearInvoicesInRtdb() {
     const ctx = await getRtdbAuthContext();
     if (!ctx) return;
@@ -351,7 +249,7 @@
         if (!localInv) {
           mergedMap.set(remoteInv.id, remoteInv);
           changed = true;
-        } else if (remoteInv.status === 'PAID' && localInv.status !== 'PAID') {
+        } else if (remoteInv.status !== localInv.status) {
           mergedMap.set(remoteInv.id, { ...localInv, ...remoteInv });
           changed = true;
         }
@@ -368,52 +266,6 @@
     } catch {
       // Fallback tetap memakai data localStorage
     }
-  }
-
-  function loadListenerLogs() {
-    try {
-      const raw = window.localStorage.getItem(storageKey('logs'));
-      const parsed = raw ? JSON.parse(raw) : [];
-      return Array.isArray(parsed) ? parsed : [];
-    } catch {
-      return [];
-    }
-  }
-
-  function pushListenerLog(entry) {
-    const logs = loadListenerLogs();
-    logs.unshift(entry);
-    try {
-      window.localStorage.setItem(storageKey('logs'), JSON.stringify(logs.slice(0, 20)));
-    } catch {
-      // ignore
-    }
-    renderListenerLogs();
-  }
-
-  function renderListenerLogs() {
-    if (!listenerLogList) return;
-    const logs = loadListenerLogs();
-    listenerLogList.replaceChildren();
-    if (logs.length === 0) {
-      const li = document.createElement('li');
-      li.className = 'listener-log-item';
-      li.textContent = 'Belum ada sinyal listener yang diuji.';
-      listenerLogList.appendChild(li);
-      return;
-    }
-
-    logs.forEach((log) => {
-      const li = document.createElement('li');
-      li.className = 'listener-log-item';
-      const timeStr = new Date(log.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-      const title = document.createElement('strong');
-      title.textContent = `[${timeStr}] ${log.matched ? 'MATCHED' : 'UNMATCHED'} · ${formatRupiah(log.amount)}`;
-      const detail = document.createElement('div');
-      detail.textContent = log.message;
-      li.append(title, detail);
-      listenerLogList.appendChild(li);
-    });
   }
 
   /* Tab Switching */
@@ -469,41 +321,44 @@
     return feeType === 'percent' ? `${feeValue}%` : formatRupiah(feeValue);
   }
 
-  /* Provider Mode & Cloudflare Worker API Helpers */
+  /* Provider Mode (Live untuk semua, Sandbox khusus Premium / Admin) */
   function getSelectedProvider() {
-    return gwProviderSelect?.value || 'static';
+    const raw = gwProviderSelect?.value || 'jagobayar-live';
+    if (raw === 'jagobayar-test' && isPremium()) return 'jagobayar-test';
+    return 'jagobayar-live';
   }
 
-  function isJagoProvider() {
-    const p = getSelectedProvider();
-    return p === 'jagobayar-test' || p === 'jagobayar-live';
+  function syncModeOptionsByRole() {
+    if (!gwProviderSelect) return;
+    const canSandbox = isPremium();
+    const optTest = gwProviderSelect.querySelector('option[value="jagobayar-test"]');
+    if (optTest) {
+      optTest.disabled = !canSandbox;
+      optTest.textContent = canSandbox
+        ? 'JagoBayar.id API · Mode Sandbox Test (Premium / Admin)'
+        : 'JagoBayar.id API · Mode Sandbox Test (Khusus Premium)';
+    }
+    if (!canSandbox && gwProviderSelect.value === 'jagobayar-test') {
+      gwProviderSelect.value = 'jagobayar-live';
+    }
   }
 
   function updateProviderUI() {
-    const isJago = isJagoProvider();
-    const isLive = getSelectedProvider() === 'jagobayar-live';
+    syncModeOptionsByRole();
     const settings = getBillingSettings();
-    const minVal = isJago ? Math.max(100, settings.minNominal) : settings.minNominal;
-    if (staticQrisConfigBox) staticQrisConfigBox.hidden = isJago;
-    if (checkJagoMeBtn) checkJagoMeBtn.hidden = !isJago;
+    const minVal = Math.max(100, settings.minNominal);
     if (invAmountInput) invAmountInput.min = String(minVal);
 
     if (jagoWorkerStatus) {
-      if (!isJago) {
-        jagoWorkerStatus.hidden = true;
+      const isTest = getSelectedProvider() === 'jagobayar-test';
+      const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+      jagoWorkerStatus.hidden = false;
+      if (!workerUrl) {
+        jagoWorkerStatus.textContent = 'URL Cloudflare Worker belum disetel di firebase-config.js (ZEROIX_WORKER_URL).';
+      } else if (!isPremium()) {
+        jagoWorkerStatus.textContent = 'Akun biasa aktif pada Mode Live JagoBayar.id. Upgrade ke Role Premium untuk membuka Mode Sandbox Test.';
       } else {
-        const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
-        const caps = authApi.getGatewayCapabilities ? authApi.getGatewayCapabilities() : {};
-        jagoWorkerStatus.hidden = false;
-        if (!workerUrl) {
-          jagoWorkerStatus.textContent = 'URL Cloudflare Worker belum disetel di firebase-config.js (ZEROIX_WORKER_URL).';
-        } else if (isLive && !isPremium()) {
-          jagoWorkerStatus.textContent = 'Mode Live JagoBayar hanya untuk Admin Utama atau Merchant Premium aktif.';
-        } else if (isLive && caps.liveAvailable === false) {
-          jagoWorkerStatus.textContent = 'Pastikan JAGOBAYAR_KEY_LIVE sudah terpasang di Secrets Cloudflare Worker.';
-        } else {
-          jagoWorkerStatus.textContent = `Terhubung via Cloudflare Worker (${isLive ? 'Mode Live' : 'Mode Sandbox Test'}).`;
-        }
+        jagoWorkerStatus.textContent = `Terhubung ke JagoBayar.id via Cloudflare Worker (${isTest ? 'Mode Sandbox Test' : 'Mode Live Produksi'}).`;
       }
     }
     updateSummary();
@@ -536,6 +391,12 @@
 
   if (gwProviderSelect) {
     gwProviderSelect.addEventListener('change', () => {
+      if (gwProviderSelect.value === 'jagobayar-test' && !isPremium()) {
+        gwProviderSelect.value = 'jagobayar-live';
+        showBoxFeedback(invoiceFeedback, 'Mode Sandbox Test khusus akun Merchant Premium atau Admin Utama.', 'error');
+        updateProviderUI();
+        return;
+      }
       clearBoxFeedback(invoiceFeedback);
       updateProviderUI();
     });
@@ -544,7 +405,7 @@
   if (checkJagoMeBtn) {
     checkJagoMeBtn.addEventListener('click', async () => {
       if (!state.user) return;
-      const mode = getSelectedProvider() === 'jagobayar-live' ? 'live' : 'test';
+      const mode = getSelectedProvider() === 'jagobayar-test' ? 'test' : 'live';
       checkJagoMeBtn.disabled = true;
       checkJagoMeBtn.textContent = 'Memeriksa...';
       try {
@@ -581,55 +442,8 @@
       ? `${formatRupiah(fee)} (${feeVal}%)`
       : (fee === 0 && isPremium() ? 'Rp0 (Premium)' : formatRupiah(fee));
     if (summaryFee) summaryFee.textContent = feeLabel;
-
-    if (isJagoProvider()) {
-      if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis oleh JagoBayar' : 'Nonaktif (nominal pas)';
-      if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode server)` : 'Rp0';
-      return;
-    }
-
-    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis 3 digit (101-999)' : 'Nonaktif (Rp0)';
-    if (summaryTotal) summaryTotal.textContent = base > 0 ? formatRupiah(base + fee) + (useUnique ? ' + kode unik' : '') : 'Rp0';
-  }
-
-  /* QRIS Config Controls */
-  if (fillSampleQrisBtn && staticQrisInput) {
-    fillSampleQrisBtn.addEventListener('click', () => {
-      staticQrisInput.value = SAMPLE_SANDBOX_QRIS;
-      saveMerchantSettings({ staticQris: SAMPLE_SANDBOX_QRIS });
-      if (qrisConfigStatus) qrisConfigStatus.textContent = 'Contoh QRIS Sandbox tersimpan (siap konversi dinamis).';
-    });
-  }
-
-  if (saveQrisBtn && staticQrisInput) {
-    saveQrisBtn.addEventListener('click', () => {
-      const val = staticQrisInput.value.trim();
-      const parsed = parseEmvTlv(val);
-      if (!parsed || parsed[0]?.tag !== '00') {
-        showBoxFeedback(invoiceFeedback, 'Format string QRIS tidak valid (harus string TLV EMVCo diawali 000201...).', 'error');
-        return;
-      }
-      clearBoxFeedback(invoiceFeedback);
-      saveMerchantSettings({ staticQris: val });
-      if (qrisConfigStatus) qrisConfigStatus.textContent = 'QRIS statis toko Anda berhasil disimpan.';
-      showBoxFeedback(invoiceFeedback, 'String QRIS statis tersimpan dan siap digunakan untuk tagihan dinamis.', 'success');
-    });
-  }
-
-  /* Unique Code Picker (avoid collisions with active PENDING invoices) */
-  function pickUniqueCode(baseAmountPlusFee, invoices) {
-    const usedTotals = new Set(
-      invoices
-        .filter((inv) => inv.status === 'PENDING')
-        .map((inv) => Number(inv.totalAmount))
-    );
-    for (let attempt = 0; attempt < 150; attempt += 1) {
-      const code = Math.floor(101 + Math.random() * 899);
-      if (!usedTotals.has(baseAmountPlusFee + code)) {
-        return code;
-      }
-    }
-    return Math.floor(101 + Math.random() * 899);
+    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis oleh JagoBayar' : 'Nonaktif (nominal pas)';
+    if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode JagoBayar)` : 'Rp0';
   }
 
   /* Latest QRIS Preview Card */
@@ -661,13 +475,19 @@
     }
   }
 
-  /* Invoice Creation */
+  /* Invoice Creation via JagoBayar.id Worker */
   if (invoiceForm) {
     invoiceForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!state.user) return;
 
-      const provider = getSelectedProvider();
+      const requestedRaw = gwProviderSelect?.value || 'jagobayar-live';
+      if (requestedRaw === 'jagobayar-test' && !isPremium()) {
+        showBoxFeedback(invoiceFeedback, 'Mode Sandbox Test hanya tersedia untuk akun Merchant Premium atau Admin Utama.', 'error');
+        return;
+      }
+
+      const mode = getSelectedProvider() === 'jagobayar-test' ? 'test' : 'live';
       const orderRef = (invRefInput?.value || '').trim();
       if (orderRef.length < 2) {
         showBoxFeedback(invoiceFeedback, 'Referensi / Nama Order minimal 2 karakter.', 'error');
@@ -677,7 +497,7 @@
 
       const billing = getBillingSettings();
       const baseAmount = parseInt(invAmountInput?.value || '0', 10);
-      const minNominal = provider === 'static' ? billing.minNominal : Math.max(100, billing.minNominal);
+      const minNominal = Math.max(100, billing.minNominal);
       if (Number.isNaN(baseAmount) || baseAmount < minNominal) {
         showBoxFeedback(invoiceFeedback, `Nominal pokok minimal ${formatRupiah(minNominal)}.`, 'error');
         invAmountInput?.focus();
@@ -696,90 +516,42 @@
       }
 
       const fee = getFeeForAmount(baseAmount);
+      if (createInvoiceBtn) {
+        createInvoiceBtn.disabled = true;
+        createInvoiceBtn.textContent = 'Menghubungi JagoBayar...';
+      }
 
-      if (provider === 'jagobayar-test' || provider === 'jagobayar-live') {
-        const mode = provider === 'jagobayar-live' ? 'live' : 'test';
-        if (createInvoiceBtn) {
-          createInvoiceBtn.disabled = true;
-          createInvoiceBtn.textContent = 'Menghubungi JagoBayar...';
-        }
-        try {
-          clearBoxFeedback(invoiceFeedback);
-          const refSlug = orderRef.replace(/[^a-zA-Z0-9._:#/-]/g, '-').slice(0, 48);
-          const uniqueRef = `${refSlug}-${String(Date.now()).slice(-4)}`;
-          const res = await callWorkerApi('/jagobayar/orders', {
-            method: 'POST',
-            body: {
-              mode,
-              amount: baseAmount,
-              fee,
-              expires_in: billing.invoiceExpiryMinutes,
-              reference_id: uniqueRef,
-              description: orderRef,
-              customer_name: state.user.displayName || state.user.email || 'Pembeli',
-              unique_code: Boolean(invUniqueCheck?.checked)
-            }
-          });
-          const createdInv = res.invoice;
-          invoices.unshift(createdInv);
-          saveInvoices(invoices);
-          renderInvoices();
-          await renderLatestQrisPreview(createdInv);
-          openInvoiceModal(createdInv, createInvoiceBtn);
-        } catch (err) {
-          showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat order JagoBayar melalui Worker.', 'error');
-        } finally {
-          if (createInvoiceBtn) {
-            createInvoiceBtn.disabled = false;
-            createInvoiceBtn.textContent = 'Buat Tagihan QRIS Dinamis';
+      try {
+        clearBoxFeedback(invoiceFeedback);
+        const refSlug = orderRef.replace(/[^a-zA-Z0-9._:#/-]/g, '-').slice(0, 48);
+        const uniqueRef = `${refSlug}-${String(Date.now()).slice(-4)}`;
+        const res = await callWorkerApi('/jagobayar/orders', {
+          method: 'POST',
+          body: {
+            mode,
+            amount: baseAmount,
+            fee,
+            expires_in: billing.invoiceExpiryMinutes,
+            reference_id: uniqueRef,
+            description: orderRef,
+            customer_name: state.user.displayName || state.user.email || 'Pembeli',
+            unique_code: Boolean(invUniqueCheck?.checked)
           }
+        });
+        const createdInv = res.invoice;
+        invoices.unshift(createdInv);
+        saveInvoices(invoices);
+        renderInvoices();
+        await renderLatestQrisPreview(createdInv);
+        openInvoiceModal(createdInv, createInvoiceBtn);
+      } catch (err) {
+        showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat order JagoBayar melalui Worker.', 'error');
+      } finally {
+        if (createInvoiceBtn) {
+          createInvoiceBtn.disabled = false;
+          createInvoiceBtn.textContent = 'Buat Tagihan QRIS Dinamis';
         }
-        return;
       }
-
-      const qrisStr = (staticQrisInput?.value || '').trim();
-      const parsedQris = parseEmvTlv(qrisStr);
-      if (!parsedQris || parsedQris[0]?.tag !== '00') {
-        showBoxFeedback(invoiceFeedback, 'Isi atau klik "Pakai Contoh Sandbox" pada String QRIS Statis terlebih dahulu.', 'error');
-        staticQrisInput?.focus();
-        return;
-      }
-
-      const uniqueCode = invUniqueCheck?.checked ? pickUniqueCode(baseAmount + fee, invoices) : 0;
-      const totalAmount = baseAmount + fee + uniqueCode;
-      const dynamicQris = convertStaticQrisToDynamic(qrisStr, totalAmount);
-
-      if (!dynamicQris) {
-        showBoxFeedback(invoiceFeedback, 'Gagal mengonversi string QRIS ke mode dinamis.', 'error');
-        return;
-      }
-
-      clearBoxFeedback(invoiceFeedback);
-      saveMerchantSettings({ staticQris: qrisStr });
-
-      const now = Date.now();
-      const newInv = {
-        id: 'INV-' + String(Math.floor(100000 + Math.random() * 900000)),
-        orderRef,
-        channel: (invChannelInput?.value || 'QRIS').trim(),
-        baseAmount,
-        fee,
-        uniqueCode,
-        totalAmount,
-        dynamicQris,
-        status: 'PENDING',
-        createdAt: now,
-        expiresAt: now + billing.invoiceExpiryMinutes * 60 * 1000,
-        paidAt: null,
-        paidByListener: ''
-      };
-
-      invoices.unshift(newInv);
-      saveInvoices(invoices);
-      syncInvoiceToRtdb(newInv);
-      renderInvoices();
-      await renderLatestQrisPreview(newInv);
-      openInvoiceModal(newInv, createInvoiceBtn);
     });
   }
 
@@ -804,89 +576,6 @@
     });
   }
 
-  /* Listener Signal Matcher */
-  function matchIncomingListenerPayment(incomingAmount, senderLabel) {
-    const amountNum = Number(incomingAmount);
-    const invoices = loadInvoices();
-    const matchIndex = invoices.findIndex(
-      (inv) => inv.status === 'PENDING' && Number(inv.totalAmount) === amountNum
-    );
-
-    if (matchIndex === -1) {
-      pushListenerLog({
-        at: Date.now(),
-        matched: false,
-        amount: amountNum,
-        message: `Tidak ada invoice PENDING dengan nominal persis ${formatRupiah(amountNum)} (${senderLabel}).`
-      });
-      return { matched: false };
-    }
-
-    const updated = {
-      ...invoices[matchIndex],
-      status: 'PAID',
-      paidAt: Date.now(),
-      paidByListener: senderLabel
-    };
-    invoices[matchIndex] = updated;
-    saveInvoices(invoices);
-    syncInvoiceToRtdb(updated);
-    renderInvoices();
-    if (state.latestInvoiceId === updated.id) {
-      renderLatestQrisPreview(updated);
-    }
-
-    const settings = loadMerchantSettings();
-    const callbackNote = settings.callbackUrl
-      ? ` -> Callback siap dikirim ke ${settings.callbackUrl}`
-      : '';
-    pushListenerLog({
-      at: Date.now(),
-      matched: true,
-      amount: amountNum,
-      message: `${updated.id} (${updated.orderRef}) ditandai PAID oleh ${senderLabel}${callbackNote}.`
-    });
-    return { matched: true, invoice: updated };
-  }
-
-  if (listenerSimForm) {
-    listenerSimForm.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const amount = parseInt(listenerAmountInput?.value || '0', 10);
-      if (Number.isNaN(amount) || amount < 1) {
-        showBoxFeedback(listenerFeedback, 'Masukkan nominal masuk yang valid.', 'error');
-        return;
-      }
-      const sender = (listenerSenderInput?.value || 'QRIS Listener').trim();
-      const res = matchIncomingListenerPayment(amount, sender);
-      if (res.matched) {
-        showBoxFeedback(
-          listenerFeedback,
-          `Cocok! ${res.invoice.id} (${formatRupiah(res.invoice.totalAmount)}) otomatis berubah menjadi PAID.`,
-          'success'
-        );
-      } else {
-        showBoxFeedback(
-          listenerFeedback,
-          `Tidak ditemukan invoice PENDING bernominal ${formatRupiah(amount)}. Pastikan menyertakan 3 digit kode unik.`,
-          'error'
-        );
-      }
-    });
-  }
-
-  if (fillLatestPendingBtn) {
-    fillLatestPendingBtn.addEventListener('click', () => {
-      const pending = loadInvoices().find((inv) => inv.status === 'PENDING');
-      if (!pending) {
-        showBoxFeedback(listenerFeedback, 'Belum ada invoice berstatus PENDING untuk diisi.', 'error');
-        return;
-      }
-      if (listenerAmountInput) listenerAmountInput.value = String(pending.totalAmount);
-      clearBoxFeedback(listenerFeedback);
-    });
-  }
-
   /* Copy & API Key Helpers */
   async function copyTextToClipboard(text, buttonEl) {
     try {
@@ -899,15 +588,12 @@
         }, 1200);
       }
     } catch {
-      // Fallback: ignore if clipboard blocked
+      // ignore if clipboard blocked
     }
   }
 
   if (copyJagoWebhookBtn && jagoWebhookInput) {
     copyJagoWebhookBtn.addEventListener('click', () => copyTextToClipboard(jagoWebhookInput.value, copyJagoWebhookBtn));
-  }
-  if (copyListenerUrlBtn && listenerEndpointInput) {
-    copyListenerUrlBtn.addEventListener('click', () => copyTextToClipboard(listenerEndpointInput.value, copyListenerUrlBtn));
   }
   if (copyApiKeyBtn && merchantApiKeyInput) {
     copyApiKeyBtn.addEventListener('click', () => copyTextToClipboard(merchantApiKeyInput.value, copyApiKeyBtn));
@@ -973,7 +659,11 @@
       statusBadge.className = `status-badge is-${inv.status.toLowerCase()}`;
       statusBadge.textContent = inv.status;
 
-      meta.append(idBadge, statusBadge);
+      const modeBadge = document.createElement('span');
+      modeBadge.className = 'role-badge role-badge-inline';
+      modeBadge.textContent = inv.mode === 'test' ? 'SANDBOX' : 'LIVE';
+
+      meta.append(idBadge, statusBadge, modeBadge);
 
       if (inv.status === 'PENDING' && inv.expiresAt) {
         const expEl = document.createElement('span');
@@ -1013,7 +703,7 @@
       viewBtn.addEventListener('click', () => openInvoiceModal(inv, viewBtn));
       actions.appendChild(viewBtn);
 
-      if (inv.status === 'PENDING' && inv.provider === 'jagobayar' && inv.jagoOrderId) {
+      if (inv.status === 'PENDING' && inv.jagoOrderId) {
         const checkBtn = document.createElement('button');
         checkBtn.type = 'button';
         checkBtn.className = 'btn-mini';
@@ -1022,7 +712,7 @@
           checkBtn.disabled = true;
           checkBtn.textContent = 'Cek...';
           try {
-            const res = await callWorkerApi(`/jagobayar/orders/${encodeURIComponent(inv.jagoOrderId)}?mode=${inv.mode || 'test'}`);
+            const res = await callWorkerApi(`/jagobayar/orders/${encodeURIComponent(inv.jagoOrderId)}?mode=${inv.mode || 'live'}`);
             if (res.invoice) {
               const list = loadInvoices();
               const idx = list.findIndex((x) => x.id === inv.id);
@@ -1042,7 +732,7 @@
         });
         actions.appendChild(checkBtn);
 
-        if (inv.mode === 'test') {
+        if (inv.mode === 'test' && isPremium()) {
           const simBtn = document.createElement('button');
           simBtn.type = 'button';
           simBtn.className = 'btn-mini';
@@ -1069,15 +759,6 @@
           });
           actions.appendChild(simBtn);
         }
-      } else if (inv.status === 'PENDING') {
-        const markPaidBtn = document.createElement('button');
-        markPaidBtn.type = 'button';
-        markPaidBtn.className = 'btn-mini';
-        markPaidBtn.textContent = 'Simulasi Lunas';
-        markPaidBtn.addEventListener('click', () => {
-          matchIncomingListenerPayment(inv.totalAmount, 'Simulasi Manual Dashboard');
-        });
-        actions.appendChild(markPaidBtn);
       }
 
       right.append(price, actions);
@@ -1147,7 +828,7 @@
 
     const subInfo = document.createElement('p');
     subInfo.className = 'history-sub';
-    subInfo.textContent = `Order: ${inv.orderRef} · Kode Unik: ${inv.uniqueCode}`;
+    subInfo.textContent = `Order: ${inv.orderRef} · Mode: ${inv.mode === 'test' ? 'Sandbox Test' : 'Live'} · Kode Unik: ${inv.uniqueCode}`;
 
     qrBox.append(statusBadge, qrWrap, amountTitle, subInfo);
     invoiceModalBody.append(qrBox);
@@ -1181,7 +862,7 @@
     if (inv.dynamicQris) {
       const payloadLabel = document.createElement('span');
       payloadLabel.className = 'field-label';
-      payloadLabel.textContent = 'String QRIS Dinamis (Tag 54 + CRC16):';
+      payloadLabel.textContent = 'String QRIS Dinamis JagoBayar:';
 
       const payloadCode = document.createElement('pre');
       payloadCode.className = 'code-block';
@@ -1248,9 +929,13 @@
       const expMs = Number(el.dataset.invExpires);
       const diffSec = Math.max(0, Math.floor((expMs - Date.now()) / 1000));
       const mm = String(Math.floor(diffSec / 60)).padStart(2, '0');
-      const ss = String(diffSec % 60).padStart(2, '0');
+      const ss = String(leftPad(diffSec % 60));
       el.textContent = diffSec > 0 ? `Sisa ${mm}:${ss}` : 'Kedaluwarsa';
     });
+  }
+
+  function leftPad(n) {
+    return String(n).padStart(2, '0');
   }
 
   function hydrateWorkspace(user, role) {
@@ -1277,13 +962,13 @@
       premiumBanner.classList.toggle('is-standard', !premiumActive);
       if (premiumActive) {
         premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Merchant Premium Aktif)' : 'Status: Merchant Premium Aktif';
-        premiumBannerDesc.textContent = `Biaya layanan gateway ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit, kuota tagihan PENDING tanpa batas.`;
+        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live JagoBayar · Biaya layanan ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit.`;
       } else if (isExpired) {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler (Masa Premium Berakhir)';
-        premiumBannerDesc.textContent = `Timer masa aktif Premium habis. Tarif Reguler (${regRule} per invoice, ${quotaText}) berlaku hingga diperpanjang admin.`;
+        premiumBannerDesc.textContent = `Hanya Mode Live JagoBayar · Tarif Reguler (${regRule} per invoice, ${quotaText}). Hubungi admin untuk memperpanjang Sandbox.`;
       } else {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler';
-        premiumBannerDesc.textContent = `Biaya layanan ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Merchant Premium mendapat tarif ${premRule}.`;
+        premiumBannerDesc.textContent = `Hanya Mode Live JagoBayar · Biaya ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Mode Sandbox khusus Merchant Premium.`;
       }
     }
 
@@ -1309,44 +994,36 @@
         settings.apiKey = generateApiKey();
         saveMerchantSettings({ apiKey: settings.apiKey });
       }
-      if (staticQrisInput && settings.staticQris) {
-        staticQrisInput.value = settings.staticQris;
-        if (qrisConfigStatus) qrisConfigStatus.textContent = 'QRIS statis tersimpan dari sesi sebelumnya.';
-      }
       if (merchantApiKeyInput) merchantApiKeyInput.value = settings.apiKey;
       if (merchantCallbackInput && settings.callbackUrl) merchantCallbackInput.value = settings.callbackUrl;
 
-      const origin = window.location.origin && window.location.origin !== 'null'
-        ? window.location.origin
-        : 'https://zeroix-topup.vercel.app';
       const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || '';
       if (jagoWebhookInput) {
         jagoWebhookInput.value = workerBase
           ? `${workerBase}/jagobayar/webhook`
           : 'Isi ZEROIX_WORKER_URL di firebase-config.js untuk mengaktifkan URL Webhook';
       }
-      if (listenerEndpointInput) {
-        listenerEndpointInput.value = workerBase
-          ? `${workerBase}/qris-webhook`
-          : `${origin}/api/qris-webhook`;
-      }
 
       if (listenerPayloadSample) {
         listenerPayloadSample.textContent = JSON.stringify({
-          secret: 'QRIS_LISTENER_SECRET',
-          merchantUid: user.uid,
-          amount: 26147,
-          sender: 'DANA / QRIS',
-          rawText: 'Dana masuk QRIS Rp26.147'
+          event: 'order.paid',
+          data: {
+            id: 'ord_Xy1234',
+            reference_id: 'ORDER-MLBB-01',
+            status: 'paid',
+            total: 25147,
+            pay_method: 'gopay',
+            receipt_url: 'https://jagobayar.id/pay/ord_Xy1234'
+          }
         }, null, 2);
       }
 
       if (merchantWebhookSample) {
         merchantWebhookSample.textContent = JSON.stringify({
           event: 'invoice.paid',
-          invoiceId: 'INV-123456',
-          orderRef: 'ORDER-MLBB-01',
-          totalAmount: 26147,
+          invoiceId: 'ORDER-MLBB-01',
+          jagoOrderId: 'ord_Xy1234',
+          totalAmount: 25147,
           status: 'PAID',
           paidAt: Date.now()
         }, null, 2);
@@ -1362,7 +1039,6 @@
 
     const invoices = loadInvoices();
     renderInvoices();
-    renderListenerLogs();
     renderLatestQrisPreview(invoices[0] || null);
     updateProviderUI();
     updateCountdownUI();

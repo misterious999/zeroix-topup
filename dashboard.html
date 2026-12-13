@@ -136,7 +136,7 @@
           <div class="section-head">
             <h1 class="section-title">Dashboard Zeroix Gateway</h1>
             <p class="section-desc">
-              Kelola QRIS statis toko, buat tagihan dinamis bernominal unik, uji sinyal QRIS Listener, dan salin API Key integrasi.
+              Buat tagihan QRIS dinamis melalui API JagoBayar.id di Cloudflare Worker, pantau status webhook pembayaran, dan salin konfigurasi integrasi Anda.
             </p>
           </div>
 
@@ -144,40 +144,22 @@
             <div class="workbench-main surface-card">
               <div class="service-tabs" role="tablist" aria-label="Modul Dashboard Payment Gateway">
                 <button type="button" role="tab" id="tab-invoice" class="service-tab is-active" aria-selected="true" data-gw-tab="invoice">Buat Invoice QRIS</button>
-                <button type="button" role="tab" id="tab-listener" class="service-tab" aria-selected="false" data-gw-tab="listener">QRIS Listener</button>
-                <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">API &amp; Webhook</button>
+                <button type="button" role="tab" id="tab-listener" class="service-tab" aria-selected="false" data-gw-tab="listener">Webhook JagoBayar</button>
+                <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">API &amp; Callback</button>
               </div>
 
-              <!-- TAB 1: Invoice & Static-to-Dynamic / JagoBayar QRIS -->
+              <!-- TAB 1: Invoice JagoBayar.id -->
               <div id="panel-invoice" role="tabpanel" aria-labelledby="tab-invoice">
                 <div class="field-group" style="margin-bottom:16px;">
                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <label for="gw-provider-select" class="field-label">Mode Mesin Pembayaran QRIS</label>
-                    <button type="button" id="check-jago-me-btn" class="btn-mini" hidden>Cek Status JagoBayar</button>
+                    <label for="gw-provider-select" class="field-label">Mode Pembayaran JagoBayar.id</label>
+                    <button type="button" id="check-jago-me-btn" class="btn-mini">Cek Status JagoBayar</button>
                   </div>
                   <select id="gw-provider-select" class="text-input">
-                    <option value="static">QRIS Statis Pribadi + Listener Android (Lokal / Worker)</option>
-                    <option value="jagobayar-test">JagoBayar.id API · Mode Sandbox (Test via Cloudflare Worker)</option>
-                    <option value="jagobayar-live">JagoBayar.id API · Mode Live Produksi (Admin / Premium)</option>
+                    <option value="jagobayar-live">JagoBayar.id API · Mode Live (Semua Akun)</option>
+                    <option value="jagobayar-test" disabled>JagoBayar.id API · Mode Sandbox Test (Khusus Premium)</option>
                   </select>
-                  <p id="jagobayar-worker-status" class="promo-hint" style="margin:0;" hidden></p>
-                </div>
-
-                <div id="static-qris-config-box" class="field-group" style="margin-bottom:16px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <label for="static-qris-input" class="field-label">String QRIS Statis Merchant (EMVCo 000201...)</label>
-                    <button type="button" id="fill-sample-qris-btn" class="btn-mini">Pakai Contoh Sandbox</button>
-                  </div>
-                  <textarea
-                    id="static-qris-input"
-                    class="text-input textarea-input"
-                    rows="2"
-                    placeholder="Tempel string QRIS statis Anda di sini (diawali 000201...)"
-                  ></textarea>
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <span id="qris-config-status" class="promo-hint" style="margin:0;">Belum ada QRIS statis tersimpan.</span>
-                    <button type="button" id="save-qris-btn" class="btn-mini">Simpan QRIS Statis</button>
-                  </div>
+                  <p id="jagobayar-worker-status" class="promo-hint" style="margin:0;"></p>
                 </div>
 
                 <form id="invoice-form" novalidate>
@@ -188,7 +170,7 @@
                     </div>
                     <div class="field-group">
                       <label for="inv-amount-input" class="field-label">Nominal Pokok (Rp)</label>
-                      <input type="number" id="inv-amount-input" class="text-input" min="1000" max="50000000" step="100" placeholder="Contoh: 25000" required>
+                      <input type="number" id="inv-amount-input" class="text-input" min="100" max="9999901" step="100" placeholder="Contoh: 25000" required>
                     </div>
                   </div>
 
@@ -200,7 +182,7 @@
                     <div class="field-group" style="justify-content:flex-end;">
                       <label class="checkbox-row" for="inv-unique-check">
                         <input type="checkbox" id="inv-unique-check" checked>
-                        <span>Tambah 3 digit kode unik otomatis</span>
+                        <span>Aktifkan kode unik otomatis JagoBayar</span>
                       </label>
                     </div>
                   </div>
@@ -214,7 +196,7 @@
                 </form>
               </div>
 
-              <!-- TAB 2: QRIS Listener Endpoint & JagoBayar Webhook -->
+              <!-- TAB 2: Webhook JagoBayar.id -->
               <div id="panel-listener" role="tabpanel" aria-labelledby="tab-listener" hidden>
                 <div class="field-group" style="margin-bottom:14px;">
                   <label for="jagobayar-webhook-input" class="field-label">Webhook URL untuk Dashboard JagoBayar.id (X-Signature HMAC)</label>
@@ -223,50 +205,13 @@
                     <button type="button" id="copy-jago-webhook-btn" class="btn-mini">Salin URL</button>
                   </div>
                   <p class="promo-hint">
-                    Pasang URL ini di Dashboard Project JagoBayar.id Anda. Secret key <code>JAGOBAYAR_WEBHOOK_SECRET</code> diverifikasi di Cloudflare Worker.
+                    Pasang URL ini di Dashboard Project JagoBayar.id Anda. Secret key <code>JAGOBAYAR_WEBHOOK_SECRET</code> diverifikasi otomatis di Cloudflare Worker sebelum menandai invoice <code>PAID</code>.
                   </p>
                 </div>
 
-                <div class="field-group" style="margin-bottom:14px;">
-                  <label for="listener-endpoint-input" class="field-label">Endpoint Webhook untuk Aplikasi QRIS Listener Android</label>
-                  <div class="copy-row">
-                    <input type="text" id="listener-endpoint-input" class="text-input" readonly>
-                    <button type="button" id="copy-listener-url-btn" class="btn-mini">Salin URL</button>
-                  </div>
-                  <p class="promo-hint">
-                    Konfigurasikan aplikasi listener notifikasi QRIS Anda (Tasker / MacroDroid / Termux) untuk mengirim <code>POST</code> JSON ke endpoint di atas dengan <code>QRIS_LISTENER_SECRET</code> di Cloudflare Worker.
-                  </p>
-                </div>
-
-                <div class="field-group" style="margin-bottom:16px;">
-                  <span class="field-label">Format Payload JSON Listener</span>
+                <div class="field-group">
+                  <span class="field-label">Contoh Event Webhook JagoBayar (<code>order.paid</code>)</span>
                   <pre id="listener-payload-sample" class="code-block"></pre>
-                </div>
-
-                <form id="listener-sim-form" class="receipt-box" novalidate>
-                  <h2 class="review-card-heading" style="margin-bottom:10px;">Uji Pencocokan Sinyal Listener (Simulasi)</h2>
-                  <div class="form-row-two">
-                    <div class="field-group">
-                      <label for="listener-amount-input" class="field-label">Nominal Masuk Terbaca (Rp)</label>
-                      <input type="number" id="listener-amount-input" class="text-input" placeholder="Masukkan nominal persis invoice PENDING" required>
-                    </div>
-                    <div class="field-group">
-                      <label for="listener-sender-input" class="field-label">Sumber Notifikasi</label>
-                      <input type="text" id="listener-sender-input" class="text-input" value="QRIS Listener Android">
-                    </div>
-                  </div>
-                  <div style="display:flex;flex-wrap:wrap;gap:10px;">
-                    <button type="submit" class="btn btn-primary">Kirim Sinyal Listener</button>
-                    <button type="button" id="fill-latest-pending-btn" class="btn btn-secondary">Ambil Nominal PENDING Terakhir</button>
-                  </div>
-                  <div id="listener-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
-                </form>
-
-                <div class="field-group" style="margin-top:16px;">
-                  <span class="field-label">Log Sinyal Listener Terbaru</span>
-                  <ul id="listener-log-list" class="listener-log-list">
-                    <li class="listener-log-item">Belum ada sinyal listener yang diuji.</li>
-                  </ul>
                 </div>
               </div>
 
@@ -315,8 +260,8 @@
                   <dd id="summary-fee">Rp1.000</dd>
                 </div>
                 <div class="summary-row">
-                  <dt>Kode Unik Listener</dt>
-                  <dd id="summary-unique">Otomatis 3 digit</dd>
+                  <dt>Kode Unik JagoBayar</dt>
+                  <dd id="summary-unique">Otomatis dari server</dd>
                 </div>
                 <div class="summary-row summary-total">
                   <dt>Estimasi Tagihan</dt>
@@ -325,7 +270,7 @@
               </dl>
 
               <p class="summary-hint">
-                Setiap tagihan aktif berlaku 15 menit dengan nominal unik agar listener tidak salah mencocokkan pembayaran.
+                Setiap tagihan aktif memiliki masa berlaku sesuai pengaturan Admin Utama dengan nominal unik dari JagoBayar.id.
               </p>
 
               <div class="qris-preview-box" id="latest-qris-card" hidden>
@@ -347,8 +292,8 @@
           <div class="surface-card history-card">
             <div class="history-header">
               <div>
-                <h2 class="section-title" style="font-size:1.45rem;">Daftar Invoice &amp; Status Listener</h2>
-                <p class="section-desc">Pantau tagihan PENDING, PAID, atau EXPIRED beserta sisa waktu bayar masing-masing invoice.</p>
+                <h2 class="section-title" style="font-size:1.45rem;">Daftar Invoice &amp; Status JagoBayar</h2>
+                <p class="section-desc">Pantau tagihan PENDING, PAID, atau EXPIRED beserta sisa waktu bayar dan bukti struk JagoBayar.</p>
               </div>
               <div class="history-tools">
                 <label for="invoice-search" class="sr-only">Cari kode invoice atau nominal</label>

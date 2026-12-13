@@ -239,7 +239,7 @@ function mergeSecretsBundle(rawEnv) {
 
   setIfMissing('ALLOWED_ORIGIN', bundle.allowedOrigin || bundle.ALLOWED_ORIGIN);
   setIfMissing('JAGOBAYAR_MODE', bundle.jagobayarMode || bundle.JAGOBAYAR_MODE);
-  setIfMissing('JAGOBAYAR_OPEN_LIVE', bundle.jagobayarOpenLive ?? bundle.JAGOBAYAR_OPEN_LIVE);
+  setIfMissing('JAGOBAYAR_OPEN_SANDBOX', bundle.jagobayarOpenSandbox ?? bundle.JAGOBAYAR_OPEN_SANDBOX);
   setIfMissing('JAGOBAYAR_KEY_TEST', bundle.jagobayarKeyTest || bundle.keyTest || bundle.JAGOBAYAR_KEY_TEST);
   setIfMissing('JAGOBAYAR_KEY_LIVE', bundle.jagobayarKeyLive || bundle.keyLive || bundle.JAGOBAYAR_KEY_LIVE);
   setIfMissing('JAGOBAYAR_WEBHOOK_SECRET', bundle.jagobayarWebhookSecret || bundle.webhookSecret || bundle.JAGOBAYAR_WEBHOOK_SECRET);
@@ -374,11 +374,6 @@ async function isCallerPremiumOrAdmin(caller, env) {
   return !exp || Date.now() <= exp;
 }
 
-async function isPrivilegedForLive(caller, env) {
-  if (String(env.JAGOBAYAR_OPEN_LIVE || '').toLowerCase() === 'true') return true;
-  return isCallerPremiumOrAdmin(caller, env);
-}
-
 async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
   const res = await rtdbRequest(env, 'gateway_settings', {}, caller?.idToken || '');
   if (!res.ok || !res.data || typeof res.data !== 'object') {
@@ -398,29 +393,33 @@ async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
 }
 
 async function resolveJagoBayarKey(requestedMode, caller, env) {
-  const defaultMode = String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test';
-  const mode = requestedMode === 'live' ? 'live' : requestedMode === 'test' ? 'test' : defaultMode;
+  const callerCanSandbox = caller
+    ? (String(env.JAGOBAYAR_OPEN_SANDBOX || '').toLowerCase() === 'true' || await isCallerPremiumOrAdmin(caller, env))
+    : false;
+  const envDefault = String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live';
+  let mode = requestedMode === 'live'
+    ? 'live'
+    : requestedMode === 'test'
+      ? 'test'
+      : (callerCanSandbox ? envDefault : 'live');
 
-  if (mode === 'live') {
-    if (!env.JAGOBAYAR_KEY_LIVE) {
-      throw { status: 503, error: 'JAGOBAYAR_KEY_LIVE belum dipasang di Cloudflare Worker Secrets.' };
+  if (mode === 'test') {
+    if (caller && !callerCanSandbox) {
+      throw {
+        status: 403,
+        error: 'Mode Sandbox (Test) JagoBayar hanya tersedia untuk akun Merchant Premium aktif atau Admin Utama. Akun biasa gunakan mode Live.'
+      };
     }
-    if (caller) {
-      const allowed = await isPrivilegedForLive(caller, env);
-      if (!allowed) {
-        throw {
-          status: 403,
-          error: 'Mode Live JagoBayar hanya tersedia untuk Admin Utama atau Merchant Premium aktif. Gunakan mode Sandbox (Test).'
-        };
-      }
+    if (!env.JAGOBAYAR_KEY_TEST) {
+      throw { status: 503, error: 'JAGOBAYAR_KEY_TEST belum dipasang di Cloudflare Worker Secrets.' };
     }
-    return { mode: 'live', apiKey: String(env.JAGOBAYAR_KEY_LIVE).trim() };
+    return { mode: 'test', apiKey: String(env.JAGOBAYAR_KEY_TEST).trim() };
   }
 
-  if (!env.JAGOBAYAR_KEY_TEST) {
-    throw { status: 503, error: 'JAGOBAYAR_KEY_TEST belum dipasang di Cloudflare Worker Secrets.' };
+  if (!env.JAGOBAYAR_KEY_LIVE) {
+    throw { status: 503, error: 'JAGOBAYAR_KEY_LIVE belum dipasang di Cloudflare Worker Secrets.' };
   }
-  return { mode: 'test', apiKey: String(env.JAGOBAYAR_KEY_TEST).trim() };
+  return { mode: 'live', apiKey: String(env.JAGOBAYAR_KEY_LIVE).trim() };
 }
 
 function mapJagoStatusToZeroix(status) {
@@ -620,7 +619,7 @@ export default {
         return jsonResponse({
           ok: true,
           service: 'Zeroix Gateway Cloudflare Worker',
-          jagobayarMode: String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test',
+          jagobayarMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
           configured: {
             firebaseConfig: hasCompleteFirebaseConfig(fb),
             rtdbAdminAuth: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
@@ -645,7 +644,7 @@ export default {
           ok: true,
           firebase: fb,
           gateway: {
-            jagobayarMode: String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test',
+            jagobayarMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
             sandboxAvailable: Boolean(env.JAGOBAYAR_KEY_TEST),
             liveAvailable: Boolean(env.JAGOBAYAR_KEY_LIVE),
             webhookConfigured: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),

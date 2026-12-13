@@ -713,7 +713,9 @@
         checkSvg.appendChild(chkPath);
 
         optBtn.append(lbl, checkSvg);
+        optBtn.disabled = Boolean(opt.disabled);
         optBtn.addEventListener('click', () => {
+          if (opt.disabled) return;
           const changed = selectEl.value !== opt.value;
           selectEl.value = opt.value;
           syncUI();
@@ -730,7 +732,13 @@
       const syncUI = () => {
         const selectedOpt = selectEl.options[selectEl.selectedIndex] || selectEl.options[0];
         textSpan.textContent = selectedOpt ? selectedOpt.textContent : '';
-        optionButtons.forEach((btn) => {
+        optionButtons.forEach((btn, i) => {
+          const nativeOpt = selectEl.options[i];
+          const optLbl = btn.querySelector('span');
+          if (nativeOpt && optLbl) {
+            optLbl.textContent = nativeOpt.textContent;
+            btn.disabled = Boolean(nativeOpt.disabled);
+          }
           btn.setAttribute('aria-selected', String(btn.dataset.value === selectEl.value));
         });
       };
@@ -787,6 +795,17 @@
         });
       }
       selectEl.addEventListener('change', syncUI);
+
+      if (typeof window.MutationObserver === 'function') {
+        const observer = new window.MutationObserver(syncUI);
+        observer.observe(selectEl, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+          attributes: true,
+          attributeFilter: ['disabled']
+        });
+      }
 
       wrapper.append(trigger, menu);
       syncUI();

@@ -5,10 +5,10 @@ compatibility_date = "2026-12-01"
 [vars]
 # Pisahkan dengan koma untuk beberapa domain (misal Vercel produksi + localhost pengujian)
 ALLOWED_ORIGIN = "https://zeroix-topup.vercel.app"
-# Mode default JagoBayar: "test" (Sandbox byr_test_...) atau "live" (Produksi byr_live_...)
-JAGOBAYAR_MODE = "test"
-# "false" agar mode live hanya dipakai Admin / Merchant Premium aktif
-JAGOBAYAR_OPEN_LIVE = "false"
+# Mode default JagoBayar: "live" untuk semua akun; "test" (Sandbox) khusus Premium / Admin
+JAGOBAYAR_MODE = "live"
+# "false" agar mode Sandbox (test) hanya dipakai Admin / Merchant Premium aktif
+JAGOBAYAR_OPEN_SANDBOX = "false"
 
 # Paling praktis (cukup 1 Secret saja):
 # - ZEROIX_SECRETS_JSON            (1 JSON gabungan: firebase, keyTest, keyLive, webhookSecret, allowedOrigin, opsional serviceAccount)
