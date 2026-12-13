@@ -49,8 +49,19 @@
   const saveBillingBtn = document.getElementById('save-billing-btn');
   const resetBillingBtn = document.getElementById('reset-billing-btn');
 
+  const adminWdCountPill = document.getElementById('admin-wd-count-pill');
+  const refreshAdminWdBtn = document.getElementById('refresh-admin-wd-btn');
+  const adminWdFilterBtns = document.querySelectorAll('.wd-filter[data-wd-filter]');
+  const adminWdNoteInput = document.getElementById('admin-wd-note-input');
+  const adminWdFeedback = document.getElementById('admin-wd-feedback');
+  const adminWdLoading = document.getElementById('admin-wd-loading');
+  const adminWdEmpty = document.getElementById('admin-wd-empty');
+  const adminWdList = document.getElementById('admin-wd-list');
+
   let currentAdminUser = null;
   let cachedRecords = [];
+  let cachedWithdrawals = [];
+  let wdFilter = 'all';
   let isMutating = false;
   let pendingDeleteKey = '';
   let countdownInterval = null;
@@ -554,6 +565,197 @@
     }
   }
 
+  /* Kelola Penarikan Saldo E-Wallet Merchant */
+  function showAdminWdFeedback(message, type) {
+    if (!adminWdFeedback) return;
+    adminWdFeedback.textContent = message;
+    adminWdFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    adminWdFeedback.hidden = false;
+  }
+
+  function renderAdminWithdrawals() {
+    if (!adminWdList || !adminWdEmpty || !adminWdLoading) return;
+    adminWdLoading.hidden = true;
+
+    const pendingCount = cachedWithdrawals.filter((w) => w.status === 'PENDING').length;
+    if (adminWdCountPill) adminWdCountPill.textContent = `${pendingCount} pending`;
+
+    const filtered = cachedWithdrawals.filter((w) => wdFilter === 'all' || w.status === wdFilter);
+    adminWdList.replaceChildren();
+    if (filtered.length === 0) {
+      adminWdList.hidden = true;
+      adminWdEmpty.hidden = false;
+      return;
+    }
+
+    adminWdEmpty.hidden = true;
+    adminWdList.hidden = false;
+
+    filtered.forEach((wd) => {
+      const li = document.createElement('li');
+      li.className = 'admin-item';
+
+      const info = document.createElement('div');
+      info.className = 'admin-item-info';
+
+      const topRow = document.createElement('div');
+      topRow.style.display = 'flex';
+      topRow.style.flexWrap = 'wrap';
+      topRow.style.alignItems = 'center';
+      topRow.style.gap = '8px';
+      topRow.style.marginBottom = '4px';
+
+      const idEl = document.createElement('span');
+      idEl.className = 'history-ref';
+      idEl.textContent = wd.id;
+
+      const statusEl = document.createElement('span');
+      statusEl.className = `status-badge is-${String(wd.status || 'PENDING').toLowerCase()}`;
+      statusEl.textContent = wd.status;
+
+      const ewEl = document.createElement('span');
+      ewEl.className = 'ewallet-pill';
+      ewEl.textContent = wd.ewallet || 'E-WALLET';
+
+      topRow.append(idEl, statusEl, ewEl);
+
+      const titleEl = document.createElement('p');
+      titleEl.className = 'admin-item-email';
+      titleEl.textContent = `Rp${Number(wd.amount || 0).toLocaleString('id-ID')} -> ${wd.accountName} (${wd.accountNumber})`;
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'admin-item-meta';
+      const noteTxt = wd.transferRef ? `Ref: ${wd.transferRef}` : (wd.adminNote || '-');
+      metaEl.textContent = `Merchant: ${wd.email || wd.uid} · ${noteTxt}`;
+
+      info.append(topRow, titleEl, metaEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'admin-item-actions';
+
+      const copyPhoneBtn = document.createElement('button');
+      copyPhoneBtn.type = 'button';
+      copyPhoneBtn.className = 'btn-mini';
+      copyPhoneBtn.textContent = 'Salin Nomor';
+      copyPhoneBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(String(wd.accountNumber || ''));
+          copyPhoneBtn.textContent = 'Tersalin';
+          window.setTimeout(() => { copyPhoneBtn.textContent = 'Salin Nomor'; }, 1200);
+        } catch {
+          // ignore
+        }
+      });
+      actions.appendChild(copyPhoneBtn);
+
+      if (wd.status === 'PENDING') {
+        const approveBtn = document.createElement('button');
+        approveBtn.type = 'button';
+        approveBtn.className = 'btn-mini';
+        approveBtn.textContent = 'Tandai Selesai';
+        approveBtn.addEventListener('click', () => processWithdrawalAction(wd, 'complete', approveBtn));
+
+        const rejectBtn = document.createElement('button');
+        rejectBtn.type = 'button';
+        rejectBtn.className = 'btn-danger-mini';
+        rejectBtn.textContent = 'Tolak';
+        rejectBtn.addEventListener('click', () => processWithdrawalAction(wd, 'reject', rejectBtn));
+
+        actions.append(approveBtn, rejectBtn);
+      }
+
+      li.append(info, actions);
+      adminWdList.appendChild(li);
+    });
+  }
+
+  async function processWithdrawalAction(wd, action, btnEl) {
+    if (!currentAdminUser) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      showAdminWdFeedback('URL Cloudflare Worker belum dikonfigurasi.', 'error');
+      return;
+    }
+    if (btnEl) btnEl.disabled = true;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const noteText = (adminWdNoteInput?.value || '').trim();
+      const res = await fetch(
+        `${workerUrl}/gateway/admin/withdrawals/${encodeURIComponent(wd.uid)}/${encodeURIComponent(wd.id)}`,
+        {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            action,
+            transferRef: action === 'complete' ? (noteText || `TRF-${wd.ewallet}-${String(Date.now()).slice(-4)}`) : '',
+            adminNote: noteText || (action === 'complete' ? 'Transfer E-Wallet selesai dikirim admin' : 'Ditolak oleh admin utama')
+          })
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Gagal memperbarui penarikan (HTTP ${res.status})`);
+      }
+      if (adminWdNoteInput) adminWdNoteInput.value = '';
+      showAdminWdFeedback(
+        action === 'complete'
+          ? `Penarikan ${wd.id} (${wd.ewallet}) ditandai COMPLETED.`
+          : `Penarikan ${wd.id} ditolak dan saldo merchant otomatis kembali.`,
+        'success'
+      );
+      await loadAdminWithdrawals();
+    } catch (err) {
+      showAdminWdFeedback(err?.message || 'Gagal memproses penarikan.', 'error');
+      if (btnEl) btnEl.disabled = false;
+    }
+  }
+
+  async function loadAdminWithdrawals() {
+    if (!currentAdminUser) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      if (adminWdLoading) adminWdLoading.hidden = true;
+      if (adminWdEmpty) adminWdEmpty.hidden = false;
+      return;
+    }
+    if (adminWdLoading) adminWdLoading.hidden = false;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/withdrawals`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      cachedWithdrawals = Array.isArray(data.withdrawals) ? data.withdrawals : [];
+      renderAdminWithdrawals();
+    } catch (err) {
+      if (adminWdLoading) adminWdLoading.hidden = true;
+      showAdminWdFeedback(err?.message || 'Gagal memuat daftar penarikan merchant.', 'error');
+    }
+  }
+
+  if (refreshAdminWdBtn) {
+    refreshAdminWdBtn.addEventListener('click', loadAdminWithdrawals);
+  }
+
+  adminWdFilterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      wdFilter = btn.dataset.wdFilter || 'all';
+      adminWdFilterBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      renderAdminWithdrawals();
+    });
+  });
+
   authApi.subscribe((user, resolved, role) => {
     if (!resolved) {
       if (adminGate) adminGate.hidden = false;
@@ -610,6 +812,7 @@
     if (firstUnlock) {
       loadPremiumAccounts();
       loadBillingSettingsForm();
+      loadAdminWithdrawals();
     }
   });
 

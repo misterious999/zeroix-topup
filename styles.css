@@ -2294,13 +2294,61 @@ input:disabled {
   color: var(--ink-primary);
 }
 
-.status-badge.is-paid {
+.status-badge.is-paid,
+.status-badge.is-completed {
   background: var(--color-mint);
   color: var(--ink-primary);
 }
 
-.status-badge.is-expired {
+.status-badge.is-expired,
+.status-badge.is-rejected,
+.status-badge.is-cancelled {
   background: #FFE2DA;
+  color: var(--ink-primary);
+}
+
+.ewallet-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  font-size: 0.76rem;
+  font-weight: 800;
+  border: 1.5px solid var(--ink-primary);
+  border-radius: 6px;
+  background: #EAE6FF;
+  color: var(--ink-primary);
+}
+
+.wallet-balance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.wallet-stat-box {
+  padding: 12px 14px;
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+}
+
+.wallet-stat-box.is-primary {
+  background: #D3F9EE;
+}
+
+.wallet-stat-label {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+.wallet-stat-value {
+  display: block;
+  font-size: 1.18rem;
+  font-weight: 800;
   color: var(--ink-primary);
 }
 
@@ -2699,6 +2747,14 @@ input:disabled {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 
+  .service-tabs.is-4tabs {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wallet-balance-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
   .service-tab {
     font-size: 0.92rem;
     padding: 10px 8px;
@@ -2812,6 +2868,10 @@ input:disabled {
 
   .workbench-grid {
     grid-template-columns: 1.45fr 0.85fr;
+  }
+
+  .service-tabs.is-4tabs {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 
   .nominal-grid {

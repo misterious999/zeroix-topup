@@ -290,6 +290,32 @@
                 <strong>Fungsinya:</strong> Membatalkan tagihan QRIS yang masih <code>PENDING</code> apabila pembeli mengetik perintah batal.
               </p>
             </div>
+
+            <div class="docs-endpoint-card">
+              <div class="docs-endpoint-head">
+                <span class="docs-method">GET</span>
+                <span class="docs-path">/gateway/withdrawals</span>
+              </div>
+              <p class="feature-desc" style="margin:0;">
+                <strong>Fungsinya:</strong> Melihat saldo transaksi Live yang siap ditarik (<code>availableBalance</code>) dan daftar riwayat penarikan E-Wallet milik Anda.
+              </p>
+            </div>
+
+            <div class="docs-endpoint-card">
+              <div class="docs-endpoint-head">
+                <span class="docs-method is-post">POST</span>
+                <span class="docs-path">/gateway/withdrawals</span>
+              </div>
+              <p class="feature-desc" style="margin:0;">
+                <strong>Fungsinya:</strong> Mengajukan penarikan saldo Live ke E-Wallet (minimal Rp10.000). Pengajuan masuk ke antrean Administrator Utama untuk diproses.
+              </p>
+              <ul class="docs-param-list">
+                <li class="docs-param-item"><code>ewallet</code> (wajib): Pilih salah satu dari <code>"GOPAY"</code>, <code>"DANA"</code>, <code>"SHOPEEPAY"</code>, atau <code>"OVO"</code>.</li>
+                <li class="docs-param-item"><code>accountNumber</code> (wajib): Nomor HP E-Wallet tujuan berawalan <code>08...</code> atau <code>628...</code>.</li>
+                <li class="docs-param-item"><code>accountName</code> (wajib): Nama pemilik akun E-Wallet tujuan.</li>
+                <li class="docs-param-item"><code>amount</code> (angka wajib): Nominal penarikan dalam Rupiah (minimal <code>10000</code>, tidak boleh melebihi <code>availableBalance</code>).</li>
+              </ul>
+            </div>
           </div>
         </article>
 

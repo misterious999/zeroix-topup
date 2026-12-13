@@ -4,6 +4,8 @@
 
 const JAGOBAYAR_BASE_URL = 'https://jagobayar.id';
 const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
+const SUPPORTED_EWALLETS = ['GOPAY', 'DANA', 'SHOPEEPAY', 'OVO'];
+const MIN_WITHDRAWAL_AMOUNT = 10000;
 const encoder = new TextEncoder();
 let cachedServiceToken = { email: '', accessToken: '', expiresAt: 0 };
 
@@ -454,6 +456,69 @@ async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
   return { fee, expiryMinutes };
 }
 
+async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = '') {
+  const [invRes, wdRes] = await Promise.all([
+    rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}`, {}, fallbackIdToken),
+    rtdbRequest(env, `withdrawals/${encodeURIComponent(uid)}`, {}, fallbackIdToken)
+  ]);
+
+  const invoicesMap = (invRes.ok && invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
+  let totalLivePaidNet = 0;
+  let totalSandboxPaid = 0;
+
+  Object.values(invoicesMap).forEach((inv) => {
+    if (!inv || inv.status !== 'PAID') return;
+    const netAmt = Math.max(
+      0,
+      Number(
+        inv.baseAmount !== undefined && inv.baseAmount !== null
+          ? inv.baseAmount
+          : (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0))
+      ) || 0
+    );
+    if (inv.mode === 'test') {
+      totalSandboxPaid += netAmt;
+    } else {
+      totalLivePaidNet += netAmt;
+    }
+  });
+
+  const wdMap = (wdRes.ok && wdRes.data && typeof wdRes.data === 'object') ? wdRes.data : {};
+  const withdrawals = Object.values(wdMap)
+    .filter((w) => w && typeof w === 'object' && w.id)
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+
+  let pendingWithdrawTotal = 0;
+  let completedWithdrawTotal = 0;
+  withdrawals.forEach((w) => {
+    const amt = Math.max(0, Number(w.amount || 0));
+    if (w.status === 'PENDING') pendingWithdrawTotal += amt;
+    if (w.status === 'COMPLETED') completedWithdrawTotal += amt;
+  });
+
+  const availableBalance = Math.max(0, totalLivePaidNet - pendingWithdrawTotal - completedWithdrawTotal);
+  return {
+    summary: {
+      totalLivePaidNet,
+      totalSandboxPaid,
+      pendingWithdrawTotal,
+      completedWithdrawTotal,
+      availableBalance,
+      minWithdrawal: MIN_WITHDRAWAL_AMOUNT
+    },
+    withdrawals
+  };
+}
+
+function normalizeEwalletCode(raw) {
+  const clean = String(raw || '').trim().toUpperCase().replace(/[\s_-]+/g, '');
+  if (clean === 'GOPAY') return 'GOPAY';
+  if (clean === 'DANA') return 'DANA';
+  if (clean === 'SHOPEEPAY' || clean === 'SHOPEE') return 'SHOPEEPAY';
+  if (clean === 'OVO') return 'OVO';
+  return '';
+}
+
 async function resolveJagoBayarKey(requestedMode, caller, env) {
   const callerCanSandbox = caller
     ? (String(env.JAGOBAYAR_OPEN_SANDBOX || '').toLowerCase() === 'true' || await isCallerPremiumOrAdmin(caller, env))
@@ -876,7 +941,163 @@ export default {
           }
         }
 
+        // Administrator Utama: daftar & proses penarikan saldo merchant
+        if (subPath === '/admin/withdrawals' || /^\/admin\/withdrawals\/[^/]+\/[^/]+$/.test(subPath)) {
+          const googleCaller = await verifyFirebaseCaller(request, env);
+          if (googleCaller.email !== ADMIN_EMAIL) {
+            return jsonResponse({ ok: false, error: 'Akses ditolak. Khusus Administrator Utama.' }, 403, corsHeaders);
+          }
+
+          if (request.method === 'GET' && subPath === '/admin/withdrawals') {
+            const allRes = await rtdbRequest(env, 'withdrawals', {}, googleCaller.idToken);
+            if (!allRes.ok) {
+              return jsonResponse({ ok: false, error: `Gagal membaca data penarikan (HTTP ${allRes.status}).` }, 502, corsHeaders);
+            }
+            const flattened = [];
+            const rootMap = (allRes.data && typeof allRes.data === 'object') ? allRes.data : {};
+            Object.entries(rootMap).forEach(([uidKey, userMap]) => {
+              if (!userMap || typeof userMap !== 'object') return;
+              Object.values(userMap).forEach((w) => {
+                if (w && w.id) {
+                  flattened.push({ ...w, uid: w.uid || uidKey });
+                }
+              });
+            });
+            flattened.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+            return jsonResponse({ ok: true, withdrawals: flattened }, 200, corsHeaders);
+          }
+
+          const adminWdMatch = subPath.match(/^\/admin\/withdrawals\/([^/]+)\/([^/]+)$/);
+          if (request.method === 'POST' && adminWdMatch) {
+            const targetUid = decodeURIComponent(adminWdMatch[1]);
+            const wdId = decodeURIComponent(adminWdMatch[2]);
+            const body = await request.json().catch(() => ({}));
+            const action = String(body.action || '').trim().toLowerCase();
+            if (action !== 'complete' && action !== 'reject') {
+              return jsonResponse({ ok: false, error: 'Aksi admin harus "complete" atau "reject".' }, 400, corsHeaders);
+            }
+
+            const wdPath = `withdrawals/${encodeURIComponent(targetUid)}/${encodeURIComponent(wdId)}`;
+            const curRes = await rtdbRequest(env, wdPath, {}, googleCaller.idToken);
+            if (!curRes.ok || !curRes.data) {
+              return jsonResponse({ ok: false, error: 'Pengajuan penarikan tidak ditemukan.' }, 404, corsHeaders);
+            }
+            if (curRes.data.status !== 'PENDING') {
+              return jsonResponse({ ok: false, error: `Penarikan sudah berstatus ${curRes.data.status}.` }, 409, corsHeaders);
+            }
+
+            const now = Date.now();
+            const updated = {
+              ...curRes.data,
+              status: action === 'complete' ? 'COMPLETED' : 'REJECTED',
+              transferRef: action === 'complete' ? String(body.transferRef || '').trim().slice(0, 80) : '',
+              adminNote: String(body.adminNote || (action === 'complete' ? 'Transfer E-Wallet selesai diproses' : 'Pengajuan ditolak admin')).trim().slice(0, 160),
+              processedAt: now,
+              processedBy: googleCaller.email,
+              updatedAt: now
+            };
+            const saveRes = await rtdbRequest(env, wdPath, { method: 'PUT', body: updated }, googleCaller.idToken);
+            if (!saveRes.ok) {
+              return jsonResponse({ ok: false, error: 'Gagal menyimpan pembaruan status penarikan.' }, 502, corsHeaders);
+            }
+            return jsonResponse({ ok: true, withdrawal: updated }, 200, corsHeaders);
+          }
+        }
+
         const caller = await verifyMerchantCaller(request, env);
+
+        // Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) - Merchant & Bot
+        if (request.method === 'GET' && subPath === '/withdrawals') {
+          const data = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+          return jsonResponse({ ok: true, ...data }, 200, corsHeaders);
+        }
+
+        if (request.method === 'POST' && subPath === '/withdrawals') {
+          const body = await request.json().catch(() => ({}));
+          const ewallet = normalizeEwalletCode(body.ewallet);
+          if (!ewallet || !SUPPORTED_EWALLETS.includes(ewallet)) {
+            return jsonResponse({ ok: false, error: 'Pilih E-Wallet tujuan: GoPay, DANA, ShopeePay, atau OVO.' }, 400, corsHeaders);
+          }
+          const rawPhone = String(body.accountNumber || body.phone || '').replace(/[^0-9]/g, '');
+          if (rawPhone.length < 9 || rawPhone.length > 15 || !(rawPhone.startsWith('08') || rawPhone.startsWith('628'))) {
+            return jsonResponse({ ok: false, error: 'Nomor HP E-Wallet tidak valid (contoh: 081234567890).' }, 400, corsHeaders);
+          }
+          const accountName = String(body.accountName || '').trim().slice(0, 60);
+          if (accountName.length < 2) {
+            return jsonResponse({ ok: false, error: 'Nama pemilik akun E-Wallet minimal 2 karakter.' }, 400, corsHeaders);
+          }
+          const amount = parseInt(body.amount, 10);
+          if (Number.isNaN(amount) || amount < MIN_WITHDRAWAL_AMOUNT) {
+            return jsonResponse({ ok: false, error: `Nominal penarikan minimal Rp${MIN_WITHDRAWAL_AMOUNT.toLocaleString('id-ID')}.` }, 400, corsHeaders);
+          }
+
+          const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+          if (amount > ledger.summary.availableBalance) {
+            return jsonResponse({
+              ok: false,
+              error: `Saldo Live tersedia (Rp${ledger.summary.availableBalance.toLocaleString('id-ID')}) tidak mencukupi untuk penarikan Rp${amount.toLocaleString('id-ID')}.`
+            }, 400, corsHeaders);
+          }
+
+          const now = Date.now();
+          const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+          const wdId = `WD-${String(now).slice(-6)}-${randSuffix}`;
+          const record = {
+            id: wdId,
+            uid: caller.uid,
+            email: caller.email,
+            ewallet,
+            accountNumber: rawPhone,
+            accountName,
+            amount,
+            fee: 0,
+            netAmount: amount,
+            status: 'PENDING',
+            transferRef: '',
+            adminNote: 'Menunggu proses transfer E-Wallet dari Administrator Utama',
+            createdAt: now,
+            updatedAt: now,
+            processedAt: null
+          };
+
+          const saveRes = await rtdbRequest(
+            env,
+            `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(wdId)}`,
+            { method: 'PUT', body: record },
+            caller.idToken
+          );
+          if (!saveRes.ok) {
+            return jsonResponse({ ok: false, error: 'Gagal menyimpan pengajuan penarikan ke database.' }, 502, corsHeaders);
+          }
+          const nextSummary = {
+            ...ledger.summary,
+            pendingWithdrawTotal: ledger.summary.pendingWithdrawTotal + amount,
+            availableBalance: Math.max(0, ledger.summary.availableBalance - amount)
+          };
+          return jsonResponse({ ok: true, withdrawal: record, summary: nextSummary }, 201, corsHeaders);
+        }
+
+        const wdCancelMatch = subPath.match(/^\/withdrawals\/([^/]+)\/cancel$/);
+        if (request.method === 'POST' && wdCancelMatch) {
+          const wdId = decodeURIComponent(wdCancelMatch[1]);
+          const wdPath = `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(wdId)}`;
+          const curRes = await rtdbRequest(env, wdPath, {}, caller.idToken);
+          if (!curRes.ok || !curRes.data) {
+            return jsonResponse({ ok: false, error: 'Data penarikan tidak ditemukan.' }, 404, corsHeaders);
+          }
+          if (curRes.data.status !== 'PENDING') {
+            return jsonResponse({ ok: false, error: `Penarikan berstatus ${curRes.data.status} tidak bisa dibatalkan.` }, 409, corsHeaders);
+          }
+          const updated = {
+            ...curRes.data,
+            status: 'CANCELLED',
+            adminNote: 'Dibatalkan oleh merchant',
+            updatedAt: Date.now()
+          };
+          await rtdbRequest(env, wdPath, { method: 'PUT', body: updated }, caller.idToken);
+          const nextLedger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+          return jsonResponse({ ok: true, withdrawal: updated, summary: nextLedger.summary }, 200, corsHeaders);
+        }
 
         // GET /gateway/me?mode=test|live
         if (request.method === 'GET' && subPath === '/me') {

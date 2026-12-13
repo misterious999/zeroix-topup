@@ -290,6 +290,47 @@
               Simpan Pengaturan Tagihan
             </button>
           </form>
+
+          <section class="surface-card" style="margin-top:28px;" aria-label="Antrean Penarikan Saldo E-Wallet">
+            <div class="admin-list-head">
+              <div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <h2 class="review-card-heading">Antrean Penarikan E-Wallet Merchant</h2>
+                  <span id="admin-wd-count-pill" class="admin-count-pill">0 pending</span>
+                </div>
+                <p class="section-desc" style="margin:4px 0 0;">
+                  Proses pengajuan pencairan merchant ke GoPay, DANA, ShopeePay, atau OVO. Menolak pengajuan akan otomatis mengembalikan saldo ke merchant.
+                </p>
+              </div>
+              <button type="button" id="refresh-admin-wd-btn" class="btn-mini">Muat Ulang Antrean</button>
+            </div>
+
+            <div class="form-row-two" style="margin-bottom:14px;align-items:end;">
+              <div class="filter-group" role="group" aria-label="Filter status penarikan">
+                <button type="button" class="chip-filter wd-filter is-active" data-wd-filter="all" aria-pressed="true">Semua</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="PENDING" aria-pressed="false">PENDING</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="COMPLETED" aria-pressed="false">COMPLETED</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="REJECTED" aria-pressed="false">REJECTED</button>
+              </div>
+              <div class="field-group">
+                <label for="admin-wd-note-input" class="field-label">No. Ref Transfer / Alasan Tolak (Opsional)</label>
+                <input type="text" id="admin-wd-note-input" class="text-input" placeholder="Contoh: TRF-GOPAY-9981 atau Nomor salah" maxlength="100">
+              </div>
+            </div>
+
+            <div id="admin-wd-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+
+            <div id="admin-wd-loading" class="review-state-box">
+              Memuat pengajuan penarikan dari Zeroix Gateway...
+            </div>
+
+            <div id="admin-wd-empty" class="review-state-box" hidden>
+              <p class="empty-state-title">Belum ada pengajuan penarikan</p>
+              <p class="empty-state-desc">Pengajuan tarikan GoPay, DANA, ShopeePay, dan OVO merchant akan muncul di sini.</p>
+            </div>
+
+            <ul id="admin-wd-list" class="admin-list" hidden></ul>
+          </section>
         </div>
       </section>
     </div>

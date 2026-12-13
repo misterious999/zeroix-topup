@@ -143,8 +143,9 @@
 
           <div class="workbench-grid">
             <div class="workbench-main surface-card">
-              <div class="service-tabs" role="tablist" aria-label="Modul Dashboard Payment Gateway">
+              <div class="service-tabs is-4tabs" role="tablist" aria-label="Modul Dashboard Payment Gateway">
                 <button type="button" role="tab" id="tab-invoice" class="service-tab is-active" aria-selected="true" data-gw-tab="invoice">Buat Invoice QRIS</button>
+                <button type="button" role="tab" id="tab-withdraw" class="service-tab" aria-selected="false" data-gw-tab="withdraw">Tarik Saldo</button>
                 <button type="button" role="tab" id="tab-listener" class="service-tab" aria-selected="false" data-gw-tab="listener">Webhook Zeroix</button>
                 <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">API Key Bot</button>
               </div>
@@ -197,7 +198,81 @@
                 </form>
               </div>
 
-              <!-- TAB 2: Webhook Zeroix Gateway -->
+              <!-- TAB 2: Penarikan Saldo ke GoPay / DANA / ShopeePay / OVO -->
+              <div id="panel-withdraw" role="tabpanel" aria-labelledby="tab-withdraw" hidden>
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
+                  <span class="field-label" style="margin:0;">Saldo Penarikan E-Wallet (Mode Live)</span>
+                  <button type="button" id="wd-refresh-btn" class="btn-mini">Muat Ulang Saldo</button>
+                </div>
+
+                <div class="wallet-balance-grid">
+                  <div class="wallet-stat-box is-primary">
+                    <span class="wallet-stat-label">Saldo Siap Ditarik</span>
+                    <strong id="wd-available-balance" class="wallet-stat-value">Rp0</strong>
+                  </div>
+                  <div class="wallet-stat-box">
+                    <span class="wallet-stat-label">Dalam Antrean</span>
+                    <strong id="wd-pending-total" class="wallet-stat-value">Rp0</strong>
+                  </div>
+                  <div class="wallet-stat-box">
+                    <span class="wallet-stat-label">Total Sudah Cair</span>
+                    <strong id="wd-completed-total" class="wallet-stat-value">Rp0</strong>
+                  </div>
+                </div>
+
+                <p id="wd-sandbox-note" class="promo-hint" style="margin:0 0 14px;">
+                  Hanya transaksi Mode Live berstatus PAID yang dapat ditarik ke GoPay, DANA, ShopeePay, atau OVO. Minimal penarikan Rp10.000.
+                </p>
+
+                <form id="withdraw-form" novalidate>
+                  <div class="form-row-two">
+                    <div class="field-group">
+                      <label for="wd-ewallet-select" class="field-label">E-Wallet Tujuan</label>
+                      <select id="wd-ewallet-select" class="text-input">
+                        <option value="GOPAY">GoPay</option>
+                        <option value="DANA">DANA</option>
+                        <option value="SHOPEEPAY">ShopeePay</option>
+                        <option value="OVO">OVO</option>
+                      </select>
+                    </div>
+                    <div class="field-group">
+                      <label for="wd-phone-input" class="field-label">Nomor HP E-Wallet</label>
+                      <input type="tel" id="wd-phone-input" class="text-input" placeholder="Contoh: 081234567890" maxlength="16" required>
+                    </div>
+                  </div>
+
+                  <div class="form-row-two">
+                    <div class="field-group">
+                      <label for="wd-name-input" class="field-label">Nama Pemilik Akun E-Wallet</label>
+                      <input type="text" id="wd-name-input" class="text-input" placeholder="Sesuai nama akun tujuan" maxlength="60" required>
+                    </div>
+                    <div class="field-group">
+                      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+                        <label for="wd-amount-input" class="field-label">Nominal Penarikan (Rp)</label>
+                        <button type="button" id="wd-max-btn" class="btn-mini" style="min-height:32px;padding:2px 10px;font-size:0.76rem;">Tarik Semua</button>
+                      </div>
+                      <input type="number" id="wd-amount-input" class="text-input" min="10000" step="1000" placeholder="Minimal 10000" required>
+                    </div>
+                  </div>
+
+                  <div id="withdraw-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+
+                  <div style="margin-top:14px;">
+                    <button type="submit" id="wd-submit-btn" class="btn btn-primary btn-full">Ajukan Penarikan E-Wallet</button>
+                  </div>
+                </form>
+
+                <div style="margin-top:20px;">
+                  <h3 class="review-card-heading" style="font-size:1rem;margin-bottom:10px;">Riwayat Penarikan Anda</h3>
+                  <div id="withdrawals-empty" class="empty-state-box" style="padding:16px;">
+                    <p class="empty-state-title" style="font-size:0.94rem;">Belum ada pengajuan penarikan</p>
+                    <p class="empty-state-desc" style="font-size:0.84rem;">Pengajuan penarikan ke GoPay, DANA, ShopeePay, atau OVO akan muncul di sini.</p>
+                  </div>
+                  <ul id="withdrawals-list" class="history-list" hidden></ul>
+                </div>
+              </div>
+
+              <!-- TAB 3: Webhook Zeroix Gateway -->
               <div id="panel-listener" role="tabpanel" aria-labelledby="tab-listener" hidden>
                 <div class="field-group" style="margin-bottom:14px;">
                   <label for="gw-webhook-input" class="field-label">Endpoint Webhook Zeroix Gateway (X-Signature HMAC)</label>

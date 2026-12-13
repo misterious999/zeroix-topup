@@ -25,8 +25,25 @@
 
   const gwTabs = document.querySelectorAll('[data-gw-tab]');
   const panelInvoice = document.getElementById('panel-invoice');
+  const panelWithdraw = document.getElementById('panel-withdraw');
   const panelListener = document.getElementById('panel-listener');
   const panelApi = document.getElementById('panel-api');
+
+  const wdRefreshBtn = document.getElementById('wd-refresh-btn');
+  const wdAvailableBalance = document.getElementById('wd-available-balance');
+  const wdPendingTotal = document.getElementById('wd-pending-total');
+  const wdCompletedTotal = document.getElementById('wd-completed-total');
+  const wdSandboxNote = document.getElementById('wd-sandbox-note');
+  const withdrawForm = document.getElementById('withdraw-form');
+  const wdEwalletSelect = document.getElementById('wd-ewallet-select');
+  const wdPhoneInput = document.getElementById('wd-phone-input');
+  const wdNameInput = document.getElementById('wd-name-input');
+  const wdAmountInput = document.getElementById('wd-amount-input');
+  const wdMaxBtn = document.getElementById('wd-max-btn');
+  const wdSubmitBtn = document.getElementById('wd-submit-btn');
+  const withdrawFeedback = document.getElementById('withdraw-feedback');
+  const withdrawalsEmpty = document.getElementById('withdrawals-empty');
+  const withdrawalsList = document.getElementById('withdrawals-list');
 
   const gwProviderSelect = document.getElementById('gw-provider-select');
   const checkGwStatusBtn = document.getElementById('check-gw-status-btn');
@@ -90,7 +107,8 @@
     initialized: false,
     qrLib: null,
     rtdbSyncDisabled: false,
-    timerInterval: null
+    timerInterval: null,
+    availableBalance: 0
   };
 
   function isPremium() {
@@ -326,7 +344,7 @@
 
   /* Tab Switching */
   function switchTab(tabKey) {
-    const valid = ['invoice', 'listener', 'api'].includes(tabKey) ? tabKey : 'invoice';
+    const valid = ['invoice', 'withdraw', 'listener', 'api'].includes(tabKey) ? tabKey : 'invoice';
     state.activeTab = valid;
     gwTabs.forEach((btn) => {
       const active = btn.dataset.gwTab === valid;
@@ -334,8 +352,12 @@
       btn.setAttribute('aria-selected', String(active));
     });
     if (panelInvoice) panelInvoice.hidden = valid !== 'invoice';
+    if (panelWithdraw) panelWithdraw.hidden = valid !== 'withdraw';
     if (panelListener) panelListener.hidden = valid !== 'listener';
     if (panelApi) panelApi.hidden = valid !== 'api';
+    if (valid === 'withdraw' && state.user) {
+      loadWithdrawalsFromWorker();
+    }
   }
 
   gwTabs.forEach((btn, idx) => {
@@ -1124,7 +1146,11 @@
       state.initialized = true;
       const settings = loadMerchantSettings();
       if (merchantCallbackInput && settings.callbackUrl) merchantCallbackInput.value = settings.callbackUrl;
+      if (wdEwalletSelect && settings.wdEwallet) wdEwalletSelect.value = settings.wdEwallet;
+      if (wdPhoneInput && settings.wdPhone) wdPhoneInput.value = settings.wdPhone;
+      if (wdNameInput && settings.wdName) wdNameInput.value = settings.wdName;
       syncBotKeyFromWorker();
+      loadWithdrawalsFromWorker();
 
       const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || '';
       if (gwWebhookInput) {
@@ -1171,6 +1197,199 @@
     renderLatestQrisPreview(invoices[0] || null);
     updateProviderUI();
     updateCountdownUI();
+  }
+
+  /* Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) */
+  function renderWithdrawSummary(summary) {
+    const s = summary || {};
+    state.availableBalance = Number(s.availableBalance || 0);
+    if (wdAvailableBalance) wdAvailableBalance.textContent = formatRupiah(state.availableBalance);
+    if (wdPendingTotal) wdPendingTotal.textContent = formatRupiah(s.pendingWithdrawTotal || 0);
+    if (wdCompletedTotal) wdCompletedTotal.textContent = formatRupiah(s.completedWithdrawTotal || 0);
+    if (wdSandboxNote) {
+      const sbAmt = Number(s.totalSandboxPaid || 0);
+      wdSandboxNote.textContent = sbAmt > 0
+        ? `Hanya transaksi Mode Live berstatus PAID yang bisa ditarik (Minimal Rp10.000). Catatan: Anda memiliki ${formatRupiah(sbAmt)} transaksi simulasi Sandbox yang tidak termasuk saldo riil.`
+        : 'Hanya transaksi Mode Live berstatus PAID yang dapat ditarik ke GoPay, DANA, ShopeePay, atau OVO. Minimal penarikan Rp10.000.';
+    }
+  }
+
+  function renderWithdrawalsList(items) {
+    if (!withdrawalsList || !withdrawalsEmpty) return;
+    const list = Array.isArray(items) ? items : [];
+    withdrawalsList.replaceChildren();
+    if (list.length === 0) {
+      withdrawalsList.hidden = true;
+      withdrawalsEmpty.hidden = false;
+      return;
+    }
+    withdrawalsEmpty.hidden = true;
+    withdrawalsList.hidden = false;
+
+    list.forEach((wd) => {
+      const li = document.createElement('li');
+      li.className = 'history-item';
+
+      const left = document.createElement('div');
+      const meta = document.createElement('div');
+      meta.className = 'history-item-meta';
+
+      const idSpan = document.createElement('span');
+      idSpan.className = 'history-ref';
+      idSpan.textContent = wd.id;
+
+      const statusSpan = document.createElement('span');
+      statusSpan.className = `status-badge is-${String(wd.status || 'PENDING').toLowerCase()}`;
+      statusSpan.textContent = wd.status;
+
+      const ewSpan = document.createElement('span');
+      ewSpan.className = 'ewallet-pill';
+      ewSpan.textContent = wd.ewallet || 'E-WALLET';
+
+      meta.append(idSpan, statusSpan, ewSpan);
+
+      const title = document.createElement('p');
+      title.className = 'history-title';
+      title.textContent = `${wd.accountName} (${wd.accountNumber})`;
+
+      const sub = document.createElement('p');
+      sub.className = 'history-sub';
+      const dateTxt = wd.createdAt
+        ? new Date(Number(wd.createdAt)).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
+        : '-';
+      const notePart = wd.transferRef
+        ? `Ref Transfer: ${wd.transferRef}`
+        : (wd.adminNote || 'Menunggu proses admin');
+      sub.textContent = `${dateTxt} · ${notePart}`;
+
+      left.append(meta, title, sub);
+
+      const right = document.createElement('div');
+      right.className = 'history-item-right';
+
+      const price = document.createElement('span');
+      price.className = 'history-price';
+      price.textContent = formatRupiah(wd.amount);
+
+      const actions = document.createElement('div');
+      actions.className = 'history-item-actions';
+
+      if (wd.status === 'PENDING') {
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-danger-mini';
+        cancelBtn.textContent = 'Batalkan';
+        cancelBtn.addEventListener('click', async () => {
+          cancelBtn.disabled = true;
+          try {
+            const res = await callWorkerApi(`/gateway/withdrawals/${encodeURIComponent(wd.id)}/cancel`, {
+              method: 'POST'
+            });
+            renderWithdrawSummary(res.summary);
+            await loadWithdrawalsFromWorker();
+            showBoxFeedback(withdrawFeedback, `Penarikan ${wd.id} dibatalkan dan saldo dikembalikan.`, 'success');
+          } catch (err) {
+            showBoxFeedback(withdrawFeedback, err?.message || 'Gagal membatalkan penarikan.', 'error');
+            cancelBtn.disabled = false;
+          }
+        });
+        actions.appendChild(cancelBtn);
+      }
+
+      right.append(price, actions);
+      li.append(left, right);
+      withdrawalsList.appendChild(li);
+    });
+  }
+
+  async function loadWithdrawalsFromWorker() {
+    if (!state.user) return;
+    try {
+      const res = await callWorkerApi('/gateway/withdrawals');
+      renderWithdrawSummary(res.summary);
+      renderWithdrawalsList(res.withdrawals);
+    } catch {
+      renderWithdrawSummary(null);
+      renderWithdrawalsList([]);
+    }
+  }
+
+  if (wdRefreshBtn) {
+    wdRefreshBtn.addEventListener('click', async () => {
+      wdRefreshBtn.disabled = true;
+      wdRefreshBtn.textContent = 'Memuat...';
+      await loadWithdrawalsFromWorker();
+      wdRefreshBtn.disabled = false;
+      wdRefreshBtn.textContent = 'Muat Ulang Saldo';
+    });
+  }
+
+  if (wdMaxBtn && wdAmountInput) {
+    wdMaxBtn.addEventListener('click', () => {
+      wdAmountInput.value = String(Math.max(0, state.availableBalance || 0));
+    });
+  }
+
+  if (withdrawForm) {
+    withdrawForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!state.user) return;
+      clearBoxFeedback(withdrawFeedback);
+
+      const ewallet = String(wdEwalletSelect?.value || 'GOPAY').trim().toUpperCase();
+      const accountNumber = String(wdPhoneInput?.value || '').replace(/[^0-9]/g, '');
+      const accountName = String(wdNameInput?.value || '').trim();
+      const amount = parseInt(wdAmountInput?.value || '0', 10);
+
+      if (accountNumber.length < 9 || !(accountNumber.startsWith('08') || accountNumber.startsWith('628'))) {
+        showBoxFeedback(withdrawFeedback, 'Masukkan nomor HP E-Wallet yang valid (awalan 08 atau 628).', 'error');
+        wdPhoneInput?.focus();
+        return;
+      }
+      if (accountName.length < 2) {
+        showBoxFeedback(withdrawFeedback, 'Nama pemilik akun E-Wallet minimal 2 karakter.', 'error');
+        wdNameInput?.focus();
+        return;
+      }
+      if (Number.isNaN(amount) || amount < 10000) {
+        showBoxFeedback(withdrawFeedback, 'Nominal penarikan minimal Rp10.000.', 'error');
+        wdAmountInput?.focus();
+        return;
+      }
+      if (amount > state.availableBalance) {
+        showBoxFeedback(withdrawFeedback, `Saldo siap ditarik (${formatRupiah(state.availableBalance)}) tidak mencukupi.`, 'error');
+        wdAmountInput?.focus();
+        return;
+      }
+
+      if (wdSubmitBtn) {
+        wdSubmitBtn.disabled = true;
+        wdSubmitBtn.textContent = 'Mengirim Pengajuan...';
+      }
+
+      try {
+        const res = await callWorkerApi('/gateway/withdrawals', {
+          method: 'POST',
+          body: { ewallet, accountNumber, accountName, amount }
+        });
+        saveMerchantSettings({ wdEwallet: ewallet, wdPhone: accountNumber, wdName: accountName });
+        renderWithdrawSummary(res.summary);
+        if (wdAmountInput) wdAmountInput.value = '';
+        await loadWithdrawalsFromWorker();
+        showBoxFeedback(
+          withdrawFeedback,
+          `Pengajuan penarikan ${formatRupiah(amount)} ke ${ewallet} (${accountNumber}) berhasil dikirim dengan ID ${res.withdrawal?.id || ''}.`,
+          'success'
+        );
+      } catch (err) {
+        showBoxFeedback(withdrawFeedback, err?.message || 'Gagal mengajukan penarikan E-Wallet.', 'error');
+      } finally {
+        if (wdSubmitBtn) {
+          wdSubmitBtn.disabled = false;
+          wdSubmitBtn.textContent = 'Ajukan Penarikan E-Wallet';
+        }
+      }
+    });
   }
 
   if (signoutBtn) {
