@@ -1444,6 +1444,22 @@ input:disabled {
   color: var(--ink-muted);
 }
 
+.review-item-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+
+.review-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
 /* Footer */
 .site-footer {
   border-top: var(--border-ink);

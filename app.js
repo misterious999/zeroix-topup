@@ -325,7 +325,55 @@
     return svg;
   }
 
+  let lastCommentsData;
+  let pendingDeleteCommentId = '';
+  let isDeletingComment = false;
+
+  function isAdminReviewer() {
+    const user = authApi?.getUser?.();
+    const role = authApi?.getRole?.();
+    return Boolean(user && role === 'admin' && authApi.isAdminUser(user));
+  }
+
+  async function deleteReviewComment(commentId) {
+    if (!isAdminReviewer() || isDeletingComment) return;
+    const user = authApi.getUser();
+    if (!user || typeof user.getIdToken !== 'function') return;
+
+    const base = String(authApi?.dbUrl || '').trim().replace(/\/+$/, '');
+    if (!base) {
+      showReviewFormFeedback('Konfigurasi database belum tersedia untuk menghapus komentar.', 'error');
+      return;
+    }
+
+    clearReviewFormFeedback();
+    isDeletingComment = true;
+    try {
+      const idToken = await user.getIdToken();
+      const targetUrl = `${base}/comments/${encodeURIComponent(commentId)}.json?auth=${encodeURIComponent(idToken)}`;
+      const res = await fetch(targetUrl, { method: 'DELETE' });
+      if (!res.ok) {
+        showReviewFormFeedback(
+          `Gagal menghapus komentar (HTTP ${res.status}). Pastikan rules comments mengizinkan akun admin menghapus.`,
+          'error'
+        );
+        return;
+      }
+      pendingDeleteCommentId = '';
+      showReviewFormFeedback('Komentar berhasil dihapus oleh Administrator.', 'success');
+      await loadReviews({ silent: true });
+    } catch {
+      showReviewFormFeedback('Gagal menghapus komentar karena gangguan jaringan.', 'error');
+    } finally {
+      isDeletingComment = false;
+      if (lastCommentsData !== undefined) {
+        renderReviewsData(lastCommentsData);
+      }
+    }
+  }
+
   function renderReviewsData(rawObj) {
+    lastCommentsData = rawObj;
     const entries = rawObj && typeof rawObj === 'object'
       ? Object.entries(rawObj)
           .map(([id, item]) => ({ id, ...(item || {}) }))
@@ -348,6 +396,8 @@
     if (ratingSummaryText) {
       ratingSummaryText.textContent = `${avg} / 5 (${entries.length} ulasan)`;
     }
+
+    const canDelete = isAdminReviewer();
 
     if (reviewsList) {
       reviewsList.replaceChildren();
@@ -378,11 +428,54 @@
         text.className = 'review-item-text';
         text.textContent = String(entry.comment);
 
+        const footer = document.createElement('div');
+        footer.className = 'review-item-footer';
+
         const dateEl = document.createElement('span');
         dateEl.className = 'review-item-date';
         dateEl.textContent = formatCommentDate(entry.createdAt);
+        footer.appendChild(dateEl);
 
-        li.append(top, text, dateEl);
+        if (canDelete) {
+          const actions = document.createElement('div');
+          actions.className = 'review-item-actions';
+
+          if (pendingDeleteCommentId === entry.id) {
+            const confirmBtn = document.createElement('button');
+            confirmBtn.type = 'button';
+            confirmBtn.className = 'btn-danger-mini';
+            confirmBtn.textContent = isDeletingComment ? 'Menghapus...' : 'Konfirmasi Hapus';
+            confirmBtn.disabled = isDeletingComment;
+            confirmBtn.addEventListener('click', () => deleteReviewComment(entry.id));
+
+            const cancelBtn = document.createElement('button');
+            cancelBtn.type = 'button';
+            cancelBtn.className = 'btn-mini';
+            cancelBtn.textContent = 'Batal';
+            cancelBtn.disabled = isDeletingComment;
+            cancelBtn.addEventListener('click', () => {
+              pendingDeleteCommentId = '';
+              renderReviewsData(lastCommentsData);
+            });
+
+            actions.append(confirmBtn, cancelBtn);
+          } else {
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-danger-mini';
+            delBtn.textContent = 'Hapus Komentar';
+            delBtn.setAttribute('aria-label', `Hapus komentar dari ${entry.name}`);
+            delBtn.addEventListener('click', () => {
+              pendingDeleteCommentId = entry.id;
+              renderReviewsData(lastCommentsData);
+            });
+            actions.appendChild(delBtn);
+          }
+
+          footer.appendChild(actions);
+        }
+
+        li.append(top, text, footer);
         reviewsList.appendChild(li);
       });
     }
@@ -528,6 +621,9 @@
       syncProtectedLinks();
       if (user && reviewNameInput && !reviewNameInput.value.trim()) {
         reviewNameInput.value = user.displayName || '';
+      }
+      if (lastCommentsData !== undefined) {
+        renderReviewsData(lastCommentsData);
       }
     });
   }
