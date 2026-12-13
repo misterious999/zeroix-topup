@@ -19,8 +19,16 @@ function base64UrlEncodeJson(obj) {
   return base64UrlEncodeBytes(encoder.encode(JSON.stringify(obj)));
 }
 
+function stripOuterQuotes(val) {
+  const s = String(val ?? '').trim();
+  if ((s.startsWith('"') && s.endsWith('"')) || (s.startsWith("'") && s.endsWith("'"))) {
+    return s.slice(1, -1);
+  }
+  return s;
+}
+
 function pemPkcs8ToBytes(pem) {
-  const normalized = String(pem || '')
+  const normalized = stripOuterQuotes(pem)
     .replace(/\\n/g, '\n')
     .replace(/-----BEGIN PRIVATE KEY-----/g, '')
     .replace(/-----END PRIVATE KEY-----/g, '')
@@ -34,9 +42,20 @@ function pemPkcs8ToBytes(pem) {
 }
 
 function getServiceAccountCredentials(env) {
-  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+  const rawB64 = stripOuterQuotes(env.FIREBASE_SERVICE_ACCOUNT_B64 || '');
+  const rawJson = stripOuterQuotes(env.FIREBASE_SERVICE_ACCOUNT_JSON || '');
+  const candidates = [];
+  if (rawJson) candidates.push(rawJson);
+  if (rawB64) {
     try {
-      const parsed = JSON.parse(String(env.FIREBASE_SERVICE_ACCOUNT_JSON));
+      candidates.push(atob(rawB64.replace(/\s+/g, '')));
+    } catch {
+      // Abaikan jika bukan base64 valid
+    }
+  }
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
       if (parsed?.client_email && parsed?.private_key) {
         return {
           clientEmail: String(parsed.client_email).trim(),
@@ -44,13 +63,13 @@ function getServiceAccountCredentials(env) {
         };
       }
     } catch {
-      return null;
+      // Coba kandidat berikutnya
     }
   }
   if (env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY) {
     return {
-      clientEmail: String(env.FIREBASE_CLIENT_EMAIL).trim(),
-      privateKey: String(env.FIREBASE_PRIVATE_KEY)
+      clientEmail: stripOuterQuotes(env.FIREBASE_CLIENT_EMAIL),
+      privateKey: stripOuterQuotes(env.FIREBASE_PRIVATE_KEY)
     };
   }
   return null;
@@ -112,10 +131,22 @@ async function getFirebaseServiceAccessToken(env) {
 }
 
 function parseAllowedOrigins(env) {
-  return String(env.ALLOWED_ORIGIN || '')
+  return stripOuterQuotes(env.ALLOWED_ORIGIN || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean);
+}
+
+function isOriginAllowed(origin, allowedList) {
+  if (!origin) return false;
+  return allowedList.some((pattern) => {
+    if (pattern === origin) return true;
+    if (pattern.startsWith('https://*.')) {
+      const suffix = pattern.slice('https://*'.length); // ".vercel.app"
+      return origin.startsWith('https://') && origin.endsWith(suffix);
+    }
+    return false;
+  });
 }
 
 function resolveCorsHeaders(request, env) {
@@ -124,7 +155,7 @@ function resolveCorsHeaders(request, env) {
   let allowOrigin = '*';
 
   if (allowed.length > 0 && !allowed.includes('*')) {
-    allowOrigin = allowed.includes(origin) ? origin : allowed[0];
+    allowOrigin = isOriginAllowed(origin, allowed) ? origin : allowed[0];
   } else if (origin) {
     allowOrigin = origin;
   }
@@ -188,7 +219,7 @@ function parseJsonSafe(raw) {
   if (!raw) return null;
   if (typeof raw === 'object') return raw;
   try {
-    const parsed = JSON.parse(String(raw));
+    const parsed = JSON.parse(stripOuterQuotes(raw));
     return parsed && typeof parsed === 'object' ? parsed : null;
   } catch {
     return null;
@@ -240,14 +271,14 @@ function parseFirebaseConfigInput(rawInput) {
 function getFirebasePublicConfig(env) {
   const fromSingle = parseFirebaseConfigInput(env.FIREBASE_CONFIG_JSON);
   return {
-    apiKey: String(fromSingle.apiKey || env.FIREBASE_API_KEY || '').trim(),
-    authDomain: String(fromSingle.authDomain || env.FIREBASE_AUTH_DOMAIN || '').trim(),
-    databaseURL: String(fromSingle.databaseURL || env.FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, ''),
-    projectId: String(fromSingle.projectId || env.FIREBASE_PROJECT_ID || '').trim(),
-    storageBucket: String(fromSingle.storageBucket || env.FIREBASE_STORAGE_BUCKET || '').trim(),
-    messagingSenderId: String(fromSingle.messagingSenderId || env.FIREBASE_MESSAGING_SENDER_ID || '').trim(),
-    appId: String(fromSingle.appId || env.FIREBASE_APP_ID || '').trim(),
-    measurementId: String(fromSingle.measurementId || env.FIREBASE_MEASUREMENT_ID || '').trim()
+    apiKey: stripOuterQuotes(fromSingle.apiKey || env.FIREBASE_API_KEY || ''),
+    authDomain: stripOuterQuotes(fromSingle.authDomain || env.FIREBASE_AUTH_DOMAIN || ''),
+    databaseURL: stripOuterQuotes(fromSingle.databaseURL || env.FIREBASE_DATABASE_URL || '').replace(/\/+$/, ''),
+    projectId: stripOuterQuotes(fromSingle.projectId || env.FIREBASE_PROJECT_ID || ''),
+    storageBucket: stripOuterQuotes(fromSingle.storageBucket || env.FIREBASE_STORAGE_BUCKET || ''),
+    messagingSenderId: stripOuterQuotes(fromSingle.messagingSenderId || env.FIREBASE_MESSAGING_SENDER_ID || ''),
+    appId: stripOuterQuotes(fromSingle.appId || env.FIREBASE_APP_ID || ''),
+    measurementId: stripOuterQuotes(fromSingle.measurementId || env.FIREBASE_MEASUREMENT_ID || '')
   };
 }
 

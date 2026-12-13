@@ -12,7 +12,18 @@ Worker ini menyimpan seluruh API Key dan Secret di sisi Cloudflare sehingga tida
 
 Masuk ke Worker Anda -> **Settings -> Variables and Secrets -> Add**:
 
-### Cara Paling Ringkas: `ZEROIX_SECRETS_JSON` (`Type: Secret`)
+### Cara "Tempelkan beberapa sekaligus" (Format `KEY=nilai` per baris di App/HP)
+Jika memakai mode **Tempelkan beberapa sekaligus (`KEY=nilai` per baris)**, pastikan tiap entri hanya **1 baris** (tanpa enter di dalam nilai) dengan pola:
+- `FIREBASE_CONFIG_JSON={"apiKey":...}` *(1 baris)*
+- `ALLOWED_ORIGIN=https://*.vercel.app`
+- `JAGOBAYAR_MODE=test`
+- `JAGOBAYAR_OPEN_LIVE=false`
+- Untuk Service Account RTDB (pilih salah satu agar 1 baris):
+  - `FIREBASE_CLIENT_EMAIL=...` dan `FIREBASE_PRIVATE_KEY=-----BEGIN PRIVATE KEY-----\n...\n-----END PRIVATE KEY-----\n`
+  - atau `FIREBASE_SERVICE_ACCOUNT_JSON={...}` *(harus 1 baris tanpa enter)*
+  - atau `FIREBASE_SERVICE_ACCOUNT_B64=...` *(hasil Base64 file `.json`)*
+
+### Cara Lain: 1 Secret Gabungan `ZEROIX_SECRETS_JSON` (`Type: Secret`)
 Cukup buat **1 Secret** bernama `ZEROIX_SECRETS_JSON` berisi gabungan konfigurasi Firebase + JagoBayar + `allowedOrigin`:
 
 ```json
