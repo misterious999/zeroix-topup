@@ -19,8 +19,8 @@ JAGOBAYAR_OPEN_LIVE = "false"
 # - FIREBASE_MESSAGING_SENDER_ID
 # - FIREBASE_APP_ID
 # - FIREBASE_MEASUREMENT_ID
-# - FIREBASE_RTDB_SECRET        (Database secret untuk update RTDB dari webhook)
-# - JAGOBAYAR_KEY_TEST          (API Key Sandbox byr_test_...)
-# - JAGOBAYAR_KEY_LIVE          (API Key Live byr_live_...)
-# - JAGOBAYAR_WEBHOOK_SECRET    (Webhook Secret JagoBayar whsec_...)
-# - QRIS_LISTENER_SECRET        (Opsional: secret untuk listener QRIS pribadi Android)
+# - FIREBASE_SERVICE_ACCOUNT_JSON  (Isi JSON dari Firebase Console -> Service accounts -> Generate new private key)
+# - JAGOBAYAR_KEY_TEST             (API Key Sandbox byr_test_...)
+# - JAGOBAYAR_KEY_LIVE             (API Key Live byr_live_...)
+# - JAGOBAYAR_WEBHOOK_SECRET       (Webhook Secret JagoBayar whsec_...)
+# - QRIS_LISTENER_SECRET           (Opsional: secret untuk listener QRIS pribadi Android)

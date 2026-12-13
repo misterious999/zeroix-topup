@@ -5,6 +5,111 @@
 const JAGOBAYAR_BASE_URL = 'https://jagobayar.id';
 const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 const encoder = new TextEncoder();
+let cachedServiceToken = { email: '', accessToken: '', expiresAt: 0 };
+
+function base64UrlEncodeBytes(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function base64UrlEncodeJson(obj) {
+  return base64UrlEncodeBytes(encoder.encode(JSON.stringify(obj)));
+}
+
+function pemPkcs8ToBytes(pem) {
+  const normalized = String(pem || '')
+    .replace(/\\n/g, '\n')
+    .replace(/-----BEGIN PRIVATE KEY-----/g, '')
+    .replace(/-----END PRIVATE KEY-----/g, '')
+    .replace(/\s+/g, '');
+  const binary = atob(normalized);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return bytes;
+}
+
+function getServiceAccountCredentials(env) {
+  if (env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    try {
+      const parsed = JSON.parse(String(env.FIREBASE_SERVICE_ACCOUNT_JSON));
+      if (parsed?.client_email && parsed?.private_key) {
+        return {
+          clientEmail: String(parsed.client_email).trim(),
+          privateKey: String(parsed.private_key)
+        };
+      }
+    } catch {
+      return null;
+    }
+  }
+  if (env.FIREBASE_CLIENT_EMAIL && env.FIREBASE_PRIVATE_KEY) {
+    return {
+      clientEmail: String(env.FIREBASE_CLIENT_EMAIL).trim(),
+      privateKey: String(env.FIREBASE_PRIVATE_KEY)
+    };
+  }
+  return null;
+}
+
+async function getFirebaseServiceAccessToken(env) {
+  const creds = getServiceAccountCredentials(env);
+  if (!creds) return '';
+
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    cachedServiceToken.accessToken &&
+    cachedServiceToken.email === creds.clientEmail &&
+    nowSec < cachedServiceToken.expiresAt - 60
+  ) {
+    return cachedServiceToken.accessToken;
+  }
+
+  try {
+    const keyBytes = pemPkcs8ToBytes(creds.privateKey);
+    const cryptoKey = await crypto.subtle.importKey(
+      'pkcs8',
+      keyBytes,
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['sign']
+    );
+
+    const header = base64UrlEncodeJson({ alg: 'RS256', typ: 'JWT' });
+    const payload = base64UrlEncodeJson({
+      iss: creds.clientEmail,
+      scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email',
+      aud: 'https://oauth2.googleapis.com/token',
+      iat: nowSec,
+      exp: nowSec + 3600
+    });
+    const unsignedJwt = `${header}.${payload}`;
+    const sigBuf = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', cryptoKey, encoder.encode(unsignedJwt));
+    const assertion = `${unsignedJwt}.${base64UrlEncodeBytes(new Uint8Array(sigBuf))}`;
+
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: `grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=${encodeURIComponent(assertion)}`
+    });
+    if (!tokenRes.ok) return '';
+    const tokenJson = await tokenRes.json().catch(() => null);
+    if (!tokenJson?.access_token) return '';
+
+    cachedServiceToken = {
+      email: creds.clientEmail,
+      accessToken: tokenJson.access_token,
+      expiresAt: nowSec + Number(tokenJson.expires_in || 3600)
+    };
+    return cachedServiceToken.accessToken;
+  } catch {
+    return '';
+  }
+}
 
 function parseAllowedOrigins(env) {
   return String(env.ALLOWED_ORIGIN || '')
@@ -141,16 +246,20 @@ async function verifyFirebaseCaller(request, env) {
   };
 }
 
-function getRtdbAuthQuery(env, fallbackIdToken = '') {
-  const token = String(env.FIREBASE_RTDB_SECRET || fallbackIdToken || '').trim();
-  return token ? `?auth=${encodeURIComponent(token)}` : '';
+async function getRtdbAuthQuery(env, fallbackIdToken = '') {
+  const oauthToken = await getFirebaseServiceAccessToken(env);
+  if (oauthToken) {
+    return `?access_token=${encodeURIComponent(oauthToken)}`;
+  }
+  const legacyOrUserToken = String(env.FIREBASE_RTDB_SECRET || fallbackIdToken || '').trim();
+  return legacyOrUserToken ? `?auth=${encodeURIComponent(legacyOrUserToken)}` : '';
 }
 
 async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
   const fb = getFirebasePublicConfig(env);
   if (!fb.databaseURL) return { ok: false, status: 503, data: null };
   const cleanPath = String(path || '').replace(/^\/+/, '');
-  const authQ = getRtdbAuthQuery(env, fallbackIdToken);
+  const authQ = await getRtdbAuthQuery(env, fallbackIdToken);
   const url = `${fb.databaseURL}/${cleanPath}.json${authQ}`;
   const res = await fetch(url, {
     method: options.method || 'GET',
@@ -405,7 +514,7 @@ export default {
           jagobayarMode: String(env.JAGOBAYAR_MODE || 'test').toLowerCase() === 'live' ? 'live' : 'test',
           configured: {
             firebaseConfig: hasCompleteFirebaseConfig(fb),
-            rtdbSecret: Boolean(env.FIREBASE_RTDB_SECRET),
+            rtdbAdminAuth: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
             jagobayarTest: Boolean(env.JAGOBAYAR_KEY_TEST),
             jagobayarLive: Boolean(env.JAGOBAYAR_KEY_LIVE),
             jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),

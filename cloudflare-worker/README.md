@@ -31,7 +31,7 @@ Masuk ke Worker Anda -> **Settings -> Variables and Secrets -> Add**:
 - `JAGOBAYAR_KEY_TEST`: API Key Sandbox (`byr_test_...`).
 - `JAGOBAYAR_KEY_LIVE`: API Key Live (`byr_live_...`).
 - `JAGOBAYAR_WEBHOOK_SECRET`: Secret Key Webhook dari dashboard project JagoBayar (`whsec_...`).
-- `FIREBASE_RTDB_SECRET`: Database Secret / Legacy token dari **Firebase Console -> Project Settings -> Service accounts -> Database secrets** (agar webhook dapat memperbarui status invoice menjadi `PAID`).
+- `FIREBASE_SERVICE_ACCOUNT_JSON`: Buka **Firebase Console -> Project Settings (ikon gerigi) -> Service accounts -> Generate new private key**, lalu salin seluruh isi file `.json` yang terunduh (pengganti resmi fitur *Database secrets* lama yang sudah dihapus oleh Google).
 - `QRIS_LISTENER_SECRET`: *(Opsional)* Secret bebas jika Anda juga memakai aplikasi QRIS Listener Android pribadi ke `/qris-webhook`.
 
 ## 3. Sambungkan URL Worker ke Website
