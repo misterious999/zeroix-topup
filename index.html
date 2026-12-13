@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
+  <meta name="description" content="Zeroix TopUp: website TopUp game, pulsa reguler, dan paket data dengan gaya isometrik 3D taktil.">
+  <title>Zeroix TopUp | TopUp Game, Pulsa &amp; Paket Data</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
+
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="#hero" class="brand-mark" aria-label="Zeroix TopUp Beranda">
+        <span class="brand-cube" aria-hidden="true">
+          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+            <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M18 2L32 9.8L18 17.6L4 9.8L18 2Z" fill="#F6CF4E" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M4 9.8L18 17.6V34L4 26.2V9.8Z" fill="#FF7854" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#16123B" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </span>
+        <span class="brand-text">Zeroix TopUp</span>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Navigasi utama">
+        <a href="#katalog">Katalog</a>
+        <a href="#order">Pesan TopUp</a>
+        <a href="#alur">Alur Pesan</a>
+        <a href="#pembayaran">Pembayaran</a>
+        <a href="#ulasan">Ulasan</a>
+      </nav>
+
+      <div class="header-actions">
+        <button
+          type="button"
+          id="open-auth-btn"
+          class="auth-header-btn"
+          aria-haspopup="dialog"
+          aria-controls="auth-modal"
+        >
+          <span id="header-auth-avatar" class="header-avatar-wrap" hidden>
+            <img id="header-avatar-img" src="" alt="" width="24" height="24" class="header-avatar-img">
+          </span>
+          <svg id="header-auth-icon" width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <circle cx="10" cy="7" r="3.5" stroke="currentColor" stroke-width="2"/>
+            <path d="M4 17C4.8 13.8 7.1 12.2 10 12.2C12.9 12.2 15.2 13.8 16 17" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <span id="header-auth-label">Masuk</span>
+        </button>
+
+        <button
+          type="button"
+          id="menu-toggle-btn"
+          class="mobile-menu-btn"
+          aria-expanded="false"
+          aria-controls="mobile-nav"
+        >
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M3 5H17M3 10H17M3 15H17" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>
+          </svg>
+          <span>Menu</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="mobile-nav" class="mobile-nav" hidden>
+      <div class="container mobile-nav-links">
+        <a href="#katalog">Katalog Layanan</a>
+        <a href="#order">Formulir TopUp</a>
+        <a href="#alur">Alur Transaksi</a>
+        <a href="#pembayaran">Metode Pembayaran</a>
+        <a href="#ulasan">Ulasan Website</a>
+        <button type="button" id="mobile-auth-btn" class="mobile-nav-action">Masuk dengan Google</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <section id="hero" class="hero-section">
+      <div class="container hero-grid">
+        <div class="hero-copy">
+          <h1 class="hero-title">
+            TopUp Game, Pulsa, dan
+            <span class="hero-highlight">Paket Data</span>
+          </h1>
+          <p class="hero-subtitle">
+            Satu tempat untuk mengisi diamond game, pulsa semua operator, dan kuota internet dengan rincian nominal serta metode bayar yang jelas sebelum checkout.
+          </p>
+          <div class="hero-actions">
+            <a href="#order" class="btn btn-primary">
+              <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                <path d="M6 6L14 14M14 14H7M14 14V7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Mulai TopUp</span>
+            </a>
+            <a href="#katalog" class="btn btn-secondary">Pilih Layanan</a>
+          </div>
+          <p class="prototype-note">
+            <strong>Status prototipe:</strong> Tampilan awal ini memakai daftar produk dan simulasi checkout contoh (belum terhubung ke gateway pembayaran).
+          </p>
+        </div>
+
+        <div class="hero-cube-area">
+          <div class="cube-stage" id="cube-stage">
+            <div
+              class="cube-3d"
+              id="hero-cube"
+              tabindex="0"
+              role="region"
+              aria-label="Kubus interaktif empat kategori layanan TopUp. Gunakan tombol panah atau geser untuk memutar."
+            >
+              <div class="cube-face face-front" data-category="game">
+                <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <rect x="4" y="9" width="28" height="18" rx="6" fill="#16123B"/>
+                  <path d="M11 15V21M8 18H14" stroke="#FF7854" stroke-width="2.4" stroke-linecap="round"/>
+                  <circle cx="24" cy="16" r="1.8" fill="#F6CF4E"/>
+                  <circle cx="27" cy="19" r="1.8" fill="#00C49A"/>
+                </svg>
+                <span class="cube-face-title">TopUp Game</span>
+                <span class="cube-face-sub">MLBB, FF, Valorant</span>
+              </div>
+
+              <div class="cube-face face-right" data-category="pulsa">
+                <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <rect x="9" y="4" width="18" height="28" rx="4" fill="#FFFFFF" stroke="#16123B" stroke-width="2.4"/>
+                  <path d="M14 27H22" stroke="#16123B" stroke-width="2.4" stroke-linecap="round"/>
+                  <path d="M15 13L18 10L21 13M18 10V20" stroke="#5B46E5" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span class="cube-face-title">Pulsa Reguler</span>
+                <span class="cube-face-sub">Semua Operator</span>
+              </div>
+
+              <div class="cube-face face-back" data-category="data">
+                <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <circle cx="18" cy="18" r="11" stroke="#16123B" stroke-width="2.5"/>
+                  <ellipse cx="18" cy="18" rx="5.5" ry="11" stroke="#16123B" stroke-width="2.2"/>
+                  <path d="M7.5 18H28.5" stroke="#16123B" stroke-width="2.2"/>
+                </svg>
+                <span class="cube-face-title">Paket Data</span>
+                <span class="cube-face-sub">Harian &amp; Bulanan</span>
+              </div>
+
+              <div class="cube-face face-left" data-category="pembayaran">
+                <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+                  <rect x="5" y="9" width="26" height="18" rx="4" fill="#FFFFFF" stroke="#16123B" stroke-width="2.4"/>
+                  <path d="M5 15H31" stroke="#16123B" stroke-width="2.4"/>
+                  <rect x="21" y="19" width="6" height="4" rx="1" fill="#16123B"/>
+                </svg>
+                <span class="cube-face-title">Metode Bayar</span>
+                <span class="cube-face-sub">QRIS, VA, E-Wallet</span>
+              </div>
+
+              <div class="cube-face face-top" aria-hidden="true"></div>
+              <div class="cube-face face-bottom" aria-hidden="true"></div>
+            </div>
+            <div class="cube-shadow" aria-hidden="true"></div>
+          </div>
+
+          <p class="cube-caption">
+            <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <path d="M10 2V18M2 10H18M10 2L7.5 4.5M10 2L12.5 4.5M10 18L7.5 15.5M10 18L12.5 15.5M2 10L4.5 7.5M2 10L4.5 12.5M18 10L15.5 7.5M18 10L15.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Geser untuk memutar kubus atau pilih sisi:</span>
+          </p>
+
+          <div class="cube-controls" role="group" aria-label="Pilih sisi kubus layanan">
+            <button type="button" class="cube-face-btn is-active" data-face="front" data-jump-category="game">Game</button>
+            <button type="button" class="cube-face-btn" data-face="right" data-jump-category="pulsa">Pulsa</button>
+            <button type="button" class="cube-face-btn" data-face="back" data-jump-category="data">Paket Data</button>
+            <button type="button" class="cube-face-btn" data-face="left" data-jump-category="pembayaran">Pembayaran</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="katalog" class="section-block">
+      <div class="container">
+        <div class="section-head-split">
+          <div>
+            <h2 class="section-title">Katalog Pilihan</h2>
+            <p class="section-desc">Arahkan kursor atau sentuh kartu untuk mengangkatnya, lalu pilih produk untuk mengisi formulir TopUp.</p>
+          </div>
+
+          <div class="catalog-toolbar">
+            <div class="search-field-wrap">
+              <label for="catalog-search" class="sr-only">Cari layanan TopUp</label>
+              <input
+                type="search"
+                id="catalog-search"
+                class="text-input search-input"
+                placeholder="Cari game, pulsa, atau kuota..."
+                autocomplete="off"
+              >
+            </div>
+            <div class="filter-group" role="group" aria-label="Filter kategori katalog">
+              <button type="button" class="chip-filter is-active" data-filter="all" aria-pressed="true">Semua</button>
+              <button type="button" class="chip-filter" data-filter="game" aria-pressed="false">Game</button>
+              <button type="button" class="chip-filter" data-filter="pulsa" aria-pressed="false">Pulsa</button>
+              <button type="button" class="chip-filter" data-filter="data" aria-pressed="false">Paket Data</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="catalog-grid" class="iso-card-grid">
+          <button type="button" class="iso-card" data-category="game" data-product-id="mlbb" data-keywords="mobile legends mlbb diamond weekly pass game">
+            <span class="iso-card-visual theme-coral">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <polygon points="130,20 185,55 162,125 98,125 75,55" fill="#16123B"/>
+                <polygon points="130,32 172,58 154,114 106,114 88,58" fill="#F6CF4E" stroke="#16123B" stroke-width="4"/>
+                <polygon points="130,48 152,72 130,102 108,72" fill="#5B46E5" stroke="#16123B" stroke-width="3.5"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Mobile Legends</span>
+              <span class="iso-card-meta">TopUp Game · Diamond &amp; Pass</span>
+            </span>
+          </button>
+
+          <button type="button" class="iso-card" data-category="game" data-product-id="freefire" data-keywords="free fire ff diamond membership game">
+            <span class="iso-card-visual theme-yellow">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <rect x="65" y="25" width="130" height="96" rx="18" fill="#16123B"/>
+                <path d="M132 38L154 68L142 74L158 106H104L116 74L104 68L132 38Z" fill="#FF7854" stroke="#FFFFFF" stroke-width="3.5" stroke-linejoin="round"/>
+                <circle cx="132" cy="84" r="9" fill="#F6CF4E" stroke="#16123B" stroke-width="3"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Free Fire</span>
+              <span class="iso-card-meta">TopUp Game · Diamond Instan</span>
+            </span>
+          </button>
+
+          <button type="button" class="iso-card" data-category="game" data-product-id="valorant" data-keywords="valorant vp riot points game pc">
+            <span class="iso-card-visual theme-indigo">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <rect x="60" y="24" width="140" height="98" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <path d="M90 46L128 98H106L90 74V46Z" fill="#FF7854" stroke="#16123B" stroke-width="3" stroke-linejoin="round"/>
+                <path d="M170 46V74L154 98H134L170 46Z" fill="#16123B"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Valorant</span>
+              <span class="iso-card-meta">TopUp Game · Valorant Points</span>
+            </span>
+          </button>
+
+          <button type="button" class="iso-card" data-category="pulsa" data-product-id="pulsa-all" data-keywords="pulsa reguler telkomsel indosat xl tri axis smartfren">
+            <span class="iso-card-visual theme-mint">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <rect x="86" y="18" width="88" height="114" rx="14" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
+                <rect x="102" y="34" width="56" height="58" rx="8" fill="#F6CF4E" stroke="#16123B" stroke-width="3.5"/>
+                <path d="M114 74V62M130 74V54M146 74V46" stroke="#16123B" stroke-width="5" stroke-linecap="round"/>
+                <circle cx="130" cy="111" r="6" fill="#5B46E5" stroke="#16123B" stroke-width="2.5"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Pulsa Semua Operator</span>
+              <span class="iso-card-meta">Pulsa Reguler · Telkomsel, XL, Indosat</span>
+            </span>
+          </button>
+
+          <button type="button" class="iso-card" data-category="data" data-product-id="data-all" data-keywords="paket data kuota internet harian bulanan telkomsel xl indosat">
+            <span class="iso-card-visual theme-indigo">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <circle cx="130" cy="74" r="46" fill="#00C49A" stroke="#16123B" stroke-width="4"/>
+                <ellipse cx="130" cy="74" rx="22" ry="46" fill="none" stroke="#16123B" stroke-width="3.5"/>
+                <path d="M84 74H176M92 52H168M92 96H168" stroke="#16123B" stroke-width="3.5"/>
+                <rect x="148" y="24" width="44" height="24" rx="8" fill="#F6CF4E" stroke="#16123B" stroke-width="3"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Paket Data Internet</span>
+              <span class="iso-card-meta">Kuota Data · Harian &amp; Bulanan</span>
+            </span>
+          </button>
+
+          <button type="button" class="iso-card" data-category="game" data-product-id="genshin" data-keywords="genshin impact genesis crystal welkin game">
+            <span class="iso-card-visual theme-coral">
+              <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
+                <polygon points="130,18 156,56 196,74 156,92 130,130 104,92 64,74 104,56" fill="#FFFFFF" stroke="#16123B" stroke-width="4" stroke-linejoin="round"/>
+                <circle cx="130" cy="74" r="18" fill="#5B46E5" stroke="#16123B" stroke-width="3.5"/>
+              </svg>
+            </span>
+            <span class="iso-card-plate">
+              <span class="iso-card-title">Genshin Impact</span>
+              <span class="iso-card-meta">TopUp Game · Genesis Crystal</span>
+            </span>
+          </button>
+        </div>
+
+        <div id="catalog-empty" class="empty-state-box" hidden>
+          <p class="empty-state-title">Layanan tidak ditemukan</p>
+          <p class="empty-state-desc">Tidak ada produk yang cocok dengan kata kunci atau filter kategori tersebut.</p>
+          <button type="button" id="reset-catalog-btn" class="btn btn-secondary">Tampilkan Semua Produk</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="order" class="section-block">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Formulir TopUp Cepat</h2>
+          <p class="section-desc">Pilih kategori, masukkan tujuan akun atau nomor HP, lalu cek rincian harga simulasi sebelum membuat pesanan.</p>
+        </div>
+
+        <form id="topup-form" class="workbench-grid" novalidate>
+          <div class="workbench-main surface-card">
+            <div class="service-tabs" role="tablist" aria-label="Kategori layanan TopUp">
+              <button type="button" role="tab" id="tab-game" class="service-tab is-active" aria-selected="true" data-service="game">TopUp Game</button>
+              <button type="button" role="tab" id="tab-pulsa" class="service-tab" aria-selected="false" data-service="pulsa">Pulsa Reguler</button>
+              <button type="button" role="tab" id="tab-data" class="service-tab" aria-selected="false" data-service="data">Paket Data</button>
+            </div>
+
+            <div class="form-row-two">
+              <div class="field-group">
+                <label for="product-select" class="field-label">Produk Layanan</label>
+                <select id="product-select" name="product" class="text-input select-input"></select>
+              </div>
+
+              <div class="field-group" id="operator-status-box">
+                <span class="field-label">Info Pengisian</span>
+                <div id="product-hint" class="info-pill-box">Masukkan ID sesuai profil game.</div>
+              </div>
+            </div>
+
+            <div class="form-row-two" id="target-fields">
+              <div class="field-group">
+                <label for="target-input" id="target-label" class="field-label">User ID Game</label>
+                <input
+                  type="text"
+                  id="target-input"
+                  name="target"
+                  class="text-input"
+                  placeholder="Contoh: 123456789"
+                  autocomplete="off"
+                  required
+                >
+              </div>
+
+              <div class="field-group" id="zone-group">
+                <label for="zone-input" id="zone-label" class="field-label">Zone / Server ID</label>
+                <input
+                  type="text"
+                  id="zone-input"
+                  name="zone"
+                  class="text-input"
+                  placeholder="Contoh: 2045"
+                  autocomplete="off"
+                >
+              </div>
+            </div>
+
+            <fieldset class="nominal-fieldset">
+              <legend class="field-label">Pilih Nominal (Contoh Harga)</legend>
+              <div id="nominal-grid" class="nominal-grid"></div>
+            </fieldset>
+
+            <div id="form-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+          </div>
+
+          <aside class="workbench-summary surface-card" aria-label="Ringkasan pesanan TopUp">
+            <h3 class="summary-heading">Ringkasan Pesanan</h3>
+
+            <dl class="summary-list">
+              <div class="summary-row">
+                <dt>Kategori</dt>
+                <dd id="summary-category">TopUp Game</dd>
+              </div>
+              <div class="summary-row">
+                <dt>Produk</dt>
+                <dd id="summary-product">Mobile Legends</dd>
+              </div>
+              <div class="summary-row">
+                <dt>Tujuan</dt>
+                <dd id="summary-target">Belum diisi</dd>
+              </div>
+              <div class="summary-row">
+                <dt>Nominal</dt>
+                <dd id="summary-nominal">Belum dipilih</dd>
+              </div>
+              <div class="summary-row">
+                <dt>Metode Bayar</dt>
+                <dd id="summary-payment">QRIS</dd>
+              </div>
+              <div class="summary-row summary-total">
+                <dt>Total Simulasi</dt>
+                <dd id="summary-total">Rp0</dd>
+              </div>
+            </dl>
+
+            <p id="summary-empty-note" class="summary-hint">
+              Pilih nominal terlebih dahulu untuk melihat total bayar simulasi.
+            </p>
+
+            <div class="summary-actions">
+              <button type="submit" id="submit-order-btn" class="btn btn-primary btn-full">
+                Buat Pesanan Simulasi
+              </button>
+              <button type="button" id="reset-order-btn" class="btn btn-secondary btn-full">
+                Reset Formulir
+              </button>
+            </div>
+          </aside>
+        </form>
+      </div>
+    </section>
+
+    <section id="alur" class="section-block">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Alur Transaksi Berlapis</h2>
+          <p class="section-desc">Setiap lapisan memperjelas proses pengisian dari pilih produk hingga status pesanan.</p>
+        </div>
+
+        <div class="process-grid">
+          <div class="iso-stack-wrap" role="group" aria-label="Diagram 4 lapisan proses TopUp">
+            <button type="button" class="iso-layer layer-4 is-active" data-step="4">
+              <span class="iso-layer-label">04 · Pesanan Diproses</span>
+            </button>
+            <button type="button" class="iso-layer layer-3" data-step="3">
+              <span class="iso-layer-label">03 · Nominal &amp; Bayar</span>
+            </button>
+            <button type="button" class="iso-layer layer-2" data-step="2">
+              <span class="iso-layer-label">02 · Isi ID / Nomor HP</span>
+            </button>
+            <button type="button" class="iso-layer layer-1" data-step="1">
+              <span class="iso-layer-label">01 · Pilih Layanan</span>
+            </button>
+          </div>
+
+          <div class="step-cards-list">
+            <button type="button" class="step-card" data-step="1">
+              <span class="step-badge badge-yellow">01</span>
+              <span class="step-content">
+                <span class="step-title">Pilih layanan &amp; produk</span>
+                <span class="step-desc">Tentukan kategori game, pulsa reguler, atau paket data dari katalog maupun tab formulir.</span>
+              </span>
+            </button>
+
+            <button type="button" class="step-card" data-step="2">
+              <span class="step-badge badge-mint">02</span>
+              <span class="step-content">
+                <span class="step-title">Isi ID akun atau nomor HP</span>
+                <span class="step-desc">Format ID game dan awalan nomor operator Indonesia diperiksa langsung sebelum lanjut.</span>
+              </span>
+            </button>
+
+            <button type="button" class="step-card" data-step="3">
+              <span class="step-badge badge-coral">03</span>
+              <span class="step-content">
+                <span class="step-title">Pilih nominal &amp; metode bayar</span>
+                <span class="step-desc">Ringkasan total muncul otomatis saat Anda memilih nominal serta kanal QRIS, VA, atau E-Wallet.</span>
+              </span>
+            </button>
+
+            <button type="button" class="step-card is-active" data-step="4">
+              <span class="step-badge badge-indigo">04</span>
+              <span class="step-content">
+                <span class="step-title">Pantau rincian pesanan</span>
+                <span class="step-desc">Nota simulasi menampilkan kode referensi, rincian tujuan, dan tombol untuk menguji ulang transaksi.</span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="pembayaran" class="section-block">
+      <div class="container">
+        <div class="chips-layout">
+          <div>
+            <h2 class="section-title">Pembayaran &amp; Operator</h2>
+            <p class="section-desc">Klik salah satu metode pembayaran untuk langsung menerapkannya pada formulir TopUp.</p>
+          </div>
+
+          <div class="chips-columns">
+            <div>
+              <h3 class="chips-group-title">Kanal Pembayaran</h3>
+              <div class="tool-chips-grid" id="payment-chips" role="group" aria-label="Pilih metode pembayaran">
+                <button type="button" class="tool-chip is-selected" data-payment="QRIS" aria-pressed="true">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <rect x="3" y="3" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
+                    <rect x="11" y="3" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
+                    <rect x="3" y="11" width="6" height="6" stroke="currentColor" stroke-width="1.8"/>
+                    <path d="M12 12H14V14H12V12ZM15 15H17V17H15V15Z" fill="currentColor"/>
+                  </svg>
+                  <span>QRIS</span>
+                </button>
+
+                <button type="button" class="tool-chip" data-payment="BCA Virtual Account" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                  <span>BCA VA</span>
+                </button>
+
+                <button type="button" class="tool-chip" data-payment="Mandiri Virtual Account" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                  <span>Mandiri VA</span>
+                </button>
+
+                <button type="button" class="tool-chip" data-payment="BRI Virtual Account" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M3 8L10 3L17 8H3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+                    <path d="M5 10V15M10 10V15M15 10V15M3 17H17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+                  </svg>
+                  <span>BRI VA</span>
+                </button>
+
+                <button type="button" class="tool-chip" data-payment="GoPay" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <rect x="2.5" y="5" width="15" height="10" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+                    <circle cx="13.5" cy="10" r="1.5" fill="currentColor"/>
+                  </svg>
+                  <span>GoPay</span>
+                </button>
+
+                <button type="button" class="tool-chip" data-payment="DANA" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <rect x="2.5" y="5" width="15" height="10" rx="2.5" stroke="currentColor" stroke-width="1.8"/>
+                    <circle cx="13.5" cy="10" r="1.5" fill="currentColor"/>
+                  </svg>
+                  <span>DANA</span>
+                </button>
+
+                <button type="button" class="tool-chip" data-payment="OVO" aria-pressed="false">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <circle cx="10" cy="10" r="6.5" stroke="currentColor" stroke-width="1.8"/>
+                    <circle cx="10" cy="10" r="2.5" stroke="currentColor" stroke-width="1.8"/>
+                  </svg>
+                  <span>OVO</span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="chips-group-title">Pintasan Operator Pulsa &amp; Data</h3>
+              <div class="tool-chips-grid">
+                <button type="button" class="tool-chip operator-jump" data-prefix="0812">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <span>Telkomsel</span>
+                </button>
+                <button type="button" class="tool-chip operator-jump" data-prefix="0815">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <span>Indosat</span>
+                </button>
+                <button type="button" class="tool-chip operator-jump" data-prefix="0818">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <span>XL Axiata</span>
+                </button>
+                <button type="button" class="tool-chip operator-jump" data-prefix="0896">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <span>Tri (3)</span>
+                </button>
+                <button type="button" class="tool-chip operator-jump" data-prefix="0881">
+                  <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+                    <path d="M4 15V12M8 15V9M12 15V6M16 15V4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+                  </svg>
+                  <span>Smartfren</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="ulasan" class="section-block cta-section">
+      <div class="container">
+        <div class="dark-review-card">
+          <div class="review-header-row">
+            <div>
+              <h2 class="dark-cta-title">Komentar &amp; Rating Website</h2>
+              <p class="dark-cta-meta">
+                Bagikan masukan tentang tampilan dan alur website ini. Data tersambung ke Firebase Realtime Database.
+              </p>
+            </div>
+            <div class="rating-summary-pill" id="rating-summary-pill" aria-live="polite">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="#F6CF4E" stroke="#16123B" stroke-width="2" aria-hidden="true">
+                <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" stroke-linejoin="round"/>
+              </svg>
+              <span id="rating-summary-text">Memuat rating...</span>
+            </div>
+          </div>
+
+          <div class="review-grid">
+            <form id="review-form" class="review-surface-card" novalidate>
+              <h3 class="review-card-heading">Tulis Komentar Anda</h3>
+
+              <div class="field-group">
+                <label for="review-name" class="field-label">Nama Pengunjung</label>
+                <input
+                  type="text"
+                  id="review-name"
+                  name="name"
+                  class="text-input"
+                  placeholder="Masukkan nama Anda"
+                  maxlength="50"
+                  required
+                >
+              </div>
+
+              <fieldset class="star-fieldset">
+                <legend class="field-label">Beri Rating Bintang</legend>
+                <div class="star-rating-row" role="radiogroup" aria-label="Pilih nilai bintang 1 sampai 5">
+                  <button type="button" class="star-btn is-active" data-star="1" role="radio" aria-checked="false" aria-label="1 Bintang">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" stroke="#16123B" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="star-btn is-active" data-star="2" role="radio" aria-checked="false" aria-label="2 Bintang">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" stroke="#16123B" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="star-btn is-active" data-star="3" role="radio" aria-checked="false" aria-label="3 Bintang">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" stroke="#16123B" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="star-btn is-active" data-star="4" role="radio" aria-checked="false" aria-label="4 Bintang">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" stroke="#16123B" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <button type="button" class="star-btn is-active" data-star="5" role="radio" aria-checked="true" aria-label="5 Bintang">
+                    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M12 2.5L14.9 8.4L21.4 9.3L16.7 13.9L17.8 20.4L12 17.3L6.2 20.4L7.3 13.9L2.6 9.3L9.1 8.4L12 2.5Z" stroke="#16123B" stroke-width="2" stroke-linejoin="round"/>
+                    </svg>
+                  </button>
+                  <span id="star-value-label" class="star-value-text">5 / 5 bintang</span>
+                </div>
+              </fieldset>
+
+              <div class="field-group">
+                <label for="review-comment" class="field-label">Komentar</label>
+                <textarea
+                  id="review-comment"
+                  name="comment"
+                  class="text-input textarea-input"
+                  rows="3"
+                  placeholder="Tulis komentar Anda tentang website ini..."
+                  maxlength="300"
+                  required
+                ></textarea>
+              </div>
+
+              <div id="review-form-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+
+              <button type="submit" id="review-submit-btn" class="btn btn-primary btn-full">
+                Kirim Komentar
+              </button>
+            </form>
+
+            <div class="review-surface-card review-list-panel">
+              <div class="review-list-head">
+                <h3 class="review-card-heading">Komentar Terbaru</h3>
+                <button type="button" id="refresh-reviews-btn" class="btn-mini">Muat Ulang</button>
+              </div>
+
+              <div id="reviews-loading" class="review-state-box">
+                Memuat komentar dari Firebase Realtime Database...
+              </div>
+
+              <div id="reviews-error" class="review-state-box is-error" hidden>
+                <p id="reviews-error-msg" class="review-state-title"></p>
+                <p class="review-state-hint">
+                  Pastikan Firebase Realtime Database Rules mengizinkan akses baca/tulis pada node <code>/comments</code>.
+                </p>
+                <button type="button" id="retry-reviews-btn" class="btn btn-secondary">Coba Muat Ulang</button>
+              </div>
+
+              <div id="reviews-empty" class="review-state-box" hidden>
+                <p class="review-state-title">Belum ada komentar tersimpan</p>
+                <p class="review-state-hint">Kirim komentar pertama melalui formulir di samping.</p>
+              </div>
+
+              <ul id="reviews-list" class="reviews-list" hidden></ul>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <p class="footer-brand">Zeroix TopUp · Website TopUp Game, Pulsa &amp; Paket Data</p>
+      <div class="footer-links">
+        <a href="#hero">Kembali ke atas</a>
+        <div class="footer-credits">
+          <span class="footer-credit-main">Create by Pstar7</span>
+          <span class="footer-credit-sub">Assisted by Antigravity</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Modal Nota Simulasi Pesanan -->
+  <div id="order-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="order-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="order-modal-title" class="modal-title">Nota Simulasi Pesanan</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="order-modal" aria-label="Tutup modal nota pesanan">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body" id="order-modal-body"></div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-primary" data-close-modal="order-modal">Selesai</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Login Google & Akun -->
+  <div id="auth-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="auth-modal-title" hidden>
+    <div class="modal-panel auth-modal-panel">
+      <div class="modal-header">
+        <div class="auth-modal-brand">
+          <svg width="26" height="26" viewBox="0 0 36 36" fill="none" aria-hidden="true">
+            <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M18 2L32 9.8L18 17.6L4 9.8L18 2Z" fill="#F6CF4E" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M4 9.8L18 17.6V34L4 26.2V9.8Z" fill="#FF7854" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#16123B" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <h3 id="auth-modal-title" class="modal-title">Masuk ke Zeroix TopUp</h3>
+        </div>
+        <button type="button" class="modal-close-btn" data-close-modal="auth-modal" aria-label="Tutup modal login">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="modal-body">
+        <!-- State: Belum Login -->
+        <div id="auth-signed-out-view" class="auth-view">
+          <p class="auth-lead">
+            Masuk menggunakan akun Gmail Anda. Data nama, email Gmail, dan waktu login akan disimpan ke Firebase Realtime Database.
+          </p>
+
+          <div id="auth-config-warning" class="auth-notice-box" hidden>
+            <p class="auth-notice-title">Konfigurasi Firebase Auth Belum Diisi</p>
+            <p class="auth-notice-text">
+              Isi <code>apiKey</code> dan <code>appId</code> pada file <code>firebase-config.js</code> agar tombol login Google dapat terhubung ke proyek Firebase Anda.
+            </p>
+          </div>
+
+          <button type="button" id="google-signin-btn" class="btn-google">
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.2-2.27H12v4.51h6.47a5.54 5.54 0 0 1-2.4 3.63v3.01h3.88c2.27-2.09 3.54-5.17 3.54-8.88Z"/>
+              <path fill="#34A853" d="M12 24c3.24 0 5.96-1.07 7.95-2.91l-3.88-3.01c-1.07.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.27v3.1A12 12 0 0 0 12 24Z"/>
+              <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.27A12 12 0 0 0 0 12c0 1.94.46 3.77 1.27 5.38l4-3.1Z"/>
+              <path fill="#EA4335" d="M12 4.77c1.76 0 3.35.61 4.6 1.8l3.45-3.45C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.27 6.62l4 3.1C6.22 6.88 8.87 4.77 12 4.77Z"/>
+            </svg>
+            <span id="google-signin-label">Lanjutkan dengan Google</span>
+          </button>
+
+          <p class="auth-footnote">
+            Hanya menggunakan autentikasi Google resmi melalui Firebase Authentication.
+          </p>
+        </div>
+
+        <!-- State: Sudah Login -->
+        <div id="auth-signed-in-view" class="auth-view" hidden>
+          <div class="auth-profile-card">
+            <img id="auth-profile-img" src="" alt="Foto profil Google" width="52" height="52" class="auth-profile-img" hidden>
+            <div id="auth-profile-initials" class="auth-profile-initials" aria-hidden="true">G</div>
+            <div class="auth-profile-meta">
+              <p id="auth-profile-name" class="auth-profile-name"></p>
+              <p id="auth-profile-email" class="auth-profile-email"></p>
+            </div>
+          </div>
+
+          <div class="auth-sync-box" id="auth-sync-status">
+            Status sinkronisasi Firebase: menunggu pemeriksaan.
+          </div>
+
+          <button type="button" id="google-signout-btn" class="btn btn-secondary btn-full">
+            Keluar dari Akun Google
+          </button>
+        </div>
+
+        <div id="auth-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="firebase-config.js" defer></script>
+  <script src="app.js" defer></script>
+</body>
+</html>

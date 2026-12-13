@@ -1,0 +1,6 @@
+.aiXdrTempPics/
+Screenshot_*.jpg
+*.mp4
+.DS_Store
+.vercel/
+node_modules/
