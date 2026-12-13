@@ -203,10 +203,14 @@
       return false;
     }
 
+    const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+    const timeoutId = controller ? window.setTimeout(() => controller.abort(), 5000) : null;
+
     try {
       const res = await fetch(`${workerUrl}/config`, {
         method: 'GET',
-        headers: { Accept: 'application/json' }
+        headers: { Accept: 'application/json' },
+        ...(controller ? { signal: controller.signal } : {})
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok || !data?.firebase) {
@@ -225,6 +229,8 @@
     } catch {
       state.configError = 'worker-unreachable';
       return false;
+    } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
     }
   }
 
