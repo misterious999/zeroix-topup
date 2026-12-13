@@ -134,6 +134,33 @@
             <span id="premium-countdown-badge" class="timer-pill" hidden></span>
           </div>
 
+          <section class="dashboard-saldo-strip" aria-label="Patokan Total Saldo Masuk dan Penarikan">
+            <div class="saldo-strip-card is-incoming">
+              <div>
+                <span class="wallet-stat-label">Total Saldo Masuk (Patokan Live)</span>
+                <strong id="dash-total-incoming" class="wallet-stat-value">Rp0</strong>
+              </div>
+              <p id="dash-incoming-sub" class="saldo-strip-note">Akumulasi pemasukan Live berstatus PAID</p>
+            </div>
+            <div class="saldo-strip-card is-ready">
+              <div>
+                <span class="wallet-stat-label">Saldo Siap Ditarik</span>
+                <strong id="dash-available-balance" class="wallet-stat-value">Rp0</strong>
+              </div>
+              <p class="saldo-strip-note">Total masuk dikurangi antrean &amp; dana cair</p>
+            </div>
+            <div class="saldo-strip-card">
+              <div>
+                <span class="wallet-stat-label">Sudah Cair &amp; Antrean</span>
+                <strong id="dash-withdrawn-summary" class="wallet-stat-value">Rp0</strong>
+              </div>
+              <div class="saldo-strip-foot">
+                <span id="dash-sandbox-sub" class="saldo-strip-note">Sandbox uji coba: Rp0</span>
+                <button type="button" id="dash-go-withdraw-btn" class="btn-mini" style="background:#F6CF4E;">Tarik Saldo</button>
+              </div>
+            </div>
+          </section>
+
           <div class="section-head">
             <h1 class="section-title">Dashboard Zeroix Gateway</h1>
             <p class="section-desc">
@@ -206,6 +233,10 @@
                 </div>
 
                 <div class="wallet-balance-grid">
+                  <div class="wallet-stat-box is-accent">
+                    <span class="wallet-stat-label">Total Saldo Masuk (Patokan)</span>
+                    <strong id="wd-total-incoming" class="wallet-stat-value">Rp0</strong>
+                  </div>
                   <div class="wallet-stat-box is-primary">
                     <span class="wallet-stat-label">Saldo Siap Ditarik</span>
                     <strong id="wd-available-balance" class="wallet-stat-value">Rp0</strong>

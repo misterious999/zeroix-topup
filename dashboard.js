@@ -29,7 +29,15 @@
   const panelListener = document.getElementById('panel-listener');
   const panelApi = document.getElementById('panel-api');
 
+  const dashTotalIncoming = document.getElementById('dash-total-incoming');
+  const dashIncomingSub = document.getElementById('dash-incoming-sub');
+  const dashAvailableBalance = document.getElementById('dash-available-balance');
+  const dashWithdrawnSummary = document.getElementById('dash-withdrawn-summary');
+  const dashSandboxSub = document.getElementById('dash-sandbox-sub');
+  const dashGoWithdrawBtn = document.getElementById('dash-go-withdraw-btn');
+
   const wdRefreshBtn = document.getElementById('wd-refresh-btn');
+  const wdTotalIncoming = document.getElementById('wd-total-incoming');
   const wdAvailableBalance = document.getElementById('wd-available-balance');
   const wdPendingTotal = document.getElementById('wd-pending-total');
   const wdCompletedTotal = document.getElementById('wd-completed-total');
@@ -337,6 +345,7 @@
       renderInvoices();
       const activePreview = mergedList.find((i) => i.id === state.latestInvoiceId) || mergedList[0] || null;
       if (activePreview) renderLatestQrisPreview(activePreview);
+      loadWithdrawalsFromWorker();
     } catch {
       // Fallback tetap memakai data localStorage
     }
@@ -1202,16 +1211,38 @@
   /* Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) */
   function renderWithdrawSummary(summary) {
     const s = summary || {};
+    const totalIncoming = Number(s.totalLivePaidNet || 0);
+    const pendingTot = Number(s.pendingWithdrawTotal || 0);
+    const completedTot = Number(s.completedWithdrawTotal || 0);
+    const sandboxTot = Number(s.totalSandboxPaid || 0);
     state.availableBalance = Number(s.availableBalance || 0);
-    if (wdAvailableBalance) wdAvailableBalance.textContent = formatRupiah(state.availableBalance);
-    if (wdPendingTotal) wdPendingTotal.textContent = formatRupiah(s.pendingWithdrawTotal || 0);
-    if (wdCompletedTotal) wdCompletedTotal.textContent = formatRupiah(s.completedWithdrawTotal || 0);
-    if (wdSandboxNote) {
-      const sbAmt = Number(s.totalSandboxPaid || 0);
-      wdSandboxNote.textContent = sbAmt > 0
-        ? `Hanya transaksi Mode Live berstatus PAID yang bisa ditarik (Minimal Rp10.000). Catatan: Anda memiliki ${formatRupiah(sbAmt)} transaksi simulasi Sandbox yang tidak termasuk saldo riil.`
-        : 'Hanya transaksi Mode Live berstatus PAID yang dapat ditarik ke GoPay, DANA, ShopeePay, atau OVO. Minimal penarikan Rp10.000.';
+
+    if (dashTotalIncoming) dashTotalIncoming.textContent = formatRupiah(totalIncoming);
+    if (dashIncomingSub) {
+      dashIncomingSub.textContent = totalIncoming > 0
+        ? `Patokan penarikan: ${formatRupiah(totalIncoming)} dari invoice Live PAID`
+        : 'Akumulasi pemasukan Live berstatus PAID';
     }
+    if (dashAvailableBalance) dashAvailableBalance.textContent = formatRupiah(state.availableBalance);
+    if (dashWithdrawnSummary) dashWithdrawnSummary.textContent = formatRupiah(completedTot + pendingTot);
+    if (dashSandboxSub) dashSandboxSub.textContent = `Sandbox uji coba: ${formatRupiah(sandboxTot)}`;
+
+    if (wdTotalIncoming) wdTotalIncoming.textContent = formatRupiah(totalIncoming);
+    if (wdAvailableBalance) wdAvailableBalance.textContent = formatRupiah(state.availableBalance);
+    if (wdPendingTotal) wdPendingTotal.textContent = formatRupiah(pendingTot);
+    if (wdCompletedTotal) wdCompletedTotal.textContent = formatRupiah(completedTot);
+    if (wdSandboxNote) {
+      wdSandboxNote.textContent = sandboxTot > 0
+        ? `Total saldo masuk Live Anda: ${formatRupiah(totalIncoming)} (Minimal penarikan Rp10.000). Catatan: transaksi simulasi Sandbox sebesar ${formatRupiah(sandboxTot)} tidak dihitung sebagai saldo riil.`
+        : 'Patokan penarikan dihitung dari Total Saldo Masuk (transaksi Mode Live berstatus PAID) dikurangi antrean & dana sudah cair. Minimal Rp10.000.';
+    }
+  }
+
+  if (dashGoWithdrawBtn) {
+    dashGoWithdrawBtn.addEventListener('click', () => {
+      switchTab('withdraw');
+      document.getElementById('tab-withdraw')?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    });
   }
 
   function renderWithdrawalsList(items) {
