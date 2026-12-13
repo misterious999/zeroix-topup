@@ -8,31 +8,39 @@ Worker ini menyimpan seluruh API Key dan Secret di sisi Cloudflare sehingga tida
 2. Beri nama misalnya `zeroix-gateway-worker`, klik **Deploy**, lalu klik **Edit code**.
 3. Hapus kode bawaan, salin seluruh isi [worker.js](./worker.js) dan klik **Deploy**.
 
-## 2. Tambahkan Environment Variables & Secrets
+## 2. Tambahkan Secret Gabungan (Cukup 1 Copy-Paste)
 
 Masuk ke Worker Anda -> **Settings -> Variables and Secrets -> Add**:
 
-### A. Konfigurasi Firebase Web App (Type: Text / Variable)
-- `FIREBASE_API_KEY`
-- `FIREBASE_AUTH_DOMAIN`
-- `FIREBASE_DATABASE_URL`
-- `FIREBASE_PROJECT_ID`
-- `FIREBASE_STORAGE_BUCKET`
-- `FIREBASE_MESSAGING_SENDER_ID`
-- `FIREBASE_APP_ID`
-- `FIREBASE_MEASUREMENT_ID`
+### Cara Paling Ringkas: `ZEROIX_SECRETS_JSON` (`Type: Secret`)
+Cukup buat **1 Secret** bernama `ZEROIX_SECRETS_JSON` berisi gabungan konfigurasi Firebase + JagoBayar + `allowedOrigin`:
 
-### B. Pengaturan CORS & Mode (Type: Text / Variable)
-- `ALLOWED_ORIGIN`: domain website Anda, misal `https://zeroix-topup.vercel.app` (pisahkan koma jika ada beberapa).
-- `JAGOBAYAR_MODE`: isi `test` untuk Sandbox atau `live` untuk Produksi.
-- `JAGOBAYAR_OPEN_LIVE`: isi `false` (hanya Admin Utama & Merchant Premium aktif yang bisa memicu order Live).
+```json
+{
+  "allowedOrigin": "https://zeroix-topup.vercel.app",
+  "jagobayarMode": "test",
+  "jagobayarOpenLive": false,
+  "keyTest": "byr_test_...",
+  "keyLive": "byr_live_...",
+  "webhookSecret": "whsec_...",
+  "firebase": {
+    "apiKey": "...",
+    "authDomain": "...",
+    "databaseURL": "https://...firebasedatabase.app",
+    "projectId": "...",
+    "storageBucket": "...",
+    "messagingSenderId": "...",
+    "appId": "...",
+    "measurementId": "..."
+  }
+}
+```
 
-### C. Kunci Rahasia (Type: Secret)
-- `JAGOBAYAR_KEY_TEST`: API Key Sandbox (`byr_test_...`).
-- `JAGOBAYAR_KEY_LIVE`: API Key Live (`byr_live_...`).
-- `JAGOBAYAR_WEBHOOK_SECRET`: Secret Key Webhook dari dashboard project JagoBayar (`whsec_...`).
-- `FIREBASE_SERVICE_ACCOUNT_JSON`: Buka **Firebase Console -> Project Settings (ikon gerigi) -> Service accounts -> Generate new private key**, lalu salin seluruh isi file `.json` yang terunduh (pengganti resmi fitur *Database secrets* lama yang sudah dihapus oleh Google).
-- `QRIS_LISTENER_SECRET`: *(Opsional)* Secret bebas jika Anda juga memakai aplikasi QRIS Listener Android pribadi ke `/qris-webhook`.
+### Secret Admin RTDB (`FIREBASE_SERVICE_ACCOUNT_JSON`, `Type: Secret`)
+- Buka **Firebase Console -> Project Settings (ikon gerigi) -> Service accounts -> Generate new private key**.
+- Salin isi file `.json` yang terunduh ke Secret bernama `FIREBASE_SERVICE_ACCOUNT_JSON` (atau masukkan di field `"firebaseServiceAccount"` di dalam `ZEROIX_SECRETS_JSON`, selama total panjang Secret di bawah batas `5 KB` Cloudflare Worker).
+
+*(Opsional: jika Anda lebih suka memecah variable satuan `FIREBASE_CONFIG_JSON`, `JAGOBAYAR_KEY_TEST`, `JAGOBAYAR_KEY_LIVE`, `JAGOBAYAR_WEBHOOK_SECRET`, `QRIS_LISTENER_SECRET`, Worker juga tetap mendukung semuanya.)*
 
 ## 3. Sambungkan URL Worker ke Website
 

@@ -184,16 +184,70 @@ async function verifyHmacSha256Hex(rawBytes, secret, givenHex) {
   return timingSafeEqualBytes(new Uint8Array(sigBuf), givenBytes);
 }
 
+function parseJsonSafe(raw) {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    const parsed = JSON.parse(String(raw));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeSecretsBundle(rawEnv) {
+  const bundle = parseJsonSafe(rawEnv.ZEROIX_SECRETS_JSON);
+  if (!bundle) return rawEnv;
+
+  const out = { ...rawEnv };
+  const setIfMissing = (envKey, val) => {
+    if (out[envKey]) return;
+    if (val === undefined || val === null || val === '') return;
+    out[envKey] = typeof val === 'object' ? JSON.stringify(val) : String(val);
+  };
+
+  setIfMissing('ALLOWED_ORIGIN', bundle.allowedOrigin || bundle.ALLOWED_ORIGIN);
+  setIfMissing('JAGOBAYAR_MODE', bundle.jagobayarMode || bundle.JAGOBAYAR_MODE);
+  setIfMissing('JAGOBAYAR_OPEN_LIVE', bundle.jagobayarOpenLive ?? bundle.JAGOBAYAR_OPEN_LIVE);
+  setIfMissing('JAGOBAYAR_KEY_TEST', bundle.jagobayarKeyTest || bundle.keyTest || bundle.JAGOBAYAR_KEY_TEST);
+  setIfMissing('JAGOBAYAR_KEY_LIVE', bundle.jagobayarKeyLive || bundle.keyLive || bundle.JAGOBAYAR_KEY_LIVE);
+  setIfMissing('JAGOBAYAR_WEBHOOK_SECRET', bundle.jagobayarWebhookSecret || bundle.webhookSecret || bundle.JAGOBAYAR_WEBHOOK_SECRET);
+  setIfMissing('QRIS_LISTENER_SECRET', bundle.qrisListenerSecret || bundle.QRIS_LISTENER_SECRET);
+  setIfMissing('FIREBASE_CONFIG_JSON', bundle.firebase || bundle.firebaseConfig || bundle.FIREBASE_CONFIG_JSON);
+  setIfMissing('FIREBASE_SERVICE_ACCOUNT_JSON', bundle.firebaseServiceAccount || bundle.serviceAccount || bundle.FIREBASE_SERVICE_ACCOUNT_JSON);
+  return out;
+}
+
+function parseFirebaseConfigInput(rawInput) {
+  const raw = String(rawInput || '').trim();
+  if (!raw) return {};
+  const parsed = parseJsonSafe(raw);
+  if (parsed) return parsed;
+
+  const fields = [
+    'apiKey', 'authDomain', 'databaseURL', 'projectId',
+    'storageBucket', 'messagingSenderId', 'appId', 'measurementId'
+  ];
+  const out = {};
+  fields.forEach((key) => {
+    const re = new RegExp(`["']?${key}["']?\\s*:\\s*["']([^"']+)["']`);
+    const match = raw.match(re);
+    if (match) out[key] = match[1].trim();
+  });
+  return out;
+}
+
 function getFirebasePublicConfig(env) {
+  const fromSingle = parseFirebaseConfigInput(env.FIREBASE_CONFIG_JSON);
   return {
-    apiKey: String(env.FIREBASE_API_KEY || '').trim(),
-    authDomain: String(env.FIREBASE_AUTH_DOMAIN || '').trim(),
-    databaseURL: String(env.FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, ''),
-    projectId: String(env.FIREBASE_PROJECT_ID || '').trim(),
-    storageBucket: String(env.FIREBASE_STORAGE_BUCKET || '').trim(),
-    messagingSenderId: String(env.FIREBASE_MESSAGING_SENDER_ID || '').trim(),
-    appId: String(env.FIREBASE_APP_ID || '').trim(),
-    measurementId: String(env.FIREBASE_MEASUREMENT_ID || '').trim()
+    apiKey: String(fromSingle.apiKey || env.FIREBASE_API_KEY || '').trim(),
+    authDomain: String(fromSingle.authDomain || env.FIREBASE_AUTH_DOMAIN || '').trim(),
+    databaseURL: String(fromSingle.databaseURL || env.FIREBASE_DATABASE_URL || '').trim().replace(/\/+$/, ''),
+    projectId: String(fromSingle.projectId || env.FIREBASE_PROJECT_ID || '').trim(),
+    storageBucket: String(fromSingle.storageBucket || env.FIREBASE_STORAGE_BUCKET || '').trim(),
+    messagingSenderId: String(fromSingle.messagingSenderId || env.FIREBASE_MESSAGING_SENDER_ID || '').trim(),
+    appId: String(fromSingle.appId || env.FIREBASE_APP_ID || '').trim(),
+    measurementId: String(fromSingle.measurementId || env.FIREBASE_MEASUREMENT_ID || '').trim()
   };
 }
 
@@ -495,7 +549,8 @@ async function handleCustomQrisListener(request, env, corsHeaders) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, rawEnv) {
+    const env = mergeSecretsBundle(rawEnv);
     const corsHeaders = resolveCorsHeaders(request, env);
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });
