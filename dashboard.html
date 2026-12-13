@@ -33,7 +33,7 @@
       <nav class="desktop-nav" aria-label="Navigasi utama">
         <a href="index.html">Home</a>
         <a href="dashboard.html" aria-current="page">Dashboard</a>
-        <a href="#invoices-section">Daftar Invoice</a>
+        <a href="docs.html">Dokumentasi Bot</a>
         <a href="index.html#ulasan">Ulasan</a>
       </nav>
 
@@ -70,6 +70,7 @@
       <div class="container mobile-nav-links">
         <a href="index.html">Home</a>
         <a href="dashboard.html">Dashboard Gateway</a>
+        <a href="docs.html">Dokumentasi Bot Node.js</a>
         <a href="#invoices-section">Daftar Invoice</a>
         <a href="index.html#ulasan">Ulasan Website</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
@@ -145,7 +146,7 @@
               <div class="service-tabs" role="tablist" aria-label="Modul Dashboard Payment Gateway">
                 <button type="button" role="tab" id="tab-invoice" class="service-tab is-active" aria-selected="true" data-gw-tab="invoice">Buat Invoice QRIS</button>
                 <button type="button" role="tab" id="tab-listener" class="service-tab" aria-selected="false" data-gw-tab="listener">Webhook Zeroix</button>
-                <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">API &amp; Callback</button>
+                <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">API Key Bot</button>
               </div>
 
               <!-- TAB 1: Invoice QRIS Zeroix Gateway -->
@@ -215,30 +216,54 @@
                 </div>
               </div>
 
-              <!-- TAB 3: Merchant API Key & Callback URL -->
+              <!-- TAB 3: API Key Bot Node.js & Callback URL -->
               <div id="panel-api" role="tabpanel" aria-labelledby="tab-api" hidden>
-                <div class="field-group" style="margin-bottom:14px;">
-                  <label for="merchant-api-key-input" class="field-label">API Key Merchant Anda</label>
-                  <div class="copy-row">
-                    <input type="text" id="merchant-api-key-input" class="text-input" readonly>
-                    <button type="button" id="copy-api-key-btn" class="btn-mini">Salin</button>
-                    <button type="button" id="regen-api-key-btn" class="btn-mini">Buat Ulang</button>
-                  </div>
+                <div class="auth-notice-box" style="margin-bottom:14px;">
+                  <p class="auth-notice-title">API Key Bot Node.js (WhatsApp / Telegram / Discord)</p>
+                  <p class="auth-notice-text">
+                    Pakai API Key berawalan <code>zix_bot_</code> ini di file <code>.env</code> bot Node.js Anda agar bot bisa membuat QRIS dinamis dan memeriksa pembayaran otomatis tanpa login ulang.
+                  </p>
                 </div>
 
                 <div class="field-group" style="margin-bottom:14px;">
-                  <label for="merchant-callback-input" class="field-label">URL Callback Webhook Toko Anda</label>
+                  <label for="bot-key-label-input" class="field-label">Nama / Catatan Bot (Opsional)</label>
+                  <input type="text" id="bot-key-label-input" class="text-input" value="Bot Node.js Utama" placeholder="Contoh: Bot WA Store / Telegram VIP" maxlength="48">
+                </div>
+
+                <div class="field-group" style="margin-bottom:14px;">
+                  <label for="merchant-api-key-input" class="field-label">API Key Bot Node.js Anda</label>
                   <div class="copy-row">
-                    <input type="url" id="merchant-callback-input" class="text-input" placeholder="https://toko-anda.vercel.app/api/callback">
+                    <input type="text" id="merchant-api-key-input" class="text-input" placeholder="Klik Buat API Key Bot untuk membuat kunci..." readonly>
+                    <button type="button" id="copy-api-key-btn" class="btn-mini">Salin</button>
+                    <button type="button" id="regen-api-key-btn" class="btn-mini">Buat / Reset Key</button>
+                    <button type="button" id="revoke-api-key-btn" class="btn-danger-mini">Nonaktifkan</button>
+                  </div>
+                  <p id="bot-key-status" class="promo-hint" style="margin:6px 0 0;">Memeriksa status API Key Bot...</p>
+                </div>
+
+                <div class="field-group" style="margin-bottom:14px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span class="field-label">Contoh Isi File <code>.env</code> Bot Node.js</span>
+                    <button type="button" id="copy-bot-env-btn" class="btn-mini">Salin .env</button>
+                  </div>
+                  <pre id="bot-env-sample" class="code-block"></pre>
+                </div>
+
+                <div class="field-group" style="margin-bottom:14px;">
+                  <label for="merchant-callback-input" class="field-label">URL Callback Webhook Server Bot Anda (Opsional)</label>
+                  <div class="copy-row">
+                    <input type="url" id="merchant-callback-input" class="text-input" placeholder="https://bot-anda.domain.com/zeroix-callback">
                     <button type="button" id="save-callback-btn" class="btn-mini">Simpan URL</button>
                   </div>
-                  <p id="callback-status" class="promo-hint">Saat invoice menjadi PAID, payload status akan dikirim ke URL callback ini.</p>
+                  <p id="callback-status" class="promo-hint">Opsional untuk server berdomain publik. Bot di VPS/Termux lokal tanpa domain tetap bisa cek status lunas langsung via polling API Key.</p>
                 </div>
 
-                <div class="field-group">
-                  <span class="field-label">Contoh Payload Webhook ke Toko Merchant</span>
+                <div class="field-group" style="margin-bottom:16px;">
+                  <span class="field-label">Contoh Payload Callback ke Toko / Bot</span>
                   <pre id="merchant-webhook-sample" class="code-block"></pre>
                 </div>
+
+                <a href="docs.html" class="btn btn-primary btn-full">Buka Halaman Dokumentasi &amp; Script Bot Lengkap (WA / TG / Discord)</a>
               </div>
             </div>
 
@@ -325,6 +350,7 @@
     <div class="container footer-inner">
       <p class="footer-brand">Zeroix Gateway · Payment Gateway QRIS &amp; Manajemen Transaksi</p>
       <div class="footer-links">
+        <a href="docs.html">Dokumentasi Bot</a>
         <a href="index.html">Kembali ke Home</a>
         <div class="footer-credits">
           <span class="footer-credit-main">Create by Pstar7</span>

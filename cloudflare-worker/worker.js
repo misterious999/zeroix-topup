@@ -162,8 +162,8 @@ function resolveCorsHeaders(request, env) {
 
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Listener-Secret',
+    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Listener-Secret',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
   };
@@ -294,6 +294,68 @@ function emailToKey(email) {
     binary += String.fromCharCode(b);
   });
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest('SHA-256', encoder.encode(String(text || '')));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function generateBotApiKeyString() {
+  const bytes = new Uint8Array(24);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `zix_bot_${hex}`;
+}
+
+function maskBotApiKey(rawKey) {
+  const s = String(rawKey || '').trim();
+  if (s.length <= 16) return s;
+  return `${s.slice(0, 12)}...${s.slice(-6)}`;
+}
+
+async function verifyBotApiKey(rawKey, env) {
+  const key = String(rawKey || '').trim();
+  if (!/^zix_bot_[0-9a-f]{24,64}$/i.test(key)) {
+    throw { status: 401, error: 'Format API Key Bot tidak valid. Gunakan key berawalan zix_bot_ dari Dashboard.' };
+  }
+  const hasAdminAuth = Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET);
+  if (!hasAdminAuth) {
+    throw {
+      status: 503,
+      error: 'Autentikasi API Key Bot membutuhkan FIREBASE_SERVICE_ACCOUNT_JSON atau FIREBASE_RTDB_SECRET di Cloudflare Worker Secrets.'
+    };
+  }
+  const keyHash = await sha256Hex(key);
+  const res = await rtdbRequest(env, `bot_api_keys/${encodeURIComponent(keyHash)}`);
+  if (!res.ok) {
+    throw { status: 502, error: 'Gagal memverifikasi API Key Bot ke database Zeroix Gateway.' };
+  }
+  const rec = res.data;
+  if (!rec || rec.active === false || !rec.uid) {
+    throw { status: 401, error: 'API Key Bot tidak ditemukan atau sudah dicabut. Buat ulang key di Dashboard.' };
+  }
+  return {
+    uid: String(rec.uid),
+    email: String(rec.email || '').trim().toLowerCase(),
+    idToken: '',
+    authType: 'bot-api-key',
+    keyPrefix: String(rec.prefix || key.slice(0, 14))
+  };
+}
+
+async function verifyMerchantCaller(request, env) {
+  const apiKeyHeader = String(request.headers.get('X-API-Key') || '').trim();
+  if (apiKeyHeader) {
+    return await verifyBotApiKey(apiKeyHeader, env);
+  }
+  const authHeader = String(request.headers.get('Authorization') || '');
+  const match = authHeader.match(/^Bearer\s+(.+)$/i);
+  const token = match ? match[1].trim() : '';
+  if (token.startsWith('zix_bot_')) {
+    return await verifyBotApiKey(token, env);
+  }
+  return await verifyFirebaseCaller(request, env);
 }
 
 async function verifyFirebaseCaller(request, env) {
@@ -461,7 +523,7 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
   };
 }
 
-async function handleJagoBayarWebhook(request, env, corsHeaders) {
+async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
   const secret = String(env.JAGOBAYAR_WEBHOOK_SECRET || '').trim();
   if (!secret) {
     return jsonResponse({ ok: false, error: 'Webhook secret belum dikonfigurasi di Worker.' }, 503, corsHeaders);
@@ -514,6 +576,28 @@ async function handleJagoBayarWebhook(request, env, corsHeaders) {
       method: 'PUT',
       body: mapped
     });
+
+    if (mapped.status === 'PAID') {
+      const profileRes = await rtdbRequest(env, `merchant_bot_profiles/${encodeURIComponent(uid)}`);
+      const cbUrl = String(profileRes?.data?.callbackUrl || '').trim();
+      if (/^https?:\/\/.+/i.test(cbUrl)) {
+        const forwardPromise = fetch(cbUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Zeroix-Event': 'invoice.paid' },
+          body: JSON.stringify({
+            event: 'invoice.paid',
+            invoiceId: mapped.id,
+            gatewayOrderId: mapped.gatewayOrderId,
+            totalAmount: mapped.totalAmount,
+            status: 'PAID',
+            paidAt: mapped.paidAt
+          })
+        }).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === 'function') {
+          ctx.waitUntil(forwardPromise);
+        }
+      }
+    }
   }
 
   await rtdbRequest(env, `qris_webhook_events/${encodeURIComponent(eventKey)}`, {
@@ -599,7 +683,7 @@ async function handleCustomQrisListener(request, env, corsHeaders) {
 }
 
 export default {
-  async fetch(request, rawEnv) {
+  async fetch(request, rawEnv, ctx) {
     const env = mergeSecretsBundle(rawEnv);
     const corsHeaders = resolveCorsHeaders(request, env);
     if (request.method === 'OPTIONS') {
@@ -620,6 +704,7 @@ export default {
           configured: {
             firebaseConfig: hasCompleteFirebaseConfig(fb),
             rtdbAdminAuth: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
+            botApiKeyReady: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
             jagobayarTest: Boolean(env.JAGOBAYAR_KEY_TEST),
             jagobayarLive: Boolean(env.JAGOBAYAR_KEY_LIVE),
             jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
@@ -652,7 +737,7 @@ export default {
 
       // 3. Zeroix Gateway Webhook Receiver (HMAC-SHA256 Raw Body)
       if (request.method === 'POST' && (pathname === '/gateway/webhook' || pathname === '/jagobayar/webhook')) {
-        return await handleJagoBayarWebhook(request, env, corsHeaders);
+        return await handleJagoBayarWebhook(request, env, corsHeaders, ctx);
       }
 
       // 4. Custom QRIS Listener Webhook Receiver
@@ -660,10 +745,138 @@ export default {
         return await handleCustomQrisListener(request, env, corsHeaders);
       }
 
-      // 5. Authenticated Merchant Routes (memerlukan Firebase ID Token Google)
+      // 5. Authenticated Merchant & Node.js Bot Routes (Google Firebase Token ATAU X-API-Key Bot)
       if (pathname.startsWith('/gateway/') || pathname.startsWith('/jagobayar/')) {
         const subPath = pathname.replace(/^\/(gateway|jagobayar)/, '');
-        const caller = await verifyFirebaseCaller(request, env);
+
+        // Manajemen API Key Bot Node.js (wajib Login Google agar bot tidak bisa reset key sendiri)
+        if (subPath === '/bot-key' || subPath === '/bot-key/callback') {
+          const googleCaller = await verifyFirebaseCaller(request, env);
+          const profilePath = `merchant_bot_profiles/${encodeURIComponent(googleCaller.uid)}`;
+
+          if (request.method === 'GET' && subPath === '/bot-key') {
+            const profRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const prof = profRes.ok && profRes.data ? profRes.data : {};
+            return jsonResponse({
+              ok: true,
+              hasKey: Boolean(prof.active !== false && prof.maskedKey),
+              profile: {
+                maskedKey: prof.maskedKey || '',
+                prefix: prof.prefix || '',
+                label: prof.label || 'Bot Node.js Utama',
+                callbackUrl: prof.callbackUrl || '',
+                updatedAt: prof.updatedAt || null
+              }
+            }, 200, corsHeaders);
+          }
+
+          if (request.method === 'POST' && subPath === '/bot-key') {
+            const body = await request.json().catch(() => ({}));
+            const label = String(body.label || 'Bot Node.js Utama').trim().slice(0, 48) || 'Bot Node.js Utama';
+            const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
+
+            if (prev.keyHash) {
+              await rtdbRequest(env, `bot_api_keys/${encodeURIComponent(prev.keyHash)}`, {
+                method: 'DELETE'
+              }, googleCaller.idToken);
+            }
+
+            const apiKey = generateBotApiKeyString();
+            const keyHash = await sha256Hex(apiKey);
+            const now = Date.now();
+            const maskedKey = maskBotApiKey(apiKey);
+            const prefix = apiKey.slice(0, 14);
+
+            const keyRecordRes = await rtdbRequest(env, `bot_api_keys/${encodeURIComponent(keyHash)}`, {
+              method: 'PUT',
+              body: {
+                uid: googleCaller.uid,
+                email: googleCaller.email,
+                prefix,
+                label,
+                active: true,
+                createdAt: now
+              }
+            }, googleCaller.idToken);
+
+            if (!keyRecordRes.ok) {
+              return jsonResponse({
+                ok: false,
+                error: 'Gagal menyimpan API Key Bot ke Firebase. Pastikan Service Account & Rules RTDB sudah aktif.'
+              }, 502, corsHeaders);
+            }
+
+            await rtdbRequest(env, profilePath, {
+              method: 'PUT',
+              body: {
+                uid: googleCaller.uid,
+                email: googleCaller.email,
+                keyHash,
+                prefix,
+                maskedKey,
+                label,
+                active: true,
+                callbackUrl: prev.callbackUrl || '',
+                updatedAt: now
+              }
+            }, googleCaller.idToken);
+
+            return jsonResponse({
+              ok: true,
+              apiKey,
+              profile: { prefix, maskedKey, label, callbackUrl: prev.callbackUrl || '', updatedAt: now }
+            }, 201, corsHeaders);
+          }
+
+          if (request.method === 'POST' && subPath === '/bot-key/callback') {
+            const body = await request.json().catch(() => ({}));
+            const callbackUrl = String(body.callbackUrl || '').trim().slice(0, 260);
+            if (callbackUrl && !/^https?:\/\/.+/i.test(callbackUrl)) {
+              return jsonResponse({ ok: false, error: 'URL callback harus diawali http:// atau https://.' }, 400, corsHeaders);
+            }
+            const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
+            await rtdbRequest(env, profilePath, {
+              method: 'PUT',
+              body: {
+                ...prev,
+                uid: googleCaller.uid,
+                email: googleCaller.email,
+                callbackUrl,
+                updatedAt: Date.now()
+              }
+            }, googleCaller.idToken);
+            return jsonResponse({ ok: true, callbackUrl }, 200, corsHeaders);
+          }
+
+          if (request.method === 'DELETE' && subPath === '/bot-key') {
+            const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
+            if (prev.keyHash) {
+              await rtdbRequest(env, `bot_api_keys/${encodeURIComponent(prev.keyHash)}`, {
+                method: 'DELETE'
+              }, googleCaller.idToken);
+            }
+            await rtdbRequest(env, profilePath, {
+              method: 'PUT',
+              body: {
+                uid: googleCaller.uid,
+                email: googleCaller.email,
+                keyHash: '',
+                prefix: '',
+                maskedKey: '',
+                label: prev.label || 'Bot Node.js Utama',
+                active: false,
+                callbackUrl: prev.callbackUrl || '',
+                updatedAt: Date.now()
+              }
+            }, googleCaller.idToken);
+            return jsonResponse({ ok: true, revoked: true }, 200, corsHeaders);
+          }
+        }
+
+        const caller = await verifyMerchantCaller(request, env);
 
         // GET /gateway/me?mode=test|live
         if (request.method === 'GET' && subPath === '/me') {

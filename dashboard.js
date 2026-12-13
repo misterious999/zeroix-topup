@@ -58,9 +58,14 @@
   const copyGwWebhookBtn = document.getElementById('copy-gw-webhook-btn');
   const listenerPayloadSample = document.getElementById('listener-payload-sample');
 
+  const botKeyLabelInput = document.getElementById('bot-key-label-input');
   const merchantApiKeyInput = document.getElementById('merchant-api-key-input');
   const copyApiKeyBtn = document.getElementById('copy-api-key-btn');
   const regenApiKeyBtn = document.getElementById('regen-api-key-btn');
+  const revokeApiKeyBtn = document.getElementById('revoke-api-key-btn');
+  const botKeyStatus = document.getElementById('bot-key-status');
+  const botEnvSample = document.getElementById('bot-env-sample');
+  const copyBotEnvBtn = document.getElementById('copy-bot-env-btn');
   const merchantCallbackInput = document.getElementById('merchant-callback-input');
   const saveCallbackBtn = document.getElementById('save-callback-btn');
   const callbackStatus = document.getElementById('callback-status');
@@ -160,11 +165,62 @@
     return next;
   }
 
-  function generateApiKey() {
-    const bytes = new Uint8Array(12);
-    window.crypto.getRandomValues(bytes);
-    const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
-    return `zgw_live_${hex}`;
+  function updateBotEnvSample(displayKey) {
+    if (!botEnvSample) return;
+    const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || 'https://websitetopup.benak211.workers.dev';
+    const keyVal = displayKey && displayKey.startsWith('zix_bot_') ? displayKey : 'zix_bot_tempel_api_key_anda_disini';
+    const modeVal = isPremium() ? 'test' : 'live';
+    botEnvSample.textContent = [
+      `ZEROIX_GATEWAY_URL=${workerBase}`,
+      `ZEROIX_API_KEY=${keyVal}`,
+      `ZEROIX_MODE=${modeVal}`,
+      'BOT_TOKEN=tempel_token_bot_telegram_atau_discord_jika_perlu'
+    ].join('\n');
+  }
+
+  async function syncBotKeyFromWorker() {
+    const localSettings = loadMerchantSettings();
+    const cachedPlain = String(localSettings.botApiKey || '');
+    if (merchantApiKeyInput && cachedPlain.startsWith('zix_bot_')) {
+      merchantApiKeyInput.value = cachedPlain;
+    }
+    updateBotEnvSample(cachedPlain);
+
+    try {
+      const res = await callWorkerApi('/gateway/bot-key');
+      const prof = res.profile || {};
+      if (botKeyLabelInput && prof.label) botKeyLabelInput.value = prof.label;
+      if (merchantCallbackInput && prof.callbackUrl) {
+        merchantCallbackInput.value = prof.callbackUrl;
+        saveMerchantSettings({ callbackUrl: prof.callbackUrl });
+      }
+      if (res.hasKey) {
+        if (cachedPlain.startsWith('zix_bot_') && (!prof.prefix || cachedPlain.startsWith(prof.prefix))) {
+          if (merchantApiKeyInput) merchantApiKeyInput.value = cachedPlain;
+          updateBotEnvSample(cachedPlain);
+          if (botKeyStatus) {
+            botKeyStatus.textContent = `Aktif di Server Zeroix · Label: ${prof.label || 'Bot Node.js Utama'} · Siap dipakai di WhatsApp / Telegram / Discord.`;
+          }
+        } else {
+          if (merchantApiKeyInput) merchantApiKeyInput.value = prof.maskedKey || '';
+          updateBotEnvSample('');
+          if (botKeyStatus) {
+            botKeyStatus.textContent = `Aktif di Server (${prof.maskedKey}). Untuk menyalin key utuh di perangkat ini, klik Buat / Reset Key.`;
+          }
+        }
+      } else {
+        saveMerchantSettings({ botApiKey: '' });
+        if (merchantApiKeyInput) merchantApiKeyInput.value = '';
+        updateBotEnvSample('');
+        if (botKeyStatus) {
+          botKeyStatus.textContent = 'Belum ada API Key Bot aktif. Klik "Buat / Reset Key" untuk membuat kunci zix_bot_ pertama Anda.';
+        }
+      }
+    } catch (err) {
+      if (botKeyStatus) {
+        botKeyStatus.textContent = err?.message || 'Status API Key Bot akan tersinkron setelah Worker siap.';
+      }
+    }
   }
 
   function loadInvoices() {
@@ -596,26 +652,87 @@
     copyGwWebhookBtn.addEventListener('click', () => copyTextToClipboard(gwWebhookInput.value, copyGwWebhookBtn));
   }
   if (copyApiKeyBtn && merchantApiKeyInput) {
-    copyApiKeyBtn.addEventListener('click', () => copyTextToClipboard(merchantApiKeyInput.value, copyApiKeyBtn));
+    copyApiKeyBtn.addEventListener('click', () => {
+      if (!merchantApiKeyInput.value || merchantApiKeyInput.value.includes('...')) {
+        if (botKeyStatus) botKeyStatus.textContent = 'Klik "Buat / Reset Key" terlebih dahulu untuk menyalin kunci zix_bot_ utuh.';
+        return;
+      }
+      copyTextToClipboard(merchantApiKeyInput.value, copyApiKeyBtn);
+    });
+  }
+  if (copyBotEnvBtn && botEnvSample) {
+    copyBotEnvBtn.addEventListener('click', () => copyTextToClipboard(botEnvSample.textContent, copyBotEnvBtn));
   }
   if (regenApiKeyBtn && merchantApiKeyInput) {
-    regenApiKeyBtn.addEventListener('click', () => {
-      const nextKey = generateApiKey();
-      saveMerchantSettings({ apiKey: nextKey });
-      merchantApiKeyInput.value = nextKey;
+    regenApiKeyBtn.addEventListener('click', async () => {
+      regenApiKeyBtn.disabled = true;
+      regenApiKeyBtn.textContent = 'Membuat...';
+      try {
+        const label = (botKeyLabelInput?.value || 'Bot Node.js Utama').trim();
+        const res = await callWorkerApi('/gateway/bot-key', {
+          method: 'POST',
+          body: { label }
+        });
+        const newKey = res.apiKey || '';
+        saveMerchantSettings({ botApiKey: newKey, botLabel: label });
+        merchantApiKeyInput.value = newKey;
+        updateBotEnvSample(newKey);
+        if (botKeyStatus) {
+          botKeyStatus.textContent = 'API Key Bot baru aktif! Key lama otomatis dimatikan. Simpan kunci ini di file .env bot Anda.';
+        }
+      } catch (err) {
+        if (botKeyStatus) {
+          botKeyStatus.textContent = err?.message || 'Gagal membuat API Key Bot.';
+        }
+      } finally {
+        regenApiKeyBtn.disabled = false;
+        regenApiKeyBtn.textContent = 'Buat / Reset Key';
+      }
+    });
+  }
+  if (revokeApiKeyBtn && merchantApiKeyInput) {
+    revokeApiKeyBtn.addEventListener('click', async () => {
+      revokeApiKeyBtn.disabled = true;
+      try {
+        await callWorkerApi('/gateway/bot-key', { method: 'DELETE' });
+        saveMerchantSettings({ botApiKey: '' });
+        merchantApiKeyInput.value = '';
+        updateBotEnvSample('');
+        if (botKeyStatus) {
+          botKeyStatus.textContent = 'API Key Bot berhasil dinonaktifkan. Semua bot yang memakai key lama tidak bisa lagi membuat tagihan.';
+        }
+      } catch (err) {
+        if (botKeyStatus) {
+          botKeyStatus.textContent = err?.message || 'Gagal menonaktifkan API Key Bot.';
+        }
+      } finally {
+        revokeApiKeyBtn.disabled = false;
+      }
     });
   }
   if (saveCallbackBtn && merchantCallbackInput && callbackStatus) {
-    saveCallbackBtn.addEventListener('click', () => {
+    saveCallbackBtn.addEventListener('click', async () => {
       const urlVal = merchantCallbackInput.value.trim();
       if (urlVal && !/^https?:\/\/.+/.test(urlVal)) {
         callbackStatus.textContent = 'URL callback harus diawali http:// atau https://';
         return;
       }
-      saveMerchantSettings({ callbackUrl: urlVal });
-      callbackStatus.textContent = urlVal
-        ? `URL callback disimpan: ${urlVal}`
-        : 'URL callback dikosongkan.';
+      saveCallbackBtn.disabled = true;
+      try {
+        await callWorkerApi('/gateway/bot-key/callback', {
+          method: 'POST',
+          body: { callbackUrl: urlVal }
+        });
+        saveMerchantSettings({ callbackUrl: urlVal });
+        callbackStatus.textContent = urlVal
+          ? `URL callback tersimpan di server Zeroix: ${urlVal}`
+          : 'URL callback dikosongkan.';
+      } catch (err) {
+        saveMerchantSettings({ callbackUrl: urlVal });
+        callbackStatus.textContent = err?.message || 'Tersimpan lokal, gagal menyinkronkan ke server.';
+      } finally {
+        saveCallbackBtn.disabled = false;
+      }
     });
   }
 
@@ -1006,12 +1123,8 @@
     if (!state.initialized) {
       state.initialized = true;
       const settings = loadMerchantSettings();
-      if (!settings.apiKey) {
-        settings.apiKey = generateApiKey();
-        saveMerchantSettings({ apiKey: settings.apiKey });
-      }
-      if (merchantApiKeyInput) merchantApiKeyInput.value = settings.apiKey;
       if (merchantCallbackInput && settings.callbackUrl) merchantCallbackInput.value = settings.callbackUrl;
+      syncBotKeyFromWorker();
 
       const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || '';
       if (gwWebhookInput) {

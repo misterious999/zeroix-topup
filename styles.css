@@ -2549,6 +2549,141 @@ input:disabled {
   opacity: 1;
 }
 
+/* Bot API Documentation Components */
+.docs-shell {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.docs-quick-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+}
+
+.docs-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  margin-bottom: 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  background: var(--accent-yellow);
+  border: 2px solid var(--ink-primary);
+  border-radius: 8px;
+}
+
+.docs-code-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.code-block.is-script {
+  white-space: pre;
+  word-break: normal;
+  overflow-x: auto;
+  max-width: 100%;
+  font-size: 0.8rem;
+  line-height: 1.55;
+}
+
+.docs-endpoint-list {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.docs-endpoint-card {
+  min-width: 0;
+  padding: 18px;
+  background: var(--bg-surface);
+  border: var(--border-ink);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.docs-endpoint-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.docs-method {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  font-size: 0.78rem;
+  font-weight: 800;
+  border: 2px solid var(--ink-primary);
+  border-radius: 8px;
+  background: var(--color-mint);
+  color: var(--ink-primary);
+}
+
+.docs-method.is-post {
+  background: var(--accent-yellow);
+}
+
+.docs-path {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+  word-break: break-all;
+}
+
+.docs-param-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.docs-param-item {
+  padding: 10px 12px;
+  background: var(--bg-canvas);
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  word-break: break-word;
+}
+
+.docs-param-item code {
+  font-weight: 800;
+  color: var(--color-indigo);
+}
+
+.docs-inline-note {
+  padding: 12px 14px;
+  background: #EAE6FF;
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--ink-primary);
+  line-height: 1.5;
+}
+
+@media (min-width: 720px) {
+  .docs-quick-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Tablet Breakpoint (middle state >= 640px) */
 @media (min-width: 640px) {
   .container {
