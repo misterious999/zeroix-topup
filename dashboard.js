@@ -116,7 +116,11 @@
     qrLib: null,
     rtdbSyncDisabled: false,
     timerInterval: null,
-    availableBalance: 0
+    availableBalance: 0,
+    withdrawalsLoaded: false,
+    lastWithdrawalSummary: null,
+    pendingWdIdempotencyKey: null,
+    lastFocusSyncAt: 0
   };
 
   function isPremium() {
@@ -293,12 +297,23 @@
     }
   }
 
-  async function clearInvoicesInRtdb() {
+  async function clearInvoicesInRtdb(invoicesToDelete) {
     const ctx = await getRtdbAuthContext();
     if (!ctx) return;
+    const list = Array.isArray(invoicesToDelete) ? invoicesToDelete : [];
+    const deletableKeys = list
+      .filter((inv) => inv && inv.id && !(inv.status === 'PAID' && inv.mode !== 'test'))
+      .map((inv) => String(inv.id).replace(/[.#$/[\]]/g, '_'));
+    if (deletableKeys.length === 0) return;
     try {
-      const url = `${ctx.baseUrl}/qris_invoices/${encodeURIComponent(ctx.uid)}.json?auth=${encodeURIComponent(ctx.token)}`;
-      await fetch(url, { method: 'DELETE' });
+      await Promise.allSettled(
+        deletableKeys.map((sanitizeKey) =>
+          fetch(
+            `${ctx.baseUrl}/qris_invoices/${encodeURIComponent(ctx.uid)}/${encodeURIComponent(sanitizeKey)}.json?auth=${encodeURIComponent(ctx.token)}`,
+            { method: 'DELETE' }
+          )
+        )
+      );
     } catch {
       // ignore
     }
@@ -865,11 +880,15 @@
             if (res.invoice) {
               const list = loadInvoices();
               const idx = list.findIndex((x) => x.id === inv.id);
+              const prevStatus = idx !== -1 ? list[idx].status : inv.status;
               if (idx !== -1) {
                 list[idx] = { ...list[idx], ...res.invoice };
                 saveInvoices(list);
                 renderInvoices();
                 if (state.latestInvoiceId === inv.id) renderLatestQrisPreview(list[idx]);
+              }
+              if (res.invoice.status === 'PAID' || res.invoice.status !== prevStatus) {
+                loadWithdrawalsFromWorker();
               }
             }
           } catch (err) {
@@ -893,11 +912,15 @@
               if (res.invoice) {
                 const list = loadInvoices();
                 const idx = list.findIndex((x) => x.id === inv.id);
+                const prevStatus = idx !== -1 ? list[idx].status : inv.status;
                 if (idx !== -1) {
                   list[idx] = { ...list[idx], ...res.invoice };
                   saveInvoices(list);
                   renderInvoices();
                   if (state.latestInvoiceId === inv.id) renderLatestQrisPreview(list[idx]);
+                }
+                if (res.invoice.status === 'PAID' || res.invoice.status !== prevStatus) {
+                  loadWithdrawalsFromWorker();
                 }
               }
             } catch (err) {
@@ -932,11 +955,21 @@
 
   if (clearInvoicesBtn) {
     clearInvoicesBtn.addEventListener('click', () => {
-      saveInvoices([]);
-      clearInvoicesInRtdb();
-      state.latestInvoiceId = null;
-      renderLatestQrisPreview(null);
+      const allInvoices = loadInvoices();
+      const kept = allInvoices.filter((inv) => inv && inv.status === 'PAID' && inv.mode !== 'test');
+      const toDelete = allInvoices.filter((inv) => !(inv && inv.status === 'PAID' && inv.mode !== 'test'));
+      saveInvoices(kept);
+      clearInvoicesInRtdb(toDelete);
+      state.latestInvoiceId = kept[0]?.id || null;
+      renderLatestQrisPreview(kept[0] || null);
       renderInvoices();
+      if (kept.length > 0) {
+        showBoxFeedback(
+          invoiceFeedback,
+          'Riwayat tagihan belum lunas/Sandbox dibersihkan. Invoice Live PAID tetap disimpan sebagai patokan saldo penarikan.',
+          'success'
+        );
+      }
     });
   }
 
@@ -1285,13 +1318,26 @@
 
       const sub = document.createElement('p');
       sub.className = 'history-sub';
-      const dateTxt = wd.createdAt
+      const createdTxt = wd.createdAt
         ? new Date(Number(wd.createdAt)).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
         : '-';
-      const notePart = wd.transferRef
-        ? `Ref Transfer: ${wd.transferRef}`
-        : (wd.adminNote || 'Menunggu proses admin');
-      sub.textContent = `${dateTxt} · ${notePart}`;
+      const subParts = [`Diajukan ${createdTxt}`];
+      if ((wd.status === 'COMPLETED' || wd.status === 'REJECTED') && wd.processedAt) {
+        const processedTxt = new Date(Number(wd.processedAt)).toLocaleString('id-ID', {
+          day: '2-digit',
+          month: 'short',
+          hour: '2-digit',
+          minute: '2-digit'
+        });
+        subParts.push(`Diproses ${processedTxt}`);
+      }
+      if (wd.transferRef) subParts.push(`Ref Transfer: ${wd.transferRef}`);
+      if (wd.adminNote) {
+        subParts.push(wd.adminNote);
+      } else if (!wd.transferRef && wd.status === 'PENDING') {
+        subParts.push('Menunggu proses admin');
+      }
+      sub.textContent = subParts.join(' · ');
 
       left.append(meta, title, sub);
 
@@ -1337,13 +1383,30 @@
     if (!state.user) return;
     try {
       const res = await callWorkerApi('/gateway/withdrawals');
+      state.withdrawalsLoaded = true;
+      state.lastWithdrawalSummary = res.summary || null;
       renderWithdrawSummary(res.summary);
       renderWithdrawalsList(res.withdrawals);
-    } catch {
-      renderWithdrawSummary(null);
-      renderWithdrawalsList([]);
+    } catch (err) {
+      showBoxFeedback(withdrawFeedback, err?.message || 'Gagal memuat data saldo & penarikan.', 'error');
     }
   }
+
+  function generateWdIdempotencyKey() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return `wd_${crypto.randomUUID()}`;
+    }
+    return `wd_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function clearPendingWdIdempotencyKey() {
+    state.pendingWdIdempotencyKey = null;
+  }
+
+  [wdEwalletSelect, wdPhoneInput, wdNameInput, wdAmountInput].forEach((el) => {
+    el?.addEventListener('input', clearPendingWdIdempotencyKey);
+    el?.addEventListener('change', clearPendingWdIdempotencyKey);
+  });
 
   if (wdRefreshBtn) {
     wdRefreshBtn.addEventListener('click', async () => {
@@ -1357,6 +1420,7 @@
 
   if (wdMaxBtn && wdAmountInput) {
     wdMaxBtn.addEventListener('click', () => {
+      clearPendingWdIdempotencyKey();
       wdAmountInput.value = String(Math.max(0, state.availableBalance || 0));
     });
   }
@@ -1370,10 +1434,14 @@
       const ewallet = String(wdEwalletSelect?.value || 'GOPAY').trim().toUpperCase();
       const accountNumber = String(wdPhoneInput?.value || '').replace(/[^0-9]/g, '');
       const accountName = String(wdNameInput?.value || '').trim();
-      const amount = parseInt(wdAmountInput?.value || '0', 10);
+      const rawAmount = String(wdAmountInput?.value || '').trim();
+      const amount = Number(rawAmount);
 
-      if (accountNumber.length < 9 || !(accountNumber.startsWith('08') || accountNumber.startsWith('628'))) {
-        showBoxFeedback(withdrawFeedback, 'Masukkan nomor HP E-Wallet yang valid (awalan 08 atau 628).', 'error');
+      const validPhone =
+        (accountNumber.startsWith('08') && accountNumber.length >= 10 && accountNumber.length <= 15) ||
+        (accountNumber.startsWith('628') && accountNumber.length >= 11 && accountNumber.length <= 15);
+      if (!validPhone) {
+        showBoxFeedback(withdrawFeedback, 'Masukkan nomor HP E-Wallet yang valid (awalan 08 atau 628, 10-15 digit).', 'error');
         wdPhoneInput?.focus();
         return;
       }
@@ -1382,8 +1450,8 @@
         wdNameInput?.focus();
         return;
       }
-      if (Number.isNaN(amount) || amount < 10000) {
-        showBoxFeedback(withdrawFeedback, 'Nominal penarikan minimal Rp10.000.', 'error');
+      if (!/^\d+$/.test(rawAmount) || !Number.isInteger(amount) || amount < 10000) {
+        showBoxFeedback(withdrawFeedback, 'Nominal penarikan minimal Rp10.000 berupa angka bulat.', 'error');
         wdAmountInput?.focus();
         return;
       }
@@ -1393,6 +1461,11 @@
         return;
       }
 
+      if (!state.pendingWdIdempotencyKey) {
+        state.pendingWdIdempotencyKey = generateWdIdempotencyKey();
+      }
+      const idempotencyKey = state.pendingWdIdempotencyKey;
+
       if (wdSubmitBtn) {
         wdSubmitBtn.disabled = true;
         wdSubmitBtn.textContent = 'Mengirim Pengajuan...';
@@ -1401,8 +1474,9 @@
       try {
         const res = await callWorkerApi('/gateway/withdrawals', {
           method: 'POST',
-          body: { ewallet, accountNumber, accountName, amount }
+          body: { ewallet, accountNumber, accountName, amount, idempotencyKey }
         });
+        state.pendingWdIdempotencyKey = null;
         saveMerchantSettings({ wdEwallet: ewallet, wdPhone: accountNumber, wdName: accountName });
         renderWithdrawSummary(res.summary);
         if (wdAmountInput) wdAmountInput.value = '';
@@ -1465,6 +1539,15 @@
     if (!state.timerInterval) {
       state.timerInterval = window.setInterval(updateCountdownUI, 1000);
     }
+  });
+
+  window.addEventListener('focus', () => {
+    if (!state.user) return;
+    const now = Date.now();
+    if (now - state.lastFocusSyncAt < 15000) return;
+    state.lastFocusSyncAt = now;
+    pullInvoicesFromRtdb();
+    loadWithdrawalsFromWorker();
   });
 
   window.addEventListener('pagehide', () => {

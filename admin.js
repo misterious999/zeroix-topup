@@ -64,6 +64,7 @@
   let wdFilter = 'all';
   let isMutating = false;
   let pendingDeleteKey = '';
+  let pendingWdAction = null;
   let countdownInterval = null;
 
   function getSelectedDays() {
@@ -625,8 +626,19 @@
 
       const metaEl = document.createElement('p');
       metaEl.className = 'admin-item-meta';
-      const noteTxt = wd.transferRef ? `Ref: ${wd.transferRef}` : (wd.adminNote || '-');
-      metaEl.textContent = `Merchant: ${wd.email || wd.uid} · ${noteTxt}`;
+      const createdTxt = wd.createdAt
+        ? new Date(Number(wd.createdAt)).toLocaleString('id-ID', {
+            day: '2-digit',
+            month: 'short',
+            year: 'numeric',
+            hour: '2-digit',
+            minute: '2-digit'
+          })
+        : '-';
+      const metaParts = [`Merchant: ${wd.email || wd.uid}`, createdTxt];
+      if (wd.transferRef) metaParts.push(`Ref: ${wd.transferRef}`);
+      if (wd.adminNote) metaParts.push(wd.adminNote);
+      metaEl.textContent = metaParts.join(' · ');
 
       info.append(topRow, titleEl, metaEl);
 
@@ -649,17 +661,46 @@
       actions.appendChild(copyPhoneBtn);
 
       if (wd.status === 'PENDING') {
+        const isApproveConfirm = Boolean(
+          pendingWdAction &&
+          pendingWdAction.id === wd.id &&
+          pendingWdAction.uid === wd.uid &&
+          pendingWdAction.action === 'complete'
+        );
+        const isRejectConfirm = Boolean(
+          pendingWdAction &&
+          pendingWdAction.id === wd.id &&
+          pendingWdAction.uid === wd.uid &&
+          pendingWdAction.action === 'reject'
+        );
+
         const approveBtn = document.createElement('button');
         approveBtn.type = 'button';
         approveBtn.className = 'btn-mini';
-        approveBtn.textContent = 'Tandai Selesai';
-        approveBtn.addEventListener('click', () => processWithdrawalAction(wd, 'complete', approveBtn));
+        approveBtn.textContent = isApproveConfirm ? 'Konfirmasi Selesai?' : 'Tandai Selesai';
+        approveBtn.addEventListener('click', () => {
+          if (isApproveConfirm) {
+            pendingWdAction = null;
+            processWithdrawalAction(wd, 'complete', actions);
+            return;
+          }
+          pendingWdAction = { id: wd.id, uid: wd.uid, action: 'complete' };
+          renderAdminWithdrawals();
+        });
 
         const rejectBtn = document.createElement('button');
         rejectBtn.type = 'button';
         rejectBtn.className = 'btn-danger-mini';
-        rejectBtn.textContent = 'Tolak';
-        rejectBtn.addEventListener('click', () => processWithdrawalAction(wd, 'reject', rejectBtn));
+        rejectBtn.textContent = isRejectConfirm ? 'Konfirmasi Tolak?' : 'Tolak';
+        rejectBtn.addEventListener('click', () => {
+          if (isRejectConfirm) {
+            pendingWdAction = null;
+            processWithdrawalAction(wd, 'reject', actions);
+            return;
+          }
+          pendingWdAction = { id: wd.id, uid: wd.uid, action: 'reject' };
+          renderAdminWithdrawals();
+        });
 
         actions.append(approveBtn, rejectBtn);
       }
@@ -669,14 +710,15 @@
     });
   }
 
-  async function processWithdrawalAction(wd, action, btnEl) {
+  async function processWithdrawalAction(wd, action, actionsEl) {
     if (!currentAdminUser) return;
     const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
     if (!workerUrl) {
       showAdminWdFeedback('URL Cloudflare Worker belum dikonfigurasi.', 'error');
       return;
     }
-    if (btnEl) btnEl.disabled = true;
+    const rowButtons = actionsEl ? Array.from(actionsEl.querySelectorAll('button')) : [];
+    rowButtons.forEach((btn) => { btn.disabled = true; });
     try {
       const token = await currentAdminUser.getIdToken();
       const noteText = (adminWdNoteInput?.value || '').trim();
@@ -692,7 +734,9 @@
           body: JSON.stringify({
             action,
             transferRef: action === 'complete' ? (noteText || `TRF-${wd.ewallet}-${String(Date.now()).slice(-4)}`) : '',
-            adminNote: noteText || (action === 'complete' ? 'Transfer E-Wallet selesai dikirim admin' : 'Ditolak oleh admin utama')
+            adminNote: action === 'complete'
+              ? 'Transfer E-Wallet selesai dikirim admin'
+              : (noteText || 'Ditolak oleh admin utama')
           })
         }
       );
@@ -710,7 +754,8 @@
       await loadAdminWithdrawals();
     } catch (err) {
       showAdminWdFeedback(err?.message || 'Gagal memproses penarikan.', 'error');
-      if (btnEl) btnEl.disabled = false;
+      rowButtons.forEach((btn) => { btn.disabled = false; });
+      renderAdminWithdrawals();
     }
   }
 
@@ -733,6 +778,7 @@
         throw new Error(data.error || `HTTP ${res.status}`);
       }
       cachedWithdrawals = Array.isArray(data.withdrawals) ? data.withdrawals : [];
+      pendingWdAction = null;
       renderAdminWithdrawals();
     } catch (err) {
       if (adminWdLoading) adminWdLoading.hidden = true;
@@ -747,6 +793,7 @@
   adminWdFilterBtns.forEach((btn) => {
     btn.addEventListener('click', () => {
       wdFilter = btn.dataset.wdFilter || 'all';
+      pendingWdAction = null;
       adminWdFilterBtns.forEach((b) => {
         const active = b === btn;
         b.classList.toggle('is-active', active);

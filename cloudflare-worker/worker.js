@@ -165,7 +165,7 @@ function resolveCorsHeaders(request, env) {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Listener-Secret',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Listener-Secret, Idempotency-Key',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
   };
@@ -406,17 +406,20 @@ async function getRtdbAuthQuery(env, fallbackIdToken = '') {
 
 async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
   const fb = getFirebasePublicConfig(env);
-  if (!fb.databaseURL) return { ok: false, status: 503, data: null };
+  if (!fb.databaseURL) return { ok: false, status: 503, data: null, etag: '' };
   const cleanPath = String(path || '').replace(/^\/+/, '');
   const authQ = await getRtdbAuthQuery(env, fallbackIdToken);
   const url = `${fb.databaseURL}/${cleanPath}.json${authQ}`;
+  const headers = {
+    Accept: 'application/json',
+    ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+    ...(options.etag ? { 'X-Firebase-ETag': 'true' } : {}),
+    ...(options.ifMatch ? { 'If-Match': String(options.ifMatch) } : {})
+  };
   const res = await fetch(url, {
     method: options.method || 'GET',
-    headers: {
-      Accept: 'application/json',
-      ...(options.body ? { 'Content-Type': 'application/json' } : {})
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined
+    headers,
+    body: options.body !== undefined ? JSON.stringify(options.body) : undefined
   });
   let data = null;
   try {
@@ -424,7 +427,221 @@ async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
   } catch {
     data = null;
   }
-  return { ok: res.ok, status: res.status, data };
+  return {
+    ok: res.ok,
+    status: res.status,
+    data,
+    etag: res.headers.get('ETag') || ''
+  };
+}
+
+function sanitizeRtdbKey(raw, fallback = 'item') {
+  const clean = String(raw ?? '').trim().replace(/[.#$/[\]]/g, '_');
+  return clean || fallback;
+}
+
+function parseStrictPositiveInt(val) {
+  if (typeof val === 'number') {
+    return Number.isSafeInteger(val) && val > 0 ? val : null;
+  }
+  if (typeof val === 'string') {
+    const trimmed = val.trim();
+    if (!/^[0-9]+$/.test(trimmed)) return null;
+    const num = Number(trimmed);
+    return Number.isSafeInteger(num) && num > 0 ? num : null;
+  }
+  return null;
+}
+
+function validateEwalletPhone(raw) {
+  const digits = String(raw ?? '').replace(/[^0-9]/g, '');
+  if (digits.startsWith('08') && digits.length >= 10 && digits.length <= 15) {
+    return digits;
+  }
+  if (digits.startsWith('628') && digits.length >= 11 && digits.length <= 15) {
+    return digits;
+  }
+  return '';
+}
+
+function normalizeIdempotencyKey(raw) {
+  const clean = String(raw ?? '').trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  return clean.length >= 4 ? clean : '';
+}
+
+async function readJsonObject(request) {
+  try {
+    const parsed = await request.json();
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function safeDecodeUriSegment(raw) {
+  try {
+    return decodeURIComponent(String(raw ?? ''));
+  } catch {
+    return null;
+  }
+}
+
+function isValidWithdrawalId(id) {
+  return typeof id === 'string' && /^[A-Za-z0-9_-]{3,64}$/.test(id);
+}
+
+function isValidRtdbSegment(seg) {
+  return typeof seg === 'string' && seg.length > 0 && seg.length <= 128 && seg !== '.' && seg !== '..' && !/[.#$/[\]]/.test(seg);
+}
+
+function isPrivateOrLocalHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    return true;
+  }
+  if (host === '::1' || host === '::' || host.startsWith('fc') || host.startsWith('fd') || host.startsWith('fe80:') || host.startsWith('::ffff:')) {
+    return true;
+  }
+  const ipv4Match = host.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (ipv4Match) {
+    const octets = ipv4Match.slice(1).map(Number);
+    if (octets.some((o) => o > 255)) return true;
+    const [a, b] = octets;
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  return false;
+}
+
+function validateSafeCallbackUrl(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return { ok: true, url: '' };
+  if (trimmed.length > 260) {
+    return { ok: false, error: 'URL callback maksimal 260 karakter.' };
+  }
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return { ok: false, error: 'Format URL callback tidak valid.' };
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return { ok: false, error: 'URL callback harus menggunakan http:// atau https://.' };
+  }
+  if (parsed.username || parsed.password) {
+    return { ok: false, error: 'URL callback tidak boleh mengandung kredensial.' };
+  }
+  if (isPrivateOrLocalHost(parsed.hostname)) {
+    return { ok: false, error: 'URL callback tidak boleh mengarah ke localhost atau IP privat.' };
+  }
+  return { ok: true, url: parsed.toString() };
+}
+
+function resolveInvoiceNetAmount(inv) {
+  if (!inv || typeof inv !== 'object') return 0;
+  return Math.max(
+    0,
+    Number(
+      inv.baseAmount !== undefined && inv.baseAmount !== null
+        ? inv.baseAmount
+        : (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0))
+    ) || 0
+  );
+}
+
+async function recordLiveEarningIfPaid(env, uid, invoice, fallbackIdToken = '') {
+  if (!uid || !invoice || invoice.status !== 'PAID' || invoice.mode === 'test') {
+    return;
+  }
+  const invoiceId = String(invoice.id || '').trim();
+  if (!invoiceId) return;
+  const safeKey = sanitizeRtdbKey(invoiceId);
+  const netAmt = resolveInvoiceNetAmount(invoice);
+  await rtdbRequest(
+    env,
+    `merchant_live_earnings/${encodeURIComponent(uid)}/${encodeURIComponent(safeKey)}`,
+    {
+      method: 'PUT',
+      body: {
+        id: invoiceId,
+        baseAmount: netAmt,
+        paidAt: invoice.paidAt || Date.now(),
+        mode: 'live'
+      }
+    },
+    fallbackIdToken
+  ).catch(() => null);
+}
+
+async function findExistingInvoice(env, uid, rawKey, gatewayOrderId, fallbackIdToken = '') {
+  const cleanRaw = String(rawKey || '').trim();
+  const safeKey = sanitizeRtdbKey(cleanRaw || gatewayOrderId);
+  const primaryRes = await rtdbRequest(
+    env,
+    `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(safeKey)}`,
+    {},
+    fallbackIdToken
+  );
+  if (primaryRes.ok && primaryRes.data && typeof primaryRes.data === 'object') {
+    return { invoiceKey: safeKey, existing: primaryRes.data };
+  }
+
+  if (cleanRaw && cleanRaw !== safeKey && !cleanRaw.includes('/') && cleanRaw !== '.' && cleanRaw !== '..') {
+    const rawRes = await rtdbRequest(
+      env,
+      `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(cleanRaw)}`,
+      {},
+      fallbackIdToken
+    );
+    if (rawRes.ok && rawRes.data && typeof rawRes.data === 'object') {
+      return { invoiceKey: cleanRaw, existing: rawRes.data };
+    }
+  }
+
+  if (gatewayOrderId) {
+    const safeOrderId = sanitizeRtdbKey(gatewayOrderId);
+    const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(safeOrderId)}`, {}, fallbackIdToken);
+    const idxKey = idxRes.ok && idxRes.data?.invoiceKey ? sanitizeRtdbKey(idxRes.data.invoiceKey) : '';
+    if (idxKey && idxKey !== safeKey) {
+      const idxInvRes = await rtdbRequest(
+        env,
+        `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(idxKey)}`,
+        {},
+        fallbackIdToken
+      );
+      if (idxInvRes.ok && idxInvRes.data && typeof idxInvRes.data === 'object') {
+        return { invoiceKey: idxKey, existing: idxInvRes.data };
+      }
+    }
+  }
+
+  return { invoiceKey: safeKey, existing: {} };
+}
+
+async function forwardMerchantCallback(env, uid, eventName, payload, ctx) {
+  if (!uid) return;
+  const profileRes = await rtdbRequest(env, `merchant_bot_profiles/${encodeURIComponent(uid)}`);
+  const rawUrl = String(profileRes?.data?.callbackUrl || '').trim();
+  if (!rawUrl) return;
+  const check = validateSafeCallbackUrl(rawUrl);
+  if (!check.ok || !check.url) return;
+  const fetchInit = {
+    method: 'POST',
+    redirect: 'manual',
+    headers: { 'Content-Type': 'application/json', 'X-Zeroix-Event': eventName },
+    body: JSON.stringify({ event: eventName, ...payload })
+  };
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    fetchInit.signal = AbortSignal.timeout(5000);
+  }
+  const forwardPromise = fetch(check.url, fetchInit).catch(() => {});
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(forwardPromise);
+  }
 }
 
 async function isCallerPremiumOrAdmin(caller, env) {
@@ -457,33 +674,50 @@ async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
 }
 
 async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = '') {
-  const [invRes, wdRes] = await Promise.all([
+  const [invRes, wdRes, earnRes] = await Promise.all([
     rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}`, {}, fallbackIdToken),
-    rtdbRequest(env, `withdrawals/${encodeURIComponent(uid)}`, {}, fallbackIdToken)
+    rtdbRequest(env, `withdrawals/${encodeURIComponent(uid)}`, { etag: true }, fallbackIdToken),
+    rtdbRequest(env, `merchant_live_earnings/${encodeURIComponent(uid)}`, {}, fallbackIdToken)
   ]);
 
-  const invoicesMap = (invRes.ok && invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
-  let totalLivePaidNet = 0;
+  if (!invRes.ok || !wdRes.ok) {
+    throw { status: 502, error: 'Gagal membaca data saldo atau penarikan dari database.' };
+  }
+  if (!earnRes.ok && earnRes.status !== 401 && earnRes.status !== 403) {
+    throw { status: 502, error: 'Gagal membaca data saldo atau penarikan dari database.' };
+  }
+
+  const invoicesMap = (invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
+  const livePaidMap = new Map();
   let totalSandboxPaid = 0;
 
-  Object.values(invoicesMap).forEach((inv) => {
+  Object.entries(invoicesMap).forEach(([key, inv]) => {
     if (!inv || inv.status !== 'PAID') return;
-    const netAmt = Math.max(
-      0,
-      Number(
-        inv.baseAmount !== undefined && inv.baseAmount !== null
-          ? inv.baseAmount
-          : (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0))
-      ) || 0
-    );
+    const netAmt = resolveInvoiceNetAmount(inv);
     if (inv.mode === 'test') {
       totalSandboxPaid += netAmt;
     } else {
-      totalLivePaidNet += netAmt;
+      const dedupeKey = String(inv.id || key);
+      livePaidMap.set(dedupeKey, netAmt);
     }
   });
 
-  const wdMap = (wdRes.ok && wdRes.data && typeof wdRes.data === 'object') ? wdRes.data : {};
+  if (earnRes.ok && earnRes.data && typeof earnRes.data === 'object') {
+    Object.entries(earnRes.data).forEach(([key, earn]) => {
+      if (!earn || typeof earn !== 'object' || earn.mode === 'test') return;
+      const dedupeKey = String(earn.id || key);
+      if (!livePaidMap.has(dedupeKey)) {
+        livePaidMap.set(dedupeKey, Math.max(0, Number(earn.baseAmount || 0) || 0));
+      }
+    });
+  }
+
+  let totalLivePaidNet = 0;
+  livePaidMap.forEach((amt) => {
+    totalLivePaidNet += amt;
+  });
+
+  const wdMap = (wdRes.data && typeof wdRes.data === 'object') ? { ...wdRes.data } : {};
   const withdrawals = Object.values(wdMap)
     .filter((w) => w && typeof w === 'object' && w.id)
     .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -506,7 +740,9 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
       availableBalance,
       minWithdrawal: MIN_WITHDRAWAL_AMOUNT
     },
-    withdrawals
+    withdrawals,
+    wdMap,
+    wdEtag: wdRes.etag || ''
   };
 }
 
@@ -562,6 +798,10 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
   const expiresMs = order.expires_at ? Date.parse(order.expires_at) : (existing.expiresAt || createdMs + 15 * 60 * 1000);
   const paidMs = order.paid_at ? Date.parse(order.paid_at) : (existing.paidAt || null);
   const zeroixStatus = mapJagoStatusToZeroix(order.status);
+  const existingFee = Number(existing.fee ?? 0);
+  const resolvedBaseAmount = (existing.baseAmount !== undefined && existing.baseAmount !== null)
+    ? Number(existing.baseAmount)
+    : Math.max(0, Number(order.amount || 0) - existingFee);
 
   return {
     id: order.reference_id || existing.id || order.id,
@@ -570,8 +810,8 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
     mode: order.test ? 'test' : 'live',
     orderRef: order.description || order.reference_id || existing.orderRef || 'Tagihan Zeroix',
     channel: order.pay_method ? `Zeroix QRIS (${String(order.pay_method).toUpperCase()})` : (existing.channel || 'Zeroix QRIS'),
-    baseAmount: Number(existing.baseAmount ?? order.amount ?? 0),
-    fee: Number(existing.fee ?? 0),
+    baseAmount: resolvedBaseAmount,
+    fee: existingFee,
     uniqueCode: Number(order.unique_code ?? existing.uniqueCode ?? 0),
     totalAmount: Number(order.total ?? existing.totalAmount ?? 0),
     dynamicQris: order.qris_string || '',
@@ -616,26 +856,26 @@ async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
     return jsonResponse({ ok: true, ignored: true, event }, 200, corsHeaders);
   }
 
-  const eventKey = `${data.id}_${event}`.replace(/[.#$/[\]]/g, '_');
+  const eventKey = sanitizeRtdbKey(`${data.id}_${event}`);
   const seenRes = await rtdbRequest(env, `qris_webhook_events/${encodeURIComponent(eventKey)}`);
   if (seenRes.ok && seenRes.data) {
     return jsonResponse({ ok: true, duplicate: true }, 200, corsHeaders);
   }
 
   let uid = String(data.metadata?.merchantUid || '').trim();
-  let invoiceKey = String(data.metadata?.invoiceKey || data.reference_id || data.id).trim();
+  let rawInvoiceKey = String(data.metadata?.invoiceKey || data.reference_id || data.id).trim();
+  const safeOrderId = sanitizeRtdbKey(data.id);
 
   if (!uid) {
-    const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(data.id)}`);
+    const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(safeOrderId)}`);
     if (idxRes.ok && idxRes.data) {
       uid = idxRes.data.uid || '';
-      invoiceKey = idxRes.data.invoiceKey || invoiceKey;
+      rawInvoiceKey = idxRes.data.invoiceKey || rawInvoiceKey;
     }
   }
 
-  if (uid && invoiceKey) {
-    const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`);
-    const existing = (curRes.ok && curRes.data) ? curRes.data : {};
+  if (uid && rawInvoiceKey) {
+    const { invoiceKey, existing } = await findExistingInvoice(env, uid, rawInvoiceKey, data.id);
     const mapped = normalizeJagoOrderToInvoice(data, existing);
     await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`, {
       method: 'PUT',
@@ -643,25 +883,14 @@ async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
     });
 
     if (mapped.status === 'PAID') {
-      const profileRes = await rtdbRequest(env, `merchant_bot_profiles/${encodeURIComponent(uid)}`);
-      const cbUrl = String(profileRes?.data?.callbackUrl || '').trim();
-      if (/^https?:\/\/.+/i.test(cbUrl)) {
-        const forwardPromise = fetch(cbUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Zeroix-Event': 'invoice.paid' },
-          body: JSON.stringify({
-            event: 'invoice.paid',
-            invoiceId: mapped.id,
-            gatewayOrderId: mapped.gatewayOrderId,
-            totalAmount: mapped.totalAmount,
-            status: 'PAID',
-            paidAt: mapped.paidAt
-          })
-        }).catch(() => {});
-        if (ctx && typeof ctx.waitUntil === 'function') {
-          ctx.waitUntil(forwardPromise);
-        }
-      }
+      await recordLiveEarningIfPaid(env, uid, mapped);
+      await forwardMerchantCallback(env, uid, 'invoice.paid', {
+        invoiceId: mapped.id,
+        gatewayOrderId: mapped.gatewayOrderId,
+        totalAmount: mapped.totalAmount,
+        status: 'PAID',
+        paidAt: mapped.paidAt
+      }, ctx);
     }
   }
 
@@ -722,7 +951,8 @@ async function handleCustomQrisListener(request, env, corsHeaders) {
     }, 200, corsHeaders);
   }
 
-  const [invoiceKey, matchedInv] = matchedEntry;
+  const [rawInvoiceKey, matchedInv] = matchedEntry;
+  const invoiceKey = sanitizeRtdbKey(rawInvoiceKey);
   const paidAt = Date.now();
   const patchRes = await rtdbRequest(
     env,
@@ -737,14 +967,282 @@ async function handleCustomQrisListener(request, env, corsHeaders) {
     return jsonResponse({ ok: false, error: `Gagal memperbarui status invoice (HTTP ${patchRes.status}).` }, 502, corsHeaders);
   }
 
+  const paidInvoice = {
+    ...matchedInv,
+    id: matchedInv.id || invoiceKey,
+    status: 'PAID',
+    paidAt,
+    paidByListener: sender
+  };
+  await recordLiveEarningIfPaid(env, merchantUid, paidInvoice);
+
   return jsonResponse({
     ok: true,
     matched: true,
-    invoiceId: matchedInv.id || invoiceKey,
+    invoiceId: paidInvoice.id,
     amount,
     status: 'PAID',
     paidAt
   }, 200, corsHeaders);
+}
+
+async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
+  const googleCaller = await verifyFirebaseCaller(request, env);
+  if (googleCaller.email !== ADMIN_EMAIL) {
+    return jsonResponse({ ok: false, error: 'Akses ditolak. Khusus Administrator Utama.' }, 403, corsHeaders);
+  }
+
+  if (request.method === 'GET' && subPath === '/admin/withdrawals') {
+    const allRes = await rtdbRequest(env, 'withdrawals', {}, googleCaller.idToken);
+    if (!allRes.ok) {
+      return jsonResponse({ ok: false, error: `Gagal membaca data penarikan (HTTP ${allRes.status}).` }, 502, corsHeaders);
+    }
+    const flattened = [];
+    const rootMap = (allRes.data && typeof allRes.data === 'object') ? allRes.data : {};
+    Object.entries(rootMap).forEach(([uidKey, userMap]) => {
+      if (!userMap || typeof userMap !== 'object') return;
+      Object.values(userMap).forEach((w) => {
+        if (w && w.id) {
+          flattened.push({ ...w, uid: w.uid || uidKey });
+        }
+      });
+    });
+    flattened.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    return jsonResponse({ ok: true, withdrawals: flattened }, 200, corsHeaders);
+  }
+
+  const adminWdMatch = subPath.match(/^\/admin\/withdrawals\/([^/]+)\/([^/]+)$/);
+  if (request.method === 'POST' && adminWdMatch) {
+    const targetUid = safeDecodeUriSegment(adminWdMatch[1]);
+    const wdId = safeDecodeUriSegment(adminWdMatch[2]);
+    if (!isValidRtdbSegment(targetUid) || !isValidWithdrawalId(wdId)) {
+      return jsonResponse({ ok: false, error: 'Parameter penarikan tidak valid.' }, 400, corsHeaders);
+    }
+    const body = await readJsonObject(request);
+    const action = String(body.action || '').trim().toLowerCase();
+    if (action !== 'complete' && action !== 'reject') {
+      return jsonResponse({ ok: false, error: 'Aksi admin harus "complete" atau "reject".' }, 400, corsHeaders);
+    }
+
+    const wdPath = `withdrawals/${encodeURIComponent(targetUid)}/${encodeURIComponent(wdId)}`;
+    const curRes = await rtdbRequest(env, wdPath, { etag: true }, googleCaller.idToken);
+    if (!curRes.ok && curRes.status >= 500) {
+      return jsonResponse({ ok: false, error: 'Gagal membaca data penarikan dari database.' }, 502, corsHeaders);
+    }
+    if (!curRes.ok || !curRes.data) {
+      return jsonResponse({ ok: false, error: 'Pengajuan penarikan tidak ditemukan.' }, 404, corsHeaders);
+    }
+    if (curRes.data.status !== 'PENDING') {
+      return jsonResponse({ ok: false, error: `Penarikan sudah berstatus ${curRes.data.status}.` }, 409, corsHeaders);
+    }
+
+    const now = Date.now();
+    const updated = {
+      ...curRes.data,
+      status: action === 'complete' ? 'COMPLETED' : 'REJECTED',
+      transferRef: action === 'complete' ? String(body.transferRef || '').trim().slice(0, 80) : '',
+      adminNote: String(body.adminNote || (action === 'complete' ? 'Transfer E-Wallet selesai diproses' : 'Pengajuan ditolak admin')).trim().slice(0, 160),
+      processedAt: now,
+      processedBy: googleCaller.email,
+      updatedAt: now
+    };
+    const saveRes = await rtdbRequest(
+      env,
+      wdPath,
+      { method: 'PUT', body: updated, ifMatch: curRes.etag || undefined },
+      googleCaller.idToken
+    );
+    if (saveRes.status === 412) {
+      return jsonResponse({ ok: false, error: 'Status penarikan berubah secara bersamaan, silakan muat ulang.' }, 409, corsHeaders);
+    }
+    if (!saveRes.ok) {
+      return jsonResponse({ ok: false, error: 'Gagal menyimpan pembaruan status penarikan.' }, 502, corsHeaders);
+    }
+
+    const eventName = action === 'complete' ? 'withdrawal.completed' : 'withdrawal.rejected';
+    await forwardMerchantCallback(env, targetUid, eventName, {
+      withdrawalId: updated.id,
+      uid: targetUid,
+      ewallet: updated.ewallet,
+      accountNumber: updated.accountNumber,
+      accountName: updated.accountName,
+      amount: updated.amount,
+      netAmount: updated.netAmount,
+      status: updated.status,
+      transferRef: updated.transferRef,
+      adminNote: updated.adminNote,
+      processedAt: updated.processedAt
+    }, ctx);
+
+    return jsonResponse({ ok: true, withdrawal: updated }, 200, corsHeaders);
+  }
+
+  return jsonResponse({ ok: false, error: 'Endpoint tidak ditemukan.' }, 404, corsHeaders);
+}
+
+async function handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders) {
+  if (request.method === 'GET' && subPath === '/withdrawals') {
+    const { summary, withdrawals } = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+    return jsonResponse({ ok: true, summary, withdrawals }, 200, corsHeaders);
+  }
+
+  if (request.method === 'POST' && subPath === '/withdrawals') {
+    const body = await readJsonObject(request);
+    const ewallet = normalizeEwalletCode(body.ewallet);
+    if (!ewallet || !SUPPORTED_EWALLETS.includes(ewallet)) {
+      return jsonResponse({ ok: false, error: 'Pilih E-Wallet tujuan: GoPay, DANA, ShopeePay, atau OVO.' }, 400, corsHeaders);
+    }
+    const rawPhone = validateEwalletPhone(body.accountNumber || body.phone);
+    if (!rawPhone) {
+      return jsonResponse({ ok: false, error: 'Nomor HP E-Wallet tidak valid (contoh: 081234567890).' }, 400, corsHeaders);
+    }
+    const accountName = String(body.accountName || '').trim();
+    if (accountName.length < 2 || accountName.length > 60) {
+      return jsonResponse({ ok: false, error: 'Nama pemilik akun E-Wallet harus 2 sampai 60 karakter.' }, 400, corsHeaders);
+    }
+    const amount = parseStrictPositiveInt(body.amount);
+    if (!amount || amount < MIN_WITHDRAWAL_AMOUNT || amount > 100000000) {
+      return jsonResponse({
+        ok: false,
+        error: `Nominal penarikan harus bilangan bulat antara Rp${MIN_WITHDRAWAL_AMOUNT.toLocaleString('id-ID')} sampai Rp100.000.000.`
+      }, 400, corsHeaders);
+    }
+
+    const idempotencyKey = normalizeIdempotencyKey(
+      body.idempotencyKey || body.idempotency_key || request.headers.get('Idempotency-Key')
+    );
+
+    const now = Date.now();
+    const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+    const wdId = `WD-${String(now).slice(-6)}-${randSuffix}`;
+    const record = {
+      id: wdId,
+      uid: caller.uid,
+      email: caller.email,
+      ewallet,
+      accountNumber: rawPhone,
+      accountName,
+      amount,
+      fee: 0,
+      netAmount: amount,
+      status: 'PENDING',
+      transferRef: '',
+      adminNote: 'Menunggu proses transfer E-Wallet dari Administrator Utama',
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+      createdAt: now,
+      updatedAt: now,
+      processedAt: null
+    };
+
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+      if (idempotencyKey) {
+        const existing = Object.values(ledger.wdMap).find(
+          (w) => w && w.idempotencyKey === idempotencyKey
+        );
+        if (existing) {
+          return jsonResponse({ ok: true, idempotent: true, withdrawal: existing, summary: ledger.summary }, 200, corsHeaders);
+        }
+      }
+
+      if (amount > ledger.summary.availableBalance) {
+        return jsonResponse({
+          ok: false,
+          error: `Saldo Live tersedia (Rp${ledger.summary.availableBalance.toLocaleString('id-ID')}) tidak mencukupi untuk penarikan Rp${amount.toLocaleString('id-ID')}.`
+        }, 400, corsHeaders);
+      }
+
+      const nextWdMap = { ...ledger.wdMap, [wdId]: record };
+      const saveRes = await rtdbRequest(
+        env,
+        `withdrawals/${encodeURIComponent(caller.uid)}`,
+        {
+          method: 'PUT',
+          body: nextWdMap,
+          ifMatch: ledger.wdEtag || undefined
+        },
+        caller.idToken
+      );
+
+      if (saveRes.status === 412) {
+        continue;
+      }
+      if (!saveRes.ok) {
+        return jsonResponse({ ok: false, error: 'Gagal menyimpan pengajuan penarikan ke database.' }, 502, corsHeaders);
+      }
+
+      const nextSummary = {
+        ...ledger.summary,
+        pendingWithdrawTotal: ledger.summary.pendingWithdrawTotal + amount,
+        availableBalance: Math.max(0, ledger.summary.availableBalance - amount)
+      };
+      return jsonResponse({ ok: true, withdrawal: record, summary: nextSummary }, 201, corsHeaders);
+    }
+
+    return jsonResponse({
+      ok: false,
+      error: 'Permintaan penarikan bersamaan terdeteksi, silakan coba lagi.'
+    }, 409, corsHeaders);
+  }
+
+  const wdCancelMatch = subPath.match(/^\/withdrawals\/([^/]+)\/cancel$/);
+  if (request.method === 'POST' && wdCancelMatch) {
+    const wdId = safeDecodeUriSegment(wdCancelMatch[1]);
+    if (!isValidWithdrawalId(wdId)) {
+      return jsonResponse({ ok: false, error: 'ID penarikan tidak valid.' }, 400, corsHeaders);
+    }
+    const wdPath = `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(wdId)}`;
+    const curRes = await rtdbRequest(env, wdPath, { etag: true }, caller.idToken);
+    if (!curRes.ok && curRes.status >= 500) {
+      return jsonResponse({ ok: false, error: 'Gagal membaca data penarikan dari database.' }, 502, corsHeaders);
+    }
+    if (!curRes.ok || !curRes.data) {
+      return jsonResponse({ ok: false, error: 'Data penarikan tidak ditemukan.' }, 404, corsHeaders);
+    }
+    if (curRes.data.status !== 'PENDING') {
+      return jsonResponse({ ok: false, error: `Penarikan berstatus ${curRes.data.status} tidak bisa dibatalkan.` }, 409, corsHeaders);
+    }
+    const updated = {
+      ...curRes.data,
+      status: 'CANCELLED',
+      adminNote: 'Dibatalkan oleh merchant',
+      updatedAt: Date.now()
+    };
+    const saveRes = await rtdbRequest(
+      env,
+      wdPath,
+      { method: 'PUT', body: updated, ifMatch: curRes.etag || undefined },
+      caller.idToken
+    );
+    if (saveRes.status === 412) {
+      return jsonResponse({ ok: false, error: 'Status penarikan berubah secara bersamaan, silakan muat ulang.' }, 409, corsHeaders);
+    }
+    if (!saveRes.ok) {
+      return jsonResponse({ ok: false, error: 'Gagal menyimpan pembatalan penarikan.' }, 502, corsHeaders);
+    }
+    const nextLedger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+    return jsonResponse({ ok: true, withdrawal: updated, summary: nextLedger.summary }, 200, corsHeaders);
+  }
+
+  const wdGetMatch = subPath.match(/^\/withdrawals\/([^/]+)$/);
+  if (request.method === 'GET' && wdGetMatch) {
+    const wdId = safeDecodeUriSegment(wdGetMatch[1]);
+    if (!isValidWithdrawalId(wdId)) {
+      return jsonResponse({ ok: false, error: 'ID penarikan tidak valid.' }, 400, corsHeaders);
+    }
+    const wdPath = `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(wdId)}`;
+    const curRes = await rtdbRequest(env, wdPath, {}, caller.idToken);
+    if (!curRes.ok && curRes.status >= 500) {
+      return jsonResponse({ ok: false, error: 'Gagal membaca data penarikan dari database.' }, 502, corsHeaders);
+    }
+    if (!curRes.ok || !curRes.data) {
+      return jsonResponse({ ok: false, error: 'Data penarikan tidak ditemukan.' }, 404, corsHeaders);
+    }
+    const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+    return jsonResponse({ ok: true, withdrawal: curRes.data, summary: ledger.summary }, 200, corsHeaders);
+  }
+
+  return null;
 }
 
 export default {
@@ -895,11 +1393,13 @@ export default {
           }
 
           if (request.method === 'POST' && subPath === '/bot-key/callback') {
-            const body = await request.json().catch(() => ({}));
-            const callbackUrl = String(body.callbackUrl || '').trim().slice(0, 260);
-            if (callbackUrl && !/^https?:\/\/.+/i.test(callbackUrl)) {
-              return jsonResponse({ ok: false, error: 'URL callback harus diawali http:// atau https://.' }, 400, corsHeaders);
+            const body = await readJsonObject(request);
+            const rawCbUrl = String(body.callbackUrl || '').trim();
+            const cbCheck = validateSafeCallbackUrl(rawCbUrl);
+            if (!cbCheck.ok) {
+              return jsonResponse({ ok: false, error: cbCheck.error }, 400, corsHeaders);
             }
+            const callbackUrl = cbCheck.url;
             const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
             const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
             await rtdbRequest(env, profilePath, {
@@ -943,160 +1443,15 @@ export default {
 
         // Administrator Utama: daftar & proses penarikan saldo merchant
         if (subPath === '/admin/withdrawals' || /^\/admin\/withdrawals\/[^/]+\/[^/]+$/.test(subPath)) {
-          const googleCaller = await verifyFirebaseCaller(request, env);
-          if (googleCaller.email !== ADMIN_EMAIL) {
-            return jsonResponse({ ok: false, error: 'Akses ditolak. Khusus Administrator Utama.' }, 403, corsHeaders);
-          }
-
-          if (request.method === 'GET' && subPath === '/admin/withdrawals') {
-            const allRes = await rtdbRequest(env, 'withdrawals', {}, googleCaller.idToken);
-            if (!allRes.ok) {
-              return jsonResponse({ ok: false, error: `Gagal membaca data penarikan (HTTP ${allRes.status}).` }, 502, corsHeaders);
-            }
-            const flattened = [];
-            const rootMap = (allRes.data && typeof allRes.data === 'object') ? allRes.data : {};
-            Object.entries(rootMap).forEach(([uidKey, userMap]) => {
-              if (!userMap || typeof userMap !== 'object') return;
-              Object.values(userMap).forEach((w) => {
-                if (w && w.id) {
-                  flattened.push({ ...w, uid: w.uid || uidKey });
-                }
-              });
-            });
-            flattened.sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
-            return jsonResponse({ ok: true, withdrawals: flattened }, 200, corsHeaders);
-          }
-
-          const adminWdMatch = subPath.match(/^\/admin\/withdrawals\/([^/]+)\/([^/]+)$/);
-          if (request.method === 'POST' && adminWdMatch) {
-            const targetUid = decodeURIComponent(adminWdMatch[1]);
-            const wdId = decodeURIComponent(adminWdMatch[2]);
-            const body = await request.json().catch(() => ({}));
-            const action = String(body.action || '').trim().toLowerCase();
-            if (action !== 'complete' && action !== 'reject') {
-              return jsonResponse({ ok: false, error: 'Aksi admin harus "complete" atau "reject".' }, 400, corsHeaders);
-            }
-
-            const wdPath = `withdrawals/${encodeURIComponent(targetUid)}/${encodeURIComponent(wdId)}`;
-            const curRes = await rtdbRequest(env, wdPath, {}, googleCaller.idToken);
-            if (!curRes.ok || !curRes.data) {
-              return jsonResponse({ ok: false, error: 'Pengajuan penarikan tidak ditemukan.' }, 404, corsHeaders);
-            }
-            if (curRes.data.status !== 'PENDING') {
-              return jsonResponse({ ok: false, error: `Penarikan sudah berstatus ${curRes.data.status}.` }, 409, corsHeaders);
-            }
-
-            const now = Date.now();
-            const updated = {
-              ...curRes.data,
-              status: action === 'complete' ? 'COMPLETED' : 'REJECTED',
-              transferRef: action === 'complete' ? String(body.transferRef || '').trim().slice(0, 80) : '',
-              adminNote: String(body.adminNote || (action === 'complete' ? 'Transfer E-Wallet selesai diproses' : 'Pengajuan ditolak admin')).trim().slice(0, 160),
-              processedAt: now,
-              processedBy: googleCaller.email,
-              updatedAt: now
-            };
-            const saveRes = await rtdbRequest(env, wdPath, { method: 'PUT', body: updated }, googleCaller.idToken);
-            if (!saveRes.ok) {
-              return jsonResponse({ ok: false, error: 'Gagal menyimpan pembaruan status penarikan.' }, 502, corsHeaders);
-            }
-            return jsonResponse({ ok: true, withdrawal: updated }, 200, corsHeaders);
-          }
+          return await handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx);
         }
 
         const caller = await verifyMerchantCaller(request, env);
 
         // Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) - Merchant & Bot
-        if (request.method === 'GET' && subPath === '/withdrawals') {
-          const data = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
-          return jsonResponse({ ok: true, ...data }, 200, corsHeaders);
-        }
-
-        if (request.method === 'POST' && subPath === '/withdrawals') {
-          const body = await request.json().catch(() => ({}));
-          const ewallet = normalizeEwalletCode(body.ewallet);
-          if (!ewallet || !SUPPORTED_EWALLETS.includes(ewallet)) {
-            return jsonResponse({ ok: false, error: 'Pilih E-Wallet tujuan: GoPay, DANA, ShopeePay, atau OVO.' }, 400, corsHeaders);
-          }
-          const rawPhone = String(body.accountNumber || body.phone || '').replace(/[^0-9]/g, '');
-          if (rawPhone.length < 9 || rawPhone.length > 15 || !(rawPhone.startsWith('08') || rawPhone.startsWith('628'))) {
-            return jsonResponse({ ok: false, error: 'Nomor HP E-Wallet tidak valid (contoh: 081234567890).' }, 400, corsHeaders);
-          }
-          const accountName = String(body.accountName || '').trim().slice(0, 60);
-          if (accountName.length < 2) {
-            return jsonResponse({ ok: false, error: 'Nama pemilik akun E-Wallet minimal 2 karakter.' }, 400, corsHeaders);
-          }
-          const amount = parseInt(body.amount, 10);
-          if (Number.isNaN(amount) || amount < MIN_WITHDRAWAL_AMOUNT) {
-            return jsonResponse({ ok: false, error: `Nominal penarikan minimal Rp${MIN_WITHDRAWAL_AMOUNT.toLocaleString('id-ID')}.` }, 400, corsHeaders);
-          }
-
-          const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
-          if (amount > ledger.summary.availableBalance) {
-            return jsonResponse({
-              ok: false,
-              error: `Saldo Live tersedia (Rp${ledger.summary.availableBalance.toLocaleString('id-ID')}) tidak mencukupi untuk penarikan Rp${amount.toLocaleString('id-ID')}.`
-            }, 400, corsHeaders);
-          }
-
-          const now = Date.now();
-          const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
-          const wdId = `WD-${String(now).slice(-6)}-${randSuffix}`;
-          const record = {
-            id: wdId,
-            uid: caller.uid,
-            email: caller.email,
-            ewallet,
-            accountNumber: rawPhone,
-            accountName,
-            amount,
-            fee: 0,
-            netAmount: amount,
-            status: 'PENDING',
-            transferRef: '',
-            adminNote: 'Menunggu proses transfer E-Wallet dari Administrator Utama',
-            createdAt: now,
-            updatedAt: now,
-            processedAt: null
-          };
-
-          const saveRes = await rtdbRequest(
-            env,
-            `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(wdId)}`,
-            { method: 'PUT', body: record },
-            caller.idToken
-          );
-          if (!saveRes.ok) {
-            return jsonResponse({ ok: false, error: 'Gagal menyimpan pengajuan penarikan ke database.' }, 502, corsHeaders);
-          }
-          const nextSummary = {
-            ...ledger.summary,
-            pendingWithdrawTotal: ledger.summary.pendingWithdrawTotal + amount,
-            availableBalance: Math.max(0, ledger.summary.availableBalance - amount)
-          };
-          return jsonResponse({ ok: true, withdrawal: record, summary: nextSummary }, 201, corsHeaders);
-        }
-
-        const wdCancelMatch = subPath.match(/^\/withdrawals\/([^/]+)\/cancel$/);
-        if (request.method === 'POST' && wdCancelMatch) {
-          const wdId = decodeURIComponent(wdCancelMatch[1]);
-          const wdPath = `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(wdId)}`;
-          const curRes = await rtdbRequest(env, wdPath, {}, caller.idToken);
-          if (!curRes.ok || !curRes.data) {
-            return jsonResponse({ ok: false, error: 'Data penarikan tidak ditemukan.' }, 404, corsHeaders);
-          }
-          if (curRes.data.status !== 'PENDING') {
-            return jsonResponse({ ok: false, error: `Penarikan berstatus ${curRes.data.status} tidak bisa dibatalkan.` }, 409, corsHeaders);
-          }
-          const updated = {
-            ...curRes.data,
-            status: 'CANCELLED',
-            adminNote: 'Dibatalkan oleh merchant',
-            updatedAt: Date.now()
-          };
-          await rtdbRequest(env, wdPath, { method: 'PUT', body: updated }, caller.idToken);
-          const nextLedger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
-          return jsonResponse({ ok: true, withdrawal: updated, summary: nextLedger.summary }, 200, corsHeaders);
+        if (subPath === '/withdrawals' || subPath.startsWith('/withdrawals/')) {
+          const wdResponse = await handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders);
+          if (wdResponse) return wdResponse;
         }
 
         // GET /gateway/me?mode=test|live
@@ -1152,7 +1507,7 @@ export default {
             metadata: {
               merchantUid: caller.uid,
               merchantEmail: caller.email,
-              invoiceKey: safeRef
+              invoiceKey: sanitizeRtdbKey(safeRef)
             }
           };
           const reqExpiry = serverBilling.expiryMinutes || (body.expires_in ? Math.min(1440, Math.max(1, parseInt(body.expires_in, 10) || 15)) : null);
@@ -1182,17 +1537,19 @@ export default {
             baseAmount,
             fee
           });
-          const invoiceKey = invoice.id;
+          const invoiceKey = sanitizeRtdbKey(invoice.id);
+          const safeOrderId = sanitizeRtdbKey(jJson.data.id || invoice.id);
 
           await Promise.all([
             rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
               method: 'PUT',
               body: invoice
             }, caller.idToken),
-            rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(jJson.data.id)}`, {
+            rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(safeOrderId)}`, {
               method: 'PUT',
               body: { uid: caller.uid, invoiceKey }
-            }, caller.idToken)
+            }, caller.idToken),
+            recordLiveEarningIfPaid(env, caller.uid, invoice, caller.idToken)
           ]);
 
           return jsonResponse({ ok: true, mode, invoice }, jRes.status, corsHeaders);
@@ -1212,10 +1569,16 @@ export default {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal simulasi order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
           }
 
-          const invKey = jJson.data.reference_id || orderId;
-          const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {}, caller.idToken);
-          const mapped = normalizeJagoOrderToInvoice(jJson.data, curRes.data || {});
-          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
+          const rawInvKey = jJson.data.reference_id || orderId;
+          const { invoiceKey, existing } = await findExistingInvoice(
+            env,
+            caller.uid,
+            rawInvKey,
+            jJson.data.id || orderId,
+            caller.idToken
+          );
+          const mapped = normalizeJagoOrderToInvoice(jJson.data, existing);
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
             method: 'PUT',
             body: mapped
           }, caller.idToken);
@@ -1237,10 +1600,16 @@ export default {
           if (!jRes.ok || !jJson?.data) {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal membatalkan order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
           }
-          const invKey = jJson.data.reference_id || orderId;
-          const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {}, caller.idToken);
-          const mapped = normalizeJagoOrderToInvoice(jJson.data, curRes.data || {});
-          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
+          const rawInvKey = jJson.data.reference_id || orderId;
+          const { invoiceKey, existing } = await findExistingInvoice(
+            env,
+            caller.uid,
+            rawInvKey,
+            jJson.data.id || orderId,
+            caller.idToken
+          );
+          const mapped = normalizeJagoOrderToInvoice(jJson.data, existing);
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
             method: 'PUT',
             body: mapped
           }, caller.idToken);
@@ -1262,13 +1631,20 @@ export default {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal memeriksa order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
           }
 
-          const invKey = jJson.data.reference_id || orderId;
-          const curRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {}, caller.idToken);
-          const mapped = normalizeJagoOrderToInvoice(jJson.data, curRes.data || {});
-          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invKey)}`, {
+          const rawInvKey = jJson.data.reference_id || orderId;
+          const { invoiceKey, existing } = await findExistingInvoice(
+            env,
+            caller.uid,
+            rawInvKey,
+            jJson.data.id || orderId,
+            caller.idToken
+          );
+          const mapped = normalizeJagoOrderToInvoice(jJson.data, existing);
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
             method: 'PUT',
             body: mapped
           }, caller.idToken);
+          await recordLiveEarningIfPaid(env, caller.uid, mapped, caller.idToken);
 
           return jsonResponse({ ok: true, invoice: mapped }, 200, corsHeaders);
         }
@@ -1282,4 +1658,15 @@ export default {
       return jsonResponse({ ok: false, error: 'Kesalahan internal Cloudflare Worker.' }, 500, corsHeaders);
     }
   }
+};
+
+export {
+  sanitizeRtdbKey,
+  parseStrictPositiveInt,
+  validateEwalletPhone,
+  normalizeEwalletCode,
+  computeMerchantBalanceAndWithdrawals,
+  rtdbRequest,
+  normalizeJagoOrderToInvoice,
+  validateSafeCallbackUrl
 };

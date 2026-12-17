@@ -1,0 +1,761 @@
+import test, { beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import worker, {
+  sanitizeRtdbKey,
+  parseStrictPositiveInt,
+  validateEwalletPhone,
+  normalizeEwalletCode,
+  computeMerchantBalanceAndWithdrawals,
+  rtdbRequest,
+  normalizeJagoOrderToInvoice,
+  validateSafeCallbackUrl
+} from '../cloudflare-worker/worker.js';
+
+const RTDB_ORIGIN = 'https://mock-rtdb.firebaseio.com';
+const CALLBACK_URL = 'https://merchant-bot.example.com/webhook';
+const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
+
+function createRtdbSimulator() {
+  const store = {};
+  const callbacks = [];
+  let rev = 1;
+  let hook = null;
+
+  function getPathParts(pathname) {
+    const clean = pathname.replace(/^\/+/, '').replace(/\.json$/, '');
+    if (!clean) return [];
+    return clean.split('/').map((p) => decodeURIComponent(p));
+  }
+
+  function getNode(parts) {
+    let cur = store;
+    for (const part of parts) {
+      if (cur === null || typeof cur !== 'object' || !(part in cur)) {
+        return undefined;
+      }
+      cur = cur[part];
+    }
+    return cur === undefined ? undefined : structuredClone(cur);
+  }
+
+  function setNode(parts, value) {
+    if (parts.length === 0) return;
+    let cur = store;
+    for (let i = 0; i < parts.length - 1; i += 1) {
+      const part = parts[i];
+      if (!cur[part] || typeof cur[part] !== 'object') {
+        cur[part] = {};
+      }
+      cur = cur[part];
+    }
+    const leaf = parts[parts.length - 1];
+    if (value === null || value === undefined) {
+      delete cur[leaf];
+    } else {
+      cur[leaf] = structuredClone(value);
+    }
+    rev += 1;
+  }
+
+  function patchNode(parts, patchObj) {
+    const existing = getNode(parts);
+    const base = existing && typeof existing === 'object' ? existing : {};
+    setNode(parts, { ...base, ...patchObj });
+  }
+
+  function computeEtag(parts) {
+    const val = getNode(parts);
+    if (val === undefined || val === null) return 'null_etag';
+    const json = JSON.stringify(val);
+    let hash = 2166136261;
+    for (let i = 0; i < json.length; i += 1) {
+      hash ^= json.charCodeAt(i);
+      hash = Math.imul(hash, 16777619);
+    }
+    return `etag_${(hash >>> 0).toString(16)}`;
+  }
+
+  function jsonRes(body, status = 200, headers = {}) {
+    return new Response(JSON.stringify(body), {
+      status,
+      headers: { 'Content-Type': 'application/json', ...headers }
+    });
+  }
+
+  async function mockFetch(input, init = {}) {
+    const urlStr = typeof input === 'string' ? input : input.url;
+    const url = new URL(urlStr);
+    const method = String(init.method || 'GET').toUpperCase();
+    const headers = new Headers(init.headers || {});
+    const bodyText = typeof init.body === 'string' ? init.body : undefined;
+    const parsedBody = bodyText ? JSON.parse(bodyText) : undefined;
+
+    if (hook) {
+      const override = await hook({ url, method, headers, body: parsedBody, store, computeEtag, getNode, setNode });
+      if (override) return override;
+    }
+
+    if (url.origin === 'https://identitytoolkit.googleapis.com') {
+      const token = parsedBody?.idToken || '';
+      if (token === 'admin-token') {
+        return jsonRes({ users: [{ localId: 'admin-uid', email: ADMIN_EMAIL }] });
+      }
+      if (token === 'merchant-token') {
+        return jsonRes({ users: [{ localId: 'merchant-1', email: 'merchant1@example.com' }] });
+      }
+      if (token === 'other-token') {
+        return jsonRes({ users: [{ localId: 'merchant-2', email: 'merchant2@example.com' }] });
+      }
+      return jsonRes({ error: { message: 'INVALID_ID_TOKEN' } }, 400);
+    }
+
+    if (url.origin === 'https://jagobayar.id') {
+      if (method === 'POST' && url.pathname === '/api/v1/orders') {
+        return jsonRes({
+          data: {
+            id: 'jb_ord.900#1',
+            reference_id: parsedBody.reference_id,
+            description: parsedBody.description,
+            amount: parsedBody.amount,
+            unique_code: 17,
+            total: Number(parsedBody.amount) + 17,
+            qris_string: '000201010212MOCKQRIS',
+            pay_method: 'qris',
+            status: 'pending',
+            test: false,
+            created_at: '2026-12-17T10:00:00.000Z',
+            expires_at: '2026-12-17T10:15:00.000Z'
+          }
+        }, 201);
+      }
+      if (method === 'GET' && url.pathname.startsWith('/api/v1/orders/')) {
+        const orderId = decodeURIComponent(url.pathname.split('/').pop());
+        return jsonRes({
+          data: {
+            id: 'jb_ord_get_1',
+            reference_id: orderId,
+            amount: 50500,
+            unique_code: 10,
+            total: 50510,
+            status: 'paid',
+            test: false,
+            paid_at: '2026-12-17T10:05:00.000Z'
+          }
+        }, 200);
+      }
+      return jsonRes({ error: 'Not found' }, 404);
+    }
+
+    if (urlStr === CALLBACK_URL) {
+      callbacks.push({
+        url: urlStr,
+        event: headers.get('X-Zeroix-Event'),
+        body: parsedBody
+      });
+      return jsonRes({ received: true }, 200);
+    }
+
+    if (url.origin === RTDB_ORIGIN) {
+      if (url.pathname.includes('..') || /[.#$[\]]/.test(url.pathname.replace(/\.json$/, ''))) {
+        return jsonRes({ error: 'Invalid path' }, 400);
+      }
+
+      const parts = getPathParts(url.pathname);
+      const currentEtag = computeEtag(parts);
+
+      if (method === 'GET') {
+        const data = getNode(parts);
+        const resHeaders = {};
+        if (headers.get('X-Firebase-ETag') === 'true') {
+          resHeaders.ETag = currentEtag;
+        }
+        return jsonRes(data === undefined ? null : data, 200, resHeaders);
+      }
+
+      const ifMatch = headers.get('If-Match');
+      if (ifMatch && ifMatch !== currentEtag) {
+        return jsonRes({ error: 'ETag mismatch' }, 412, { ETag: currentEtag });
+      }
+
+      if (method === 'PUT') {
+        setNode(parts, parsedBody);
+        return jsonRes(parsedBody, 200, { ETag: computeEtag(parts) });
+      }
+
+      if (method === 'PATCH') {
+        patchNode(parts, parsedBody);
+        return jsonRes(parsedBody, 200, { ETag: computeEtag(parts) });
+      }
+
+      if (method === 'DELETE') {
+        setNode(parts, null);
+        return jsonRes(null, 200);
+      }
+    }
+
+    return jsonRes({ error: `Unexpected fetch: ${method} ${urlStr}` }, 500);
+  }
+
+  return {
+    store,
+    callbacks,
+    mockFetch,
+    setHook(fn) {
+      hook = fn;
+    },
+    seed(path, value) {
+      setNode(path.split('/').filter(Boolean), value);
+    },
+    get(path) {
+      return getNode(path.split('/').filter(Boolean));
+    },
+    getRev() {
+      return rev;
+    }
+  };
+}
+
+function makeEnv(overrides = {}) {
+  return {
+    FIREBASE_API_KEY: 'mock-fb-key',
+    FIREBASE_AUTH_DOMAIN: 'mock.firebaseapp.com',
+    FIREBASE_DATABASE_URL: RTDB_ORIGIN,
+    FIREBASE_PROJECT_ID: 'mock-proj',
+    FIREBASE_APP_ID: '1:123:web:abc',
+    FIREBASE_RTDB_SECRET: 'mock-rtdb-secret',
+    JAGOBAYAR_KEY_LIVE: 'jb_live_secret',
+    JAGOBAYAR_KEY_TEST: 'jb_test_secret',
+    JAGOBAYAR_WEBHOOK_SECRET: 'wh_secret_123',
+    QRIS_LISTENER_SECRET: 'listener_secret_123',
+    ...overrides
+  };
+}
+
+async function signWebhook(payloadObj, secret) {
+  const raw = new TextEncoder().encode(JSON.stringify(payloadObj));
+  const key = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sig = await crypto.subtle.sign('HMAC', key, raw);
+  return Array.from(new Uint8Array(sig), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function makeCtx() {
+  const pending = [];
+  return {
+    waitUntil(p) {
+      pending.push(p);
+    },
+    async flush() {
+      await Promise.all(pending);
+    }
+  };
+}
+
+let sim;
+let originalFetch;
+
+beforeEach(() => {
+  sim = createRtdbSimulator();
+  originalFetch = globalThis.fetch;
+  globalThis.fetch = sim.mockFetch;
+});
+
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+test('1. Validation & sanitization helpers handle edge cases cleanly', () => {
+  assert.equal(sanitizeRtdbKey('ORD.2026#1$a[0]/x'), 'ORD_2026_1_a_0__x');
+  assert.equal(sanitizeRtdbKey('   '), 'item');
+  assert.equal(sanitizeRtdbKey('  inv.1  '), 'inv_1');
+
+  assert.equal(parseStrictPositiveInt(50000), 50000);
+  assert.equal(parseStrictPositiveInt('50000'), 50000);
+  assert.equal(parseStrictPositiveInt(' 10000 '), 10000);
+  assert.equal(parseStrictPositiveInt('50000abc'), null);
+  assert.equal(parseStrictPositiveInt(50000.5), null);
+  assert.equal(parseStrictPositiveInt('50000.5'), null);
+  assert.equal(parseStrictPositiveInt(0), null);
+  assert.equal(parseStrictPositiveInt(-10000), null);
+  assert.equal(parseStrictPositiveInt(NaN), null);
+  assert.equal(parseStrictPositiveInt('1e5'), null);
+
+  assert.equal(validateEwalletPhone('0812-3456-7890'), '081234567890');
+  assert.equal(validateEwalletPhone('0812345678'), '0812345678');
+  assert.equal(validateEwalletPhone('081234567'), '');
+  assert.equal(validateEwalletPhone('62812345678'), '62812345678');
+  assert.equal(validateEwalletPhone('6281234567'), '');
+  assert.equal(validateEwalletPhone('071234567890'), '');
+  assert.equal(validateEwalletPhone('0812345678901234'), '');
+
+  assert.equal(normalizeEwalletCode('shopee'), 'SHOPEEPAY');
+  assert.equal(normalizeEwalletCode('Go-Pay'), 'GOPAY');
+
+  const mapped = normalizeJagoOrderToInvoice(
+    { id: 'jb-1', amount: 50500, total: 50512, status: 'paid', test: false },
+    { fee: 500 }
+  );
+  assert.equal(mapped.baseAmount, 50000);
+  assert.equal(mapped.fee, 500);
+});
+
+test('2. computeMerchantBalanceAndWithdrawals computes ledger, deduplicates, and fails closed', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV.1', status: 'PAID', mode: 'live', baseAmount: 100000 },
+    INV_2: { id: 'INV-2', status: 'PAID', mode: 'test', baseAmount: 500000 },
+    INV_3: { id: 'INV-3', status: 'PENDING', mode: 'live', baseAmount: 80000 }
+  });
+  sim.seed('merchant_live_earnings/merchant-1', {
+    INV_1: { id: 'INV.1', mode: 'live', baseAmount: 100000 },
+    INV_ARCHIVED: { id: 'INV-ARCHIVED', mode: 'live', baseAmount: 40000 }
+  });
+  sim.seed('withdrawals/merchant-1', {
+    W1: { id: 'W1', status: 'PENDING', amount: 30000, createdAt: 100 },
+    W2: { id: 'W2', status: 'COMPLETED', amount: 25000, createdAt: 200 },
+    W3: { id: 'W3', status: 'REJECTED', amount: 50000, createdAt: 300 },
+    W4: { id: 'W4', status: 'CANCELLED', amount: 60000, createdAt: 400 }
+  });
+
+  const result = await computeMerchantBalanceAndWithdrawals('merchant-1', env);
+  assert.equal(result.summary.totalLivePaidNet, 140000);
+  assert.equal(result.summary.totalSandboxPaid, 500000);
+  assert.equal(result.summary.pendingWithdrawTotal, 30000);
+  assert.equal(result.summary.completedWithdrawTotal, 25000);
+  assert.equal(result.summary.availableBalance, 85000);
+  assert.equal(result.withdrawals.length, 4);
+  assert.ok(result.wdEtag);
+
+  sim.setHook(({ url }) => {
+    if (url.pathname.includes('/qris_invoices/')) {
+      return new Response(JSON.stringify({ error: 'Unavailable' }), { status: 503 });
+    }
+    return null;
+  });
+  await assert.rejects(
+    () => computeMerchantBalanceAndWithdrawals('merchant-1', env),
+    (err) => err && err.status === 502
+  );
+
+  sim.setHook(({ url }) => {
+    if (url.pathname.includes('/merchant_live_earnings/')) {
+      return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 403 });
+    }
+    return null;
+  });
+  const legacyRes = await computeMerchantBalanceAndWithdrawals('merchant-1', env);
+  assert.equal(legacyRes.summary.totalLivePaidNet, 100000);
+});
+
+test('3. Concurrent POST /gateway/withdrawals prevents double-spend via ETag optimistic locking', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV-1', status: 'PAID', mode: 'live', baseAmount: 50000 }
+  });
+
+  const payload = {
+    ewallet: 'DANA',
+    accountNumber: '081234567890',
+    accountName: 'Budi Santoso',
+    amount: 50000
+  };
+
+  const makeReq = () => new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload)
+  });
+
+  const [resA, resB] = await Promise.all([
+    worker.fetch(makeReq(), env, makeCtx()),
+    worker.fetch(makeReq(), env, makeCtx())
+  ]);
+  const [jsonA, jsonB] = await Promise.all([resA.json(), resB.json()]);
+
+  const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [201, 400]);
+
+  const savedWds = Object.values(sim.get('withdrawals/merchant-1') || {});
+  assert.equal(savedWds.length, 1);
+  assert.equal(savedWds[0].amount, 50000);
+  const successBody = resA.status === 201 ? jsonA : jsonB;
+  assert.equal(successBody.summary.availableBalance, 0);
+
+  let putAttempts = 0;
+  sim.seed('qris_invoices/merchant-1', {
+    INV_2: { id: 'INV-2', status: 'PAID', mode: 'live', baseAmount: 100000 }
+  });
+  sim.setHook(({ url, method }) => {
+    if (method === 'PUT' && url.pathname === '/withdrawals/merchant-1.json') {
+      putAttempts += 1;
+      return new Response(JSON.stringify({ error: 'ETag mismatch' }), { status: 412 });
+    }
+    return null;
+  });
+
+  const conflictRes = await worker.fetch(makeReq(), env, makeCtx());
+  assert.equal(conflictRes.status, 409);
+  assert.equal(putAttempts, 3);
+});
+
+test('4. POST /gateway/withdrawals idempotencyKey returns 200 without creating duplicates', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV-1', status: 'PAID', mode: 'live', baseAmount: 100000 }
+  });
+
+  const req1 = new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json',
+      'Idempotency-Key': 'wd-idem-key-001'
+    },
+    body: JSON.stringify({
+      ewallet: 'GOPAY',
+      accountNumber: '081234567890',
+      accountName: 'Siti Aminah',
+      amount: 40000
+    })
+  });
+  const res1 = await worker.fetch(req1, env, makeCtx());
+  assert.equal(res1.status, 201);
+  const body1 = await res1.json();
+
+  const req2 = new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      ewallet: 'GOPAY',
+      accountNumber: '081234567890',
+      accountName: 'Siti Aminah',
+      amount: 40000,
+      idempotencyKey: 'wd-idem-key-001'
+    })
+  });
+  const res2 = await worker.fetch(req2, env, makeCtx());
+  assert.equal(res2.status, 200);
+  const body2 = await res2.json();
+  assert.equal(body2.idempotent, true);
+  assert.equal(body2.withdrawal.id, body1.withdrawal.id);
+  assert.equal(Object.keys(sim.get('withdrawals/merchant-1') || {}).length, 1);
+});
+
+test('5. Cancel vs Admin concurrent ETag mismatch returns 409 and failed PUT returns 502', async () => {
+  const env = makeEnv();
+  const wd = {
+    id: 'WD-100',
+    uid: 'merchant-1',
+    status: 'PENDING',
+    amount: 20000,
+    createdAt: 1000
+  };
+  sim.seed('withdrawals/merchant-1/WD-100', wd);
+
+  let injectedMutation = false;
+  sim.setHook(({ url, method, setNode }) => {
+    if (!injectedMutation && method === 'PUT' && url.pathname === '/withdrawals/merchant-1/WD-100.json') {
+      injectedMutation = true;
+      setNode(['withdrawals', 'merchant-1', 'WD-100'], { ...wd, status: 'COMPLETED' });
+    }
+    return null;
+  });
+
+  const cancelRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/WD-100/cancel', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(cancelRes.status, 409);
+
+  sim.seed('withdrawals/merchant-1/WD-101', { ...wd, id: 'WD-101' });
+  sim.setHook(({ url, method }) => {
+    if (method === 'PUT' && url.pathname === '/withdrawals/merchant-1/WD-101.json') {
+      return new Response(JSON.stringify({ error: 'DB down' }), { status: 500 });
+    }
+    return null;
+  });
+
+  const failPutRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/WD-101/cancel', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(failPutRes.status, 502);
+});
+
+test('6. GET /gateway/withdrawals/:id returns withdrawal or 404, and list omits internal fields', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV-1', status: 'PAID', mode: 'live', baseAmount: 75000 }
+  });
+  sim.seed('withdrawals/merchant-1/WD-200', {
+    id: 'WD-200',
+    uid: 'merchant-1',
+    status: 'PENDING',
+    amount: 25000,
+    createdAt: 1000
+  });
+
+  const getOneRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/WD-200', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(getOneRes.status, 200);
+  const oneBody = await getOneRes.json();
+  assert.equal(oneBody.withdrawal.id, 'WD-200');
+  assert.equal(oneBody.summary.availableBalance, 50000);
+
+  const missingRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/WD-NOPE', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(missingRes.status, 404);
+
+  const listRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(listRes.status, 200);
+  const listBody = await listRes.json();
+  assert.equal(listBody.wdMap, undefined);
+  assert.equal(listBody.wdEtag, undefined);
+});
+
+test('7. Admin complete / reject fires withdrawal.completed / withdrawal.rejected callback', async () => {
+  const env = makeEnv();
+  sim.seed('merchant_bot_profiles/merchant-1', { callbackUrl: CALLBACK_URL });
+  sim.seed('withdrawals/merchant-1/WD-301', {
+    id: 'WD-301',
+    uid: 'merchant-1',
+    ewallet: 'OVO',
+    accountNumber: '081234567890',
+    accountName: 'Adi',
+    amount: 30000,
+    netAmount: 30000,
+    status: 'PENDING',
+    createdAt: 1000
+  });
+  sim.seed('withdrawals/merchant-1/WD-302', {
+    id: 'WD-302',
+    uid: 'merchant-1',
+    ewallet: 'DANA',
+    accountNumber: '081234567890',
+    accountName: 'Adi',
+    amount: 20000,
+    netAmount: 20000,
+    status: 'PENDING',
+    createdAt: 2000
+  });
+
+  const ctx = makeCtx();
+  const compRes = await worker.fetch(new Request('https://worker.example/gateway/admin/withdrawals/merchant-1/WD-301', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer admin-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ action: 'complete', transferRef: 'TRF-999' })
+  }), env, ctx);
+  assert.equal(compRes.status, 200);
+
+  const rejRes = await worker.fetch(new Request('https://worker.example/gateway/admin/withdrawals/merchant-1/WD-302', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer admin-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ action: 'reject', adminNote: 'Nomor salah' })
+  }), env, ctx);
+  assert.equal(rejRes.status, 200);
+
+  await ctx.flush();
+  assert.equal(sim.callbacks.length, 2);
+  assert.equal(sim.callbacks[0].event, 'withdrawal.completed');
+  assert.equal(sim.callbacks[0].body.withdrawalId, 'WD-301');
+  assert.equal(sim.callbacks[0].body.transferRef, 'TRF-999');
+  assert.equal(sim.callbacks[1].event, 'withdrawal.rejected');
+  assert.equal(sim.callbacks[1].body.withdrawalId, 'WD-302');
+});
+
+test('8. POST /gateway/orders + webhook sanitizes RTDB key with . and # and records merchant_live_earnings', async () => {
+  const env = makeEnv();
+  sim.seed('merchant_bot_profiles/merchant-1', { callbackUrl: CALLBACK_URL });
+
+  const createRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      amount: 50000,
+      reference_id: 'ORD.2026#1',
+      mode: 'live'
+    })
+  }), env, makeCtx());
+  assert.equal(createRes.status, 201);
+  const createJson = await createRes.json();
+  assert.equal(createJson.invoice.id, 'ORD.2026#1');
+
+  assert.ok(sim.get('qris_invoices/merchant-1/ORD_2026_1'));
+  assert.deepEqual(sim.get('qris_invoice_index/jb_ord_900_1'), {
+    uid: 'merchant-1',
+    invoiceKey: 'ORD_2026_1'
+  });
+
+  const whPayload = {
+    event: 'order.paid',
+    data: {
+      id: 'jb_ord.900#1',
+      reference_id: 'ORD.2026#1',
+      amount: 50000,
+      unique_code: 17,
+      total: 50017,
+      status: 'paid',
+      test: false,
+      paid_at: '2026-12-17T10:03:00.000Z'
+    }
+  };
+  const sig = await signWebhook(whPayload, env.JAGOBAYAR_WEBHOOK_SECRET);
+  const ctx = makeCtx();
+  const whRes = await worker.fetch(new Request('https://worker.example/gateway/webhook', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Signature': sig
+    },
+    body: JSON.stringify(whPayload)
+  }), env, ctx);
+  assert.equal(whRes.status, 200);
+  await ctx.flush();
+
+  const invAfter = sim.get('qris_invoices/merchant-1/ORD_2026_1');
+  assert.equal(invAfter.status, 'PAID');
+
+  const earning = sim.get('merchant_live_earnings/merchant-1/ORD_2026_1');
+  assert.ok(earning);
+  assert.equal(earning.id, 'ORD.2026#1');
+  assert.equal(earning.baseAmount, 50000);
+  assert.equal(earning.mode, 'live');
+  assert.equal(sim.callbacks[0].event, 'invoice.paid');
+
+  // Verify GET /orders/:id also records merchant_live_earnings on PAID
+  const getOrderRes = await worker.fetch(new Request('https://worker.example/gateway/orders/ORD.GET%232?mode=live', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(getOrderRes.status, 200);
+  const getEarning = sim.get('merchant_live_earnings/merchant-1/ORD_GET_2');
+  assert.ok(getEarning);
+  assert.equal(getEarning.baseAmount, 50500);
+});
+
+test('9. SSRF protection rejects private/loopback callbackUrl and accepts public https', async () => {
+  const env = makeEnv();
+  const unsafeUrls = [
+    'http://127.0.0.1:8080/hook',
+    'http://localhost:3000/hook',
+    'http://169.254.169.254/latest/meta-data/',
+    'http://10.0.0.5/hook',
+    'http://192.168.1.1/hook',
+    'https://user:pass@example.com/hook',
+    'ftp://example.com/hook'
+  ];
+
+  for (const url of unsafeUrls) {
+    assert.equal(validateSafeCallbackUrl(url).ok, false, `Should reject ${url}`);
+    const res = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer merchant-token',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ callbackUrl: url })
+    }), env, makeCtx());
+    assert.equal(res.status, 400);
+  }
+
+  const okRes = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ callbackUrl: 'https://bot.example.com/webhook' })
+  }), env, makeCtx());
+  assert.equal(okRes.status, 200);
+  const okJson = await okRes.json();
+  assert.equal(okJson.callbackUrl, 'https://bot.example.com/webhook');
+
+  // Even if an unsafe URL existed in DB, forwardMerchantCallback must skip fetching it
+  sim.seed('merchant_bot_profiles/merchant-1', { callbackUrl: 'http://127.0.0.1:9000/evil' });
+  sim.seed('withdrawals/merchant-1/WD-SSRF-1', {
+    id: 'WD-SSRF-1',
+    uid: 'merchant-1',
+    ewallet: 'GOPAY',
+    accountNumber: '081234567890',
+    accountName: 'Test',
+    amount: 20000,
+    netAmount: 20000,
+    status: 'PENDING',
+    createdAt: 1000
+  });
+  const ctx = makeCtx();
+  const admRes = await worker.fetch(new Request('https://worker.example/gateway/admin/withdrawals/merchant-1/WD-SSRF-1', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer admin-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({ action: 'complete' })
+  }), env, ctx);
+  assert.equal(admRes.status, 200);
+  await ctx.flush();
+  assert.equal(sim.callbacks.length, 0);
+});
+
+test('10. Malformed JSON null body and invalid URI segments return 400 instead of 500', async () => {
+  const env = makeEnv();
+
+  const nullPost = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: 'null'
+  }), env, makeCtx());
+  assert.equal(nullPost.status, 400);
+
+  const nullAdmin = await worker.fetch(new Request('https://worker.example/gateway/admin/withdrawals/merchant-1/WD-100', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer admin-token',
+      'Content-Type': 'application/json'
+    },
+    body: 'null'
+  }), env, makeCtx());
+  assert.equal(nullAdmin.status, 400);
+
+  const badPctGet = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/%ZZ', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(badPctGet.status, 400);
+
+  const badIdCancel = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/WD.bad$id/cancel', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(badIdCancel.status, 400);
+});
