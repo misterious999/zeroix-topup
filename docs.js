@@ -7,6 +7,8 @@
 
   const envBlock = document.getElementById('docs-env-block');
   const copyEnvBtn = document.getElementById('docs-copy-env-btn');
+  const pkgBlock = document.getElementById('docs-pkg-block');
+  const copyPkgBtn = document.getElementById('docs-copy-pkg-btn');
   const baseUrlInput = document.getElementById('docs-base-url-input');
   const copyBaseBtn = document.getElementById('docs-copy-base-btn');
   const resCreateBlock = document.getElementById('docs-res-create');
@@ -285,6 +287,30 @@ client.on('messageCreate', async (message) => {
 client.login(process.env.BOT_TOKEN);`;
   }
 
+  function renderPackageJson(platformKey) {
+    if (!pkgBlock) return;
+    const extraDeps = platformKey === 'tg'
+      ? { telegraf: '^4.16.3' }
+      : platformKey === 'dc'
+        ? { 'discord.js': '^14.16.3' }
+        : { '@whiskeysockets/baileys': '^6.7.9', pino: '^9.5.0' };
+    pkgBlock.textContent = JSON.stringify({
+      name: 'zeroix-qris-bot',
+      version: '1.0.0',
+      description: 'Bot QRIS Otomatis Zeroix Gateway untuk Panel Pterodactyl',
+      main: 'index.js',
+      type: 'module',
+      scripts: {
+        start: 'node index.js'
+      },
+      dependencies: {
+        dotenv: '^16.4.7',
+        qrcode: '^1.5.4',
+        ...extraDeps
+      }
+    }, null, 2);
+  }
+
   function switchDocsTab(key) {
     const valid = ['wa', 'tg', 'dc'].includes(key) ? key : 'wa';
     docsTabs.forEach((btn) => {
@@ -295,6 +321,7 @@ client.login(process.env.BOT_TOKEN);`;
     if (panelWa) panelWa.hidden = valid !== 'wa';
     if (panelTg) panelTg.hidden = valid !== 'tg';
     if (panelDc) panelDc.hidden = valid !== 'dc';
+    renderPackageJson(valid);
   }
 
   docsTabs.forEach((btn, idx) => {
@@ -313,6 +340,9 @@ client.login(process.env.BOT_TOKEN);`;
   if (copyEnvBtn && envBlock) {
     copyEnvBtn.addEventListener('click', () => copyText(envBlock.textContent, copyEnvBtn));
   }
+  if (copyPkgBtn && pkgBlock) {
+    copyPkgBtn.addEventListener('click', () => copyText(pkgBlock.textContent, copyPkgBtn));
+  }
   if (copyBaseBtn && baseUrlInput) {
     copyBaseBtn.addEventListener('click', () => copyText(baseUrlInput.value, copyBaseBtn));
   }
@@ -323,11 +353,13 @@ client.login(process.env.BOT_TOKEN);`;
     });
   });
 
+  renderPackageJson('wa');
   renderEnvExample('');
   if (authApi && typeof authApi.subscribe === 'function') {
     authApi.subscribe((user) => {
       if (!user) {
-        renderEnvExample('');
+        renderPackageJson('wa');
+  renderEnvExample('');
         return;
       }
       try {
@@ -335,7 +367,8 @@ client.login(process.env.BOT_TOKEN);`;
         const parsed = raw ? JSON.parse(raw) : {};
         renderEnvExample(parsed.botApiKey || '');
       } catch {
-        renderEnvExample('');
+        renderPackageJson('wa');
+  renderEnvExample('');
       }
     });
   }

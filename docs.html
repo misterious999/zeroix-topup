@@ -83,13 +83,13 @@
     <section class="hero-section" style="padding-bottom:44px;">
       <div class="container docs-shell">
         <div>
-          <span class="role-badge role-badge-inline" style="margin-bottom:12px;">Panduan Ramah Pemula · Node.js 18+</span>
+          <span class="role-badge role-badge-inline" style="margin-bottom:12px;">Panduan Panel Pterodactyl · Node.js 18+</span>
           <h1 class="hero-title" style="max-width:780px;">
-            Hubungkan Bot Node.js
-            <span class="hero-highlight">WA, Telegram &amp; Discord</span>
+            Pasang Bot Node.js di
+            <span class="hero-highlight">Panel Pterodactyl</span>
           </h1>
           <p class="hero-subtitle" style="max-width:720px;">
-            Tidak perlu jadi programmer ahli. Ikuti panduan langkah demi langkah ini agar bot chat Anda bisa membuat gambar QRIS otomatis, menunggu pembeli bayar, lalu mengirim pesan lunas sendiri dalam hitungan menit.
+            Panduan lengkap untuk pemula menjalankan bot WhatsApp, Telegram, atau Discord di <strong>Panel Pterodactyl</strong>. Cukup buat 3 file (<code>package.json</code>, <code>.env</code>, dan <code>index.js</code>) lewat File Manager lalu klik <strong>Start</strong> &mdash; tanpa perlu akses SSH atau VPS mahal.
           </p>
           <div class="hero-actions">
             <a href="dashboard.html?tab=api" class="btn btn-primary">Ambil API Key Bot di Dashboard</a>
@@ -115,10 +115,10 @@
           </article>
 
           <article class="surface-card">
-            <span class="docs-step-badge">Konsep 3 · Cek Otomatis</span>
-            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Tanpa Server / Domain Mahal</h2>
+            <span class="docs-step-badge">Konsep 3 · Jalan 24 Jam</span>
+            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Cukup Panel Pterodactyl</h2>
             <p class="feature-desc">
-              Bot di laptop, Termux, atau VPS lokal cukup menanyakan status ke server setiap 4 detik. Begitu pembeli transfer dan status berubah jadi <code>PAID</code>, bot langsung mengirim konfirmasi lunas.
+              Container Pterodactyl tidak butuh domain publik atau webhook masuk. Bot cukup polling status ke server tiap 4 detik; begitu pembeli transfer dan status berubah jadi <code>PAID</code>, bot langsung mengirim konfirmasi lunas.
             </p>
           </article>
         </div>
@@ -127,12 +127,12 @@
 
     <section class="section-block" style="padding-top:16px;">
       <div class="container docs-shell">
-        <!-- Persiapan Awal -->
+        <!-- Persiapan Awal di Panel Pterodactyl -->
         <article class="surface-card">
-          <span class="section-tag">Langkah 1 sampai 4</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Persiapan Awal (Dari Nol)</h2>
+          <span class="section-tag">Langkah 1 sampai 5 · Panel Pterodactyl</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Cara Pasang di Panel Pterodactyl (Dari Nol)</h2>
           <p class="section-desc" style="margin-bottom:18px;">
-            Pastikan di komputer, Termux, atau VPS Anda sudah terpasang <strong>Node.js versi 18 atau lebih baru</strong> (cek dengan mengetik <code>node -v</code> di terminal). Node.js 18+ sudah punya <code>fetch</code> bawaan sehingga Anda tidak perlu menginstall banyak library tambahan.
+            Buka menu <strong>Startup</strong> di Panel Pterodactyl Anda, pastikan <strong>Docker Image</strong> memakai <strong>Node.js 18, 20, atau 22</strong>, dan kolom <strong>Main File / JS File</strong> diisi <code>index.js</code>. Jangan lupa alokasikan RAM minimal <code>256MB&ndash;512MB</code> agar bot tidak restart sendiri.
           </p>
 
           <div class="docs-quick-grid" style="margin-bottom:18px;">
@@ -141,19 +141,29 @@
               Masuk ke <a href="dashboard.html?tab=api" style="font-weight:800;color:var(--color-indigo);">Dashboard &rarr; Tab API Key Bot</a>, lalu klik tombol <strong>Buat / Reset Key</strong>. Salin kunci berawalan <code>zix_bot_...</code>.
             </div>
             <div class="docs-param-item">
-              <strong>2. Buat Folder Bot Baru</strong><br>
-              Buka terminal / CMD / Termux, jalankan:<br>
-              <code>mkdir bot-qris &amp;&amp; cd bot-qris &amp;&amp; npm init -y</code>
+              <strong>2. Buka Tab Files &rarr; Buat <code>package.json</code></strong><br>
+              Di File Manager Pterodactyl (<code>/home/container</code>), klik <strong>Create File</strong>, isi dengan kode <code>package.json</code> di bawah lalu simpan dengan nama <code>package.json</code> agar Pterodactyl otomatis menginstall paket saat Start.
             </div>
             <div class="docs-param-item">
-              <strong>3. Pasang Paket Pendukung</strong><br>
-              Pilih sesuai aplikasi chat Anda di tab script di bawah (hanya butuh <code>qrcode</code>, <code>dotenv</code>, dan library bot pilihan Anda).
+              <strong>3. Buat <code>.env</code> &amp; <code>index.js</code> Lalu Start</strong><br>
+              Buat file <code>.env</code> dan <code>index.js</code> di folder utama (<code>/home/container</code>), lalu masuk ke tab <strong>Console</strong> dan klik tombol <strong>Start</strong> (atau <strong>Restart</strong>).
             </div>
+          </div>
+
+          <div class="field-group" style="margin-bottom:18px;">
+            <div class="docs-code-head">
+              <span class="field-label">File 1: <code>package.json</code> (Otomatis Install Modul saat Start di Pterodactyl)</span>
+              <button type="button" id="docs-copy-pkg-btn" class="btn-mini">Salin package.json</button>
+            </div>
+            <pre id="docs-pkg-block" class="code-block is-script"></pre>
+            <p class="promo-hint" style="margin-top:8px;">
+              <strong>Tips Pterodactyl:</strong> Pastikan baris <code>"type": "module"</code> tetap ada agar perintah <code>import</code> di <code>index.js</code> berjalan lancar. Jika panel Anda punya kolom <em>Additional Node Packages</em> di tab Startup, Anda juga boleh mengisi nama paketnya di sana.
+            </p>
           </div>
 
           <div class="field-group">
             <div class="docs-code-head">
-              <span class="field-label">4. Simpan di File <code>.env</code> (Satu Folder dengan Script Bot)</span>
+              <span class="field-label">File 2: <code>.env</code> (Simpan di Folder Utama <code>/home/container</code>)</span>
               <button type="button" id="docs-copy-env-btn" class="btn-mini">Salin Isi .env</button>
             </div>
             <pre id="docs-env-block" class="code-block is-script"></pre>
@@ -180,11 +190,11 @@
           <!-- Panel WhatsApp -->
           <div id="docs-panel-wa" role="tabpanel" aria-labelledby="docs-tab-wa">
             <div class="docs-inline-note" style="margin-bottom:14px;">
-              <strong>Perintah Install:</strong> <code>npm install @whiskeysockets/baileys qrcode dotenv pino</code><br>
-              <strong>Cara Pakai:</strong> Simpan sebagai <code>whatsapp.mjs</code>, jalankan <code>node whatsapp.mjs</code>, scan QR login WhatsApp sekali, lalu kirim pesan ke bot: <code>!bayar 15000</code>.
+              <strong>File Utama Pterodactyl:</strong> Simpan sebagai <code>index.js</code> di <code>/home/container</code> (pakai <code>package.json</code> tab WhatsApp di atas).<br>
+              <strong>Cara Pakai:</strong> Klik <strong>Start</strong> di Console Pterodactyl, scan QR login WhatsApp yang muncul di Console (atau perbesar tampilan Console jika QR terpotong). Folder sesi <code>sesi_wa</code> tersimpan otomatis di panel. Uji dengan mengirim pesan: <code>!bayar 15000</code>.
             </div>
             <div class="docs-code-head">
-              <span class="field-label">Kode Lengkap Bot WhatsApp (<code>whatsapp.mjs</code>)</span>
+              <span class="field-label">File 3: Script Bot WhatsApp (<code>index.js</code>)</span>
               <button type="button" class="btn-mini" data-copy-target="docs-code-wa">Salin Script WA</button>
             </div>
             <pre id="docs-code-wa" class="code-block is-script"></pre>
@@ -193,11 +203,11 @@
           <!-- Panel Telegram -->
           <div id="docs-panel-tg" role="tabpanel" aria-labelledby="docs-tab-tg" hidden>
             <div class="docs-inline-note" style="margin-bottom:14px;">
-              <strong>Perintah Install:</strong> <code>npm install telegraf qrcode dotenv</code><br>
-              <strong>Cara Pakai:</strong> Ambil token bot dari <code>@BotFather</code> di Telegram, masukkan ke <code>BOT_TOKEN</code> di file <code>.env</code>, simpan kode sebagai <code>telegram.mjs</code>, jalankan <code>node telegram.mjs</code>, lalu ketik <code>/bayar 15000</code> di bot Telegram Anda.
+              <strong>File Utama Pterodactyl:</strong> Simpan sebagai <code>index.js</code> di <code>/home/container</code> (pakai <code>package.json</code> tab Telegram di atas).<br>
+              <strong>Cara Pakai:</strong> Ambil token bot dari <code>@BotFather</code>, isi <code>BOT_TOKEN</code> di file <code>.env</code>, klik <strong>Start</strong> di Console Pterodactyl, lalu ketik <code>/bayar 15000</code> di bot Telegram Anda.
             </div>
             <div class="docs-code-head">
-              <span class="field-label">Kode Lengkap Bot Telegram (<code>telegram.mjs</code>)</span>
+              <span class="field-label">File 3: Script Bot Telegram (<code>index.js</code>)</span>
               <button type="button" class="btn-mini" data-copy-target="docs-code-tg">Salin Script Telegram</button>
             </div>
             <pre id="docs-code-tg" class="code-block is-script"></pre>
@@ -206,11 +216,11 @@
           <!-- Panel Discord -->
           <div id="docs-panel-dc" role="tabpanel" aria-labelledby="docs-tab-dc" hidden>
             <div class="docs-inline-note" style="margin-bottom:14px;">
-              <strong>Perintah Install:</strong> <code>npm install discord.js qrcode dotenv</code><br>
-              <strong>Cara Pakai:</strong> Aktifkan <em>Message Content Intent</em> di Discord Developer Portal, isi <code>BOT_TOKEN</code> di <code>.env</code>, simpan sebagai <code>discord.mjs</code>, jalankan <code>node discord.mjs</code>, lalu ketik <code>!bayar 15000</code> di server Anda.
+              <strong>File Utama Pterodactyl:</strong> Simpan sebagai <code>index.js</code> di <code>/home/container</code> (pakai <code>package.json</code> tab Discord di atas).<br>
+              <strong>Cara Pakai:</strong> Aktifkan <em>Message Content Intent</em> di Discord Developer Portal, isi <code>BOT_TOKEN</code> di file <code>.env</code>, klik <strong>Start</strong> di Console Pterodactyl, lalu ketik <code>!bayar 15000</code> di server Anda.
             </div>
             <div class="docs-code-head">
-              <span class="field-label">Kode Lengkap Bot Discord (<code>discord.mjs</code>)</span>
+              <span class="field-label">File 3: Script Bot Discord (<code>index.js</code>)</span>
               <button type="button" class="btn-mini" data-copy-target="docs-code-dc">Salin Script Discord</button>
             </div>
             <pre id="docs-code-dc" class="code-block is-script"></pre>
@@ -342,22 +352,22 @@
           </div>
         </article>
 
-        <!-- Troubleshooting Orang Awam -->
+        <!-- Troubleshooting Panel Pterodactyl -->
         <article class="surface-card">
-          <span class="section-tag">Anti Bingung</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Kalau Muncul Error, Apa Artinya?</h2>
+          <span class="section-tag">Anti Bingung di Pterodactyl</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Kalau Muncul Error di Console Pterodactyl, Apa Artinya?</h2>
           <div class="docs-quick-grid" style="margin-top:14px;">
             <div class="docs-param-item">
-              <strong>Error 401 (Key Ditolak)</strong><br>
-              API Key Bot salah ketik, belum dibuat, atau sudah di-reset di Dashboard. Ambil ulang key <code>zix_bot_...</code> terbaru dan masukkan ke file <code>.env</code> bot.
+              <strong>Cannot use import statement outside a module</strong><br>
+              Baris <code>"type": "module"</code> belum ada di <code>package.json</code>. Salin ulang template <code>package.json</code> di atas lalu klik <strong>Restart</strong> di panel.
             </div>
             <div class="docs-param-item">
-              <strong>Error 403 (Sandbox Terkunci)</strong><br>
-              Akun Reguler belum mendukung mode <code>"test"</code>. Ubah pengaturan di <code>.env</code> menjadi <code>ZEROIX_MODE=live</code> atau aktifkan Role Premium lewat Admin.
+              <strong>Error 401 / 403 atau fetch is not defined</strong><br>
+              <code>401</code> berarti API Key Bot salah/ter-reset. <code>403</code> berarti mode <code>test</code> dipakai akun Reguler (ubah ke <code>ZEROIX_MODE=live</code>). Jika muncul <code>fetch is not defined</code>, ganti Docker Image di menu <strong>Startup</strong> menjadi <strong>Node.js 18+ / 20+</strong>.
             </div>
             <div class="docs-param-item">
-              <strong>Jangan Pernah Share .env!</strong><br>
-              Jangan upload file <code>.env</code> ke GitHub atau grup chat. Kalau key terlanjur bocor, langsung klik <strong>Nonaktifkan</strong> atau <strong>Buat / Reset Key</strong> di Dashboard agar key lama langsung mati.
+              <strong>Exit Code 137 / QR WhatsApp Terpotong</strong><br>
+              <code>Exit Code 137</code> artinya RAM container kurang (naikkan minimal ke <code>256MB&ndash;512MB</code>). Jika QR login WhatsApp di Console terpotong pada HP, aktifkan mode desktop di browser agar layar Console lebih lebar, dan jangan pernah bagikan file <code>.env</code> ke orang lain.
             </div>
           </div>
         </article>
