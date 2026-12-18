@@ -759,3 +759,205 @@ test('10. Malformed JSON null body and invalid URI segments return 400 instead o
   }), env, makeCtx());
   assert.equal(badIdCancel.status, 400);
 });
+
+test('11. POST /gateway/withdrawals falls back to child path when parent PUT is denied (401/403) and preserves double-spend guard', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV-1', status: 'PAID', mode: 'live', baseAmount: 60000 }
+  });
+
+  sim.setHook(({ url, method }) => {
+    if (method === 'PUT' && url.pathname === '/withdrawals/merchant-1.json') {
+      return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 401 });
+    }
+    return null;
+  });
+
+  const makeReq = (amount) => new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      ewallet: 'GOPAY',
+      accountNumber: '081234567890',
+      accountName: 'Rina',
+      amount
+    })
+  });
+
+  const singleRes = await worker.fetch(makeReq(20000), env, makeCtx());
+  assert.equal(singleRes.status, 201);
+  const singleJson = await singleRes.json();
+  assert.equal(singleJson.summary.availableBalance, 40000);
+  assert.equal(Object.keys(sim.get('withdrawals/merchant-1') || {}).length, 1);
+
+  const [resA, resB] = await Promise.all([
+    worker.fetch(makeReq(40000), env, makeCtx()),
+    worker.fetch(makeReq(40000), env, makeCtx())
+  ]);
+  const statuses = [resA.status, resB.status].sort((a, b) => a - b);
+  assert.deepEqual(statuses, [201, 400]);
+
+  const saved = Object.values(sim.get('withdrawals/merchant-1') || {});
+  assert.equal(saved.length, 2);
+  const totalPending = saved.reduce((sum, w) => sum + (w.status === 'PENDING' ? w.amount : 0), 0);
+  assert.equal(totalPending, 60000);
+});
+
+test('12. POST /gateway/withdrawals surfaces HTTP diagnostic detail when both parent and child writes fail', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV-1', status: 'PAID', mode: 'live', baseAmount: 50000 }
+  });
+
+  sim.setHook(({ url, method }) => {
+    if (method === 'PUT' && url.pathname.startsWith('/withdrawals/merchant-1')) {
+      return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 403 });
+    }
+    return null;
+  });
+
+  const res = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      ewallet: 'DANA',
+      accountNumber: '081234567890',
+      accountName: 'Rina',
+      amount: 25000
+    })
+  }), env, makeCtx());
+
+  assert.equal(res.status, 502);
+  const body = await res.json();
+  assert.match(body.error, /HTTP 403: Permission denied/);
+});
+
+test('13. Balance ledger counts lowercase paid status and zero baseAmount fallback, and GET /orders/:id flags dbSynced=false on RTDB failure', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_LOWER: { id: 'INV-LOWER', status: 'paid', mode: 'LIVE', baseAmount: 0, totalAmount: 31015, fee: 1000, uniqueCode: 15 },
+    INV_TEST: { id: 'INV-TEST', status: 'paid', mode: 'TEST', baseAmount: 50000 }
+  });
+
+  const ledger = await computeMerchantBalanceAndWithdrawals('merchant-1', env);
+  assert.equal(ledger.summary.totalLivePaidNet, 30000);
+  assert.equal(ledger.summary.totalSandboxPaid, 50000);
+  assert.equal(ledger.summary.availableBalance, 30000);
+
+  sim.setHook(({ url, method }) => {
+    if (method === 'PUT' && url.pathname.startsWith('/qris_invoices/merchant-1/')) {
+      return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 401 });
+    }
+    return null;
+  });
+
+  const checkRes = await worker.fetch(new Request('https://worker.example/gateway/orders/jb_ord_get_1?mode=live', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(checkRes.status, 200);
+  const checkJson = await checkRes.json();
+  assert.equal(checkJson.dbSynced, false);
+  assert.match(checkJson.dbError, /HTTP 401: Permission denied/);
+});
+
+test('14. Webhook fails closed (502) without deduplicating on RTDB failure and handles order.paid without explicit status', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoice_index/jb_wh_1', { uid: 'merchant-1', invoiceKey: 'ORD_WH_1' });
+  sim.seed('qris_invoices/merchant-1/ORD_WH_1', {
+    id: 'ORD-WH-1',
+    gatewayOrderId: 'jb_wh_1',
+    mode: 'live',
+    baseAmount: 45000,
+    fee: 0,
+    uniqueCode: 11,
+    totalAmount: 45011,
+    status: 'PENDING'
+  });
+
+  const payload = {
+    event: 'order.paid',
+    data: {
+      id: 'jb_wh_1',
+      reference_id: 'ORD-WH-1',
+      amount: 45000,
+      total: 45011,
+      test: false
+    }
+  };
+  const sig = await signWebhook(payload, env.JAGOBAYAR_WEBHOOK_SECRET);
+
+  sim.setHook(({ url, method }) => {
+    if (method === 'PUT' && url.pathname === '/qris_invoices/merchant-1/ORD_WH_1.json') {
+      return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 401 });
+    }
+    return null;
+  });
+
+  const failRes = await worker.fetch(new Request('https://worker.example/gateway/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Signature': sig },
+    body: JSON.stringify(payload)
+  }), env, makeCtx());
+  assert.equal(failRes.status, 502);
+  assert.equal(sim.get('qris_webhook_events/jb_wh_1_order_paid'), undefined);
+
+  sim.setHook(null);
+  const okRes = await worker.fetch(new Request('https://worker.example/gateway/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Signature': sig },
+    body: JSON.stringify(payload)
+  }), env, makeCtx());
+  assert.equal(okRes.status, 200);
+  assert.equal(sim.get('qris_invoices/merchant-1/ORD_WH_1').status, 'PAID');
+  assert.equal(sim.get('merchant_live_earnings/merchant-1/ORD-WH-1').baseAmount, 45000);
+});
+
+test('15. rtdbRequest falls back from invalid admin auth to user idToken and GET /withdrawals tolerates limited withdrawals read while POST fails closed', async () => {
+  const env = makeEnv({ FIREBASE_RTDB_SECRET: 'stale-secret' });
+  sim.seed('qris_invoices/merchant-1', {
+    INV_1: { id: 'INV-1', status: 'PAID', mode: 'live', baseAmount: 80000 }
+  });
+
+  sim.setHook(({ url }) => {
+    if (url.origin === RTDB_ORIGIN && url.searchParams.get('auth') === 'stale-secret') {
+      return new Response(JSON.stringify({ error: 'Invalid auth token' }), { status: 401 });
+    }
+    if (url.origin === RTDB_ORIGIN && url.pathname === '/withdrawals/merchant-1.json') {
+      return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 403 });
+    }
+    return null;
+  });
+
+  const getRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(getRes.status, 200);
+  const getJson = await getRes.json();
+  assert.equal(getJson.summary.totalLivePaidNet, 80000);
+  assert.match(getJson.warning, /HTTP 403: Permission denied/);
+
+  const postRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer merchant-token',
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      ewallet: 'GOPAY',
+      accountNumber: '081234567890',
+      accountName: 'Budi',
+      amount: 20000
+    })
+  }), env, makeCtx());
+  assert.equal(postRes.status, 502);
+  const postJson = await postRes.json();
+  assert.match(postJson.error, /HTTP 403: Permission denied/);
+});

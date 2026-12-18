@@ -116,8 +116,13 @@
     qrLib: null,
     rtdbSyncDisabled: false,
     timerInterval: null,
+    pollInterval: null,
+    pollTick: 0,
+    pollInFlight: false,
     availableBalance: 0,
     withdrawalsLoaded: false,
+    withdrawalsFetchPromise: null,
+    reconciledPaidInvoicesOnce: false,
     lastWithdrawalSummary: null,
     pendingWdIdempotencyKey: null,
     lastFocusSyncAt: 0
@@ -339,15 +344,22 @@
         if (inv && inv.id) mergedMap.set(inv.id, inv);
       });
 
+      const now = Date.now();
       let changed = false;
       Object.values(remoteObj).forEach((remoteInv) => {
         if (!remoteInv || !remoteInv.id) return;
-        const localInv = mergedMap.get(remoteInv.id);
+        const normalizedRemote = (remoteInv.status === 'PENDING' && remoteInv.expiresAt && now > Number(remoteInv.expiresAt))
+          ? { ...remoteInv, status: 'EXPIRED' }
+          : remoteInv;
+        const localInv = mergedMap.get(normalizedRemote.id);
         if (!localInv) {
-          mergedMap.set(remoteInv.id, remoteInv);
+          mergedMap.set(normalizedRemote.id, normalizedRemote);
           changed = true;
-        } else if (remoteInv.status !== localInv.status) {
-          mergedMap.set(remoteInv.id, { ...localInv, ...remoteInv });
+        } else if (
+          normalizedRemote.status !== localInv.status &&
+          !(localInv.status === 'PAID' && normalizedRemote.status !== 'PAID')
+        ) {
+          mergedMap.set(normalizedRemote.id, { ...localInv, ...normalizedRemote });
           changed = true;
         }
       });
@@ -474,9 +486,10 @@
     if (!state.user || typeof state.user.getIdToken !== 'function') {
       throw new Error('Sesi login Google belum siap untuk memanggil gateway.');
     }
-    const idToken = await state.user.getIdToken();
+    const idToken = await state.user.getIdToken(Boolean(options.forceRefreshToken));
     const res = await fetch(`${workerUrl}${endpointPath}`, {
       method: options.method || 'GET',
+      cache: 'no-store',
       headers: {
         Authorization: `Bearer ${idToken}`,
         Accept: 'application/json',
@@ -484,6 +497,13 @@
       },
       body: options.body ? JSON.stringify(options.body) : undefined
     });
+    if (res.status === 401 && !options._retriedAuth) {
+      return await callWorkerApi(endpointPath, {
+        ...options,
+        forceRefreshToken: true,
+        _retriedAuth: true
+      });
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data?.ok === false) {
       throw new Error(data?.error || `Gateway HTTP ${res.status}`);
@@ -646,6 +666,13 @@
         renderInvoices();
         await renderLatestQrisPreview(createdInv);
         openInvoiceModal(createdInv, createInvoiceBtn);
+        if (res.dbSynced === false) {
+          showBoxFeedback(
+            invoiceFeedback,
+            `Invoice dibuat, tetapi gagal tersimpan ke database ${res.dbError || ''}.`.trim(),
+            'error'
+          );
+        }
       } catch (err) {
         showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat tagihan melalui Zeroix Gateway.', 'error');
       } finally {
@@ -886,6 +913,13 @@
                 saveInvoices(list);
                 renderInvoices();
                 if (state.latestInvoiceId === inv.id) renderLatestQrisPreview(list[idx]);
+              }
+              if (res.dbSynced === false) {
+                showBoxFeedback(
+                  invoiceFeedback,
+                  `Status invoice ${res.invoice.status}, tetapi gagal disimpan ke database ${res.dbError || ''}. Saldo belum bisa dihitung sebelum sinkron ke database.`.trim(),
+                  'error'
+                );
               }
               if (res.invoice.status === 'PAID' || res.invoice.status !== prevStatus) {
                 loadWithdrawalsFromWorker();
@@ -1191,6 +1225,7 @@
       if (wdEwalletSelect && settings.wdEwallet) wdEwalletSelect.value = settings.wdEwallet;
       if (wdPhoneInput && settings.wdPhone) wdPhoneInput.value = settings.wdPhone;
       if (wdNameInput && settings.wdName) wdNameInput.value = settings.wdName;
+      hydrateWithdrawFromCache();
       syncBotKeyFromWorker();
       loadWithdrawalsFromWorker();
 
@@ -1232,6 +1267,8 @@
       if (tabParam) switchTab(tabParam);
       if (channelParam && invChannelInput) invChannelInput.value = channelParam;
       pullInvoicesFromRtdb();
+    } else if (!state.withdrawalsLoaded) {
+      loadWithdrawalsFromWorker();
     }
 
     const invoices = loadInvoices();
@@ -1242,6 +1279,74 @@
   }
 
   /* Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) */
+  function loadWithdrawSnapshot() {
+    try {
+      const raw = window.localStorage.getItem(storageKey('withdraw_snapshot'));
+      const parsed = raw ? JSON.parse(raw) : null;
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function saveWithdrawSnapshot(summary, withdrawals) {
+    if (!summary || typeof summary !== 'object') return;
+    const prev = loadWithdrawSnapshot() || {};
+    const next = {
+      summary,
+      withdrawals: Array.isArray(withdrawals) ? withdrawals : (Array.isArray(prev.withdrawals) ? prev.withdrawals : []),
+      updatedAt: Date.now()
+    };
+    try {
+      window.localStorage.setItem(storageKey('withdraw_snapshot'), JSON.stringify(next));
+    } catch {
+      // ignore storage limit
+    }
+  }
+
+  function computeLocalPaidFallbackSummary() {
+    const invoices = loadInvoices();
+    let livePaid = 0;
+    let sandboxPaid = 0;
+    invoices.forEach((inv) => {
+      if (!inv || String(inv.status || '').trim().toUpperCase() !== 'PAID') return;
+      const explicitBase = Number(inv.baseAmount);
+      const netAmt = (Number.isFinite(explicitBase) && explicitBase > 0)
+        ? explicitBase
+        : Math.max(0, (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0)) || 0);
+      if (String(inv.mode || '').trim().toLowerCase() === 'test') sandboxPaid += netAmt;
+      else livePaid += netAmt;
+    });
+    if (livePaid <= 0 && sandboxPaid <= 0) return null;
+    return {
+      totalLivePaidNet: livePaid,
+      totalSandboxPaid: sandboxPaid,
+      pendingWithdrawTotal: 0,
+      completedWithdrawTotal: 0,
+      availableBalance: livePaid,
+      minWithdrawal: 10000
+    };
+  }
+
+  function hydrateWithdrawFromCache() {
+    const snapshot = loadWithdrawSnapshot();
+    if (snapshot?.summary) {
+      state.lastWithdrawalSummary = snapshot.summary;
+      renderWithdrawSummary(snapshot.summary);
+      if (Array.isArray(snapshot.withdrawals)) {
+        renderWithdrawalsList(snapshot.withdrawals);
+      }
+      return true;
+    }
+    const localFallback = computeLocalPaidFallbackSummary();
+    if (localFallback) {
+      state.lastWithdrawalSummary = localFallback;
+      renderWithdrawSummary(localFallback);
+      return true;
+    }
+    return false;
+  }
+
   function renderWithdrawSummary(summary) {
     const s = summary || {};
     const totalIncoming = Number(s.totalLivePaidNet || 0);
@@ -1252,9 +1357,13 @@
 
     if (dashTotalIncoming) dashTotalIncoming.textContent = formatRupiah(totalIncoming);
     if (dashIncomingSub) {
-      dashIncomingSub.textContent = totalIncoming > 0
-        ? `Patokan penarikan: ${formatRupiah(totalIncoming)} dari invoice Live PAID`
-        : 'Akumulasi pemasukan Live berstatus PAID';
+      if (totalIncoming > 0) {
+        dashIncomingSub.textContent = `Patokan penarikan: ${formatRupiah(totalIncoming)} dari invoice Live PAID`;
+      } else if (sandboxTot > 0) {
+        dashIncomingSub.textContent = `Saldo Live Rp0 · Terdeteksi ${formatRupiah(sandboxTot)} dari Mode Sandbox (uji coba tidak masuk saldo penarikan)`;
+      } else {
+        dashIncomingSub.textContent = 'Akumulasi pemasukan Live berstatus PAID';
+      }
     }
     if (dashAvailableBalance) dashAvailableBalance.textContent = formatRupiah(state.availableBalance);
     if (dashWithdrawnSummary) dashWithdrawnSummary.textContent = formatRupiah(completedTot + pendingTot);
@@ -1362,7 +1471,9 @@
             const res = await callWorkerApi(`/gateway/withdrawals/${encodeURIComponent(wd.id)}/cancel`, {
               method: 'POST'
             });
+            state.lastWithdrawalSummary = res.summary || state.lastWithdrawalSummary;
             renderWithdrawSummary(res.summary);
+            saveWithdrawSnapshot(res.summary, null);
             await loadWithdrawalsFromWorker();
             showBoxFeedback(withdrawFeedback, `Penarikan ${wd.id} dibatalkan dan saldo dikembalikan.`, 'success');
           } catch (err) {
@@ -1379,17 +1490,99 @@
     });
   }
 
+  async function fetchWithdrawalsWithRetry() {
+    let lastErr = null;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        return await callWorkerApi('/gateway/withdrawals');
+      } catch (err) {
+        lastErr = err;
+        if (attempt === 0) {
+          await new Promise((resolve) => window.setTimeout(resolve, 600));
+        }
+      }
+    }
+    throw lastErr;
+  }
+
+  async function reconcileLocalPaidInvoicesWithServer(serverSummary) {
+    if (state.reconciledPaidInvoicesOnce) return false;
+    const localFallback = computeLocalPaidFallbackSummary();
+    const serverTotal = Number(serverSummary?.totalLivePaidNet || 0);
+    if (!localFallback || localFallback.totalLivePaidNet <= serverTotal) return false;
+
+    const candidates = loadInvoices()
+      .filter((inv) => (
+        inv &&
+        String(inv.status || '').trim().toUpperCase() === 'PAID' &&
+        String(inv.mode || '').trim().toLowerCase() !== 'test' &&
+        (inv.gatewayOrderId || inv.jagoOrderId)
+      ))
+      .slice(0, 5);
+    if (candidates.length === 0) return false;
+
+    state.reconciledPaidInvoicesOnce = true;
+    let syncedAny = false;
+    let lastDbErr = '';
+    for (const inv of candidates) {
+      const remoteOrderId = inv.gatewayOrderId || inv.jagoOrderId;
+      try {
+        const checkRes = await callWorkerApi(`/gateway/orders/${encodeURIComponent(remoteOrderId)}?mode=live`);
+        if (checkRes?.dbSynced === false) {
+          lastDbErr = checkRes.dbError || '(RTDB error)';
+        } else if (String(checkRes?.invoice?.status || '').toUpperCase() === 'PAID') {
+          syncedAny = true;
+        }
+      } catch {
+        // lanjut ke invoice berikutnya
+      }
+    }
+
+    if (lastDbErr) {
+      showBoxFeedback(
+        invoiceFeedback,
+        `Invoice Live PAID ditemukan di riwayat lokal, tetapi database menolak sinkronisasi ${lastDbErr}.`,
+        'error'
+      );
+    }
+    return syncedAny;
+  }
+
   async function loadWithdrawalsFromWorker() {
     if (!state.user) return;
-    try {
-      const res = await callWorkerApi('/gateway/withdrawals');
-      state.withdrawalsLoaded = true;
-      state.lastWithdrawalSummary = res.summary || null;
-      renderWithdrawSummary(res.summary);
-      renderWithdrawalsList(res.withdrawals);
-    } catch (err) {
-      showBoxFeedback(withdrawFeedback, err?.message || 'Gagal memuat data saldo & penarikan.', 'error');
+    if (state.withdrawalsFetchPromise) {
+      return await state.withdrawalsFetchPromise;
     }
+    state.withdrawalsFetchPromise = (async () => {
+      try {
+        let res = await fetchWithdrawalsWithRetry();
+        if (await reconcileLocalPaidInvoicesWithServer(res.summary)) {
+          res = await fetchWithdrawalsWithRetry();
+        }
+        state.withdrawalsLoaded = true;
+        state.lastWithdrawalSummary = res.summary || null;
+        renderWithdrawSummary(res.summary);
+        renderWithdrawalsList(res.withdrawals);
+        saveWithdrawSnapshot(res.summary, res.withdrawals);
+        if (res.warning) {
+          showBoxFeedback(withdrawFeedback, res.warning, 'error');
+        }
+      } catch (err) {
+        const hasCached = Boolean(state.lastWithdrawalSummary) || hydrateWithdrawFromCache();
+        const msg = err?.message || 'Gagal memuat data saldo & penarikan.';
+        if (dashIncomingSub && !hasCached) {
+          dashIncomingSub.textContent = `Gagal memuat saldo server: ${msg}`;
+        }
+        showBoxFeedback(
+          withdrawFeedback,
+          hasCached ? `${msg} Menampilkan saldo tersimpan terakhir.` : msg,
+          'error'
+        );
+      } finally {
+        state.withdrawalsFetchPromise = null;
+      }
+    })();
+    return await state.withdrawalsFetchPromise;
   }
 
   function generateWdIdempotencyKey() {
@@ -1478,7 +1671,9 @@
         });
         state.pendingWdIdempotencyKey = null;
         saveMerchantSettings({ wdEwallet: ewallet, wdPhone: accountNumber, wdName: accountName });
+        state.lastWithdrawalSummary = res.summary || state.lastWithdrawalSummary;
         renderWithdrawSummary(res.summary);
+        saveWithdrawSnapshot(res.summary, null);
         if (wdAmountInput) wdAmountInput.value = '';
         await loadWithdrawalsFromWorker();
         showBoxFeedback(
@@ -1503,6 +1698,93 @@
       await authApi.signOutGoogle();
       window.location.replace('login.html');
     });
+  }
+
+  async function pollPendingInvoicesAndBalance() {
+    if (!state.user || state.pollInFlight) return;
+    if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+
+    state.pollInFlight = true;
+    state.pollTick += 1;
+    try {
+      const now = Date.now();
+      const rawStored = (() => {
+        try {
+          const raw = window.localStorage.getItem(storageKey('invoices'));
+          return Array.isArray(JSON.parse(raw || '[]')) ? JSON.parse(raw || '[]') : [];
+        } catch {
+          return [];
+        }
+      })();
+
+      const pendingCandidates = rawStored
+        .filter((inv) => {
+          if (!inv || inv.status !== 'PENDING') return false;
+          const remoteId = inv.gatewayOrderId || inv.jagoOrderId;
+          if (!remoteId) return false;
+          const exp = Number(inv.expiresAt || 0);
+          return !exp || now <= exp + 120000;
+        })
+        .slice(0, 3);
+
+      let anyUpdated = false;
+      let paidInv = null;
+      let dbErr = '';
+
+      if (pendingCandidates.length > 0) {
+        const list = loadInvoices();
+        for (const cand of pendingCandidates) {
+          const remoteId = cand.gatewayOrderId || cand.jagoOrderId;
+          try {
+            const res = await callWorkerApi(`/gateway/orders/${encodeURIComponent(remoteId)}?mode=${cand.mode || 'live'}`);
+            if (res?.dbSynced === false) {
+              dbErr = res.dbError || '(RTDB error)';
+            }
+            if (res?.invoice) {
+              const idx = list.findIndex((x) => x.id === cand.id);
+              const prevStatus = idx !== -1 ? list[idx].status : cand.status;
+              if (idx !== -1 && res.invoice.status !== prevStatus) {
+                list[idx] = { ...list[idx], ...res.invoice };
+                anyUpdated = true;
+                if (String(res.invoice.status || '').toUpperCase() === 'PAID') {
+                  paidInv = list[idx];
+                }
+              }
+            }
+          } catch {
+            // Abaikan error sementara agar loop polling tetap berjalan
+          }
+        }
+        if (anyUpdated) {
+          saveInvoices(list);
+          renderInvoices();
+          const activePreview = list.find((i) => i.id === state.latestInvoiceId) || list[0] || null;
+          if (activePreview) renderLatestQrisPreview(activePreview);
+        }
+      }
+
+      if (dbErr) {
+        showBoxFeedback(
+          invoiceFeedback,
+          `Pembayaran terdeteksi, tetapi gagal disimpan ke database ${dbErr}.`,
+          'error'
+        );
+      } else if (paidInv) {
+        const modeNote = String(paidInv.mode || '').toLowerCase() === 'test' ? ' (Mode Sandbox)' : '';
+        showBoxFeedback(
+          invoiceFeedback,
+          `Pembayaran lunas diterima! Invoice ${paidInv.id} sebesar ${formatRupiah(paidInv.totalAmount)}${modeNote} telah masuk.`,
+          'success'
+        );
+      }
+
+      if (anyUpdated || state.pollTick % 3 === 0) {
+        await pullInvoicesFromRtdb();
+        await loadWithdrawalsFromWorker();
+      }
+    } finally {
+      state.pollInFlight = false;
+    }
   }
 
   authApi.subscribe((user, resolved, role) => {
@@ -1539,6 +1821,9 @@
     if (!state.timerInterval) {
       state.timerInterval = window.setInterval(updateCountdownUI, 1000);
     }
+    if (!state.pollInterval) {
+      state.pollInterval = window.setInterval(pollPendingInvoicesAndBalance, 5000);
+    }
   });
 
   window.addEventListener('focus', () => {
@@ -1546,14 +1831,23 @@
     const now = Date.now();
     if (now - state.lastFocusSyncAt < 15000) return;
     state.lastFocusSyncAt = now;
-    pullInvoicesFromRtdb();
-    loadWithdrawalsFromWorker();
+    pollPendingInvoicesAndBalance();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && state.user) {
+      pollPendingInvoicesAndBalance();
+    }
   });
 
   window.addEventListener('pagehide', () => {
     if (state.timerInterval) {
       window.clearInterval(state.timerInterval);
       state.timerInterval = null;
+    }
+    if (state.pollInterval) {
+      window.clearInterval(state.pollInterval);
+      state.pollInterval = null;
     }
   });
 })();

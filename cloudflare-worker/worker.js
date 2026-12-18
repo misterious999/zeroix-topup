@@ -395,25 +395,30 @@ async function verifyFirebaseCaller(request, env) {
   };
 }
 
-async function getRtdbAuthQuery(env, fallbackIdToken = '') {
-  const oauthToken = await getFirebaseServiceAccessToken(env);
-  if (oauthToken) {
-    return `?access_token=${encodeURIComponent(oauthToken)}`;
+async function getRtdbAuthQuery(env, fallbackIdToken = '', forceUserToken = false) {
+  if (!forceUserToken) {
+    const oauthToken = await getFirebaseServiceAccessToken(env);
+    if (oauthToken) {
+      return { query: `?access_token=${encodeURIComponent(oauthToken)}`, usedAdminAuth: true, usedOauth: true };
+    }
+    const legacySecret = String(env.FIREBASE_RTDB_SECRET || '').trim();
+    if (legacySecret) {
+      return { query: `?auth=${encodeURIComponent(legacySecret)}`, usedAdminAuth: true, usedOauth: false };
+    }
   }
-  const legacyOrUserToken = String(env.FIREBASE_RTDB_SECRET || fallbackIdToken || '').trim();
-  return legacyOrUserToken ? `?auth=${encodeURIComponent(legacyOrUserToken)}` : '';
+  const userToken = String(fallbackIdToken || '').trim();
+  return {
+    query: userToken ? `?auth=${encodeURIComponent(userToken)}` : '',
+    usedAdminAuth: false,
+    usedOauth: false
+  };
 }
 
-async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
-  const fb = getFirebasePublicConfig(env);
-  if (!fb.databaseURL) return { ok: false, status: 503, data: null, etag: '' };
-  const cleanPath = String(path || '').replace(/^\/+/, '');
-  const authQ = await getRtdbAuthQuery(env, fallbackIdToken);
-  const url = `${fb.databaseURL}/${cleanPath}.json${authQ}`;
+async function executeRtdbFetch(url, options, useEtag) {
   const headers = {
     Accept: 'application/json',
     ...(options.body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-    ...(options.etag ? { 'X-Firebase-ETag': 'true' } : {}),
+    ...(useEtag ? { 'X-Firebase-ETag': 'true' } : {}),
     ...(options.ifMatch ? { 'If-Match': String(options.ifMatch) } : {})
   };
   const res = await fetch(url, {
@@ -433,6 +438,32 @@ async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
     data,
     etag: res.headers.get('ETag') || ''
   };
+}
+
+async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
+  const fb = getFirebasePublicConfig(env);
+  if (!fb.databaseURL) return { ok: false, status: 503, data: null, etag: '' };
+  const cleanPath = String(path || '').replace(/^\/+/, '');
+  let useEtag = Boolean(options.etag);
+  let auth = await getRtdbAuthQuery(env, fallbackIdToken, false);
+  let result = await executeRtdbFetch(`${fb.databaseURL}/${cleanPath}.json${auth.query}`, options, useEtag);
+
+  if (useEtag && result.status === 400) {
+    useEtag = false;
+    result = await executeRtdbFetch(`${fb.databaseURL}/${cleanPath}.json${auth.query}`, options, false);
+  }
+
+  if ((result.status === 401 || result.status === 403) && auth.usedAdminAuth) {
+    if (auth.usedOauth) {
+      cachedServiceToken = { email: '', accessToken: '', expiresAt: 0 };
+    }
+    if (fallbackIdToken) {
+      auth = await getRtdbAuthQuery(env, fallbackIdToken, true);
+      result = await executeRtdbFetch(`${fb.databaseURL}/${cleanPath}.json${auth.query}`, options, useEtag);
+    }
+  }
+
+  return result;
 }
 
 function sanitizeRtdbKey(raw, fallback = 'item') {
@@ -543,18 +574,20 @@ function validateSafeCallbackUrl(raw) {
 
 function resolveInvoiceNetAmount(inv) {
   if (!inv || typeof inv !== 'object') return 0;
+  const explicitBase = Number(inv.baseAmount);
+  if (Number.isFinite(explicitBase) && explicitBase > 0) {
+    return explicitBase;
+  }
   return Math.max(
     0,
-    Number(
-      inv.baseAmount !== undefined && inv.baseAmount !== null
-        ? inv.baseAmount
-        : (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0))
-    ) || 0
+    (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0)) || 0
   );
 }
 
 async function recordLiveEarningIfPaid(env, uid, invoice, fallbackIdToken = '') {
-  if (!uid || !invoice || invoice.status !== 'PAID' || invoice.mode === 'test') {
+  const isPaid = String(invoice?.status || '').trim().toUpperCase() === 'PAID';
+  const isSandbox = String(invoice?.mode || '').trim().toLowerCase() === 'test';
+  if (!uid || !invoice || !isPaid || isSandbox) {
     return;
   }
   const invoiceId = String(invoice.id || '').trim();
@@ -673,18 +706,27 @@ async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
   return { fee, expiryMinutes };
 }
 
-async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = '') {
+async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = '', opts = {}) {
+  const strictWithdrawals = Boolean(opts.strictWithdrawals);
   const [invRes, wdRes, earnRes] = await Promise.all([
     rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}`, {}, fallbackIdToken),
     rtdbRequest(env, `withdrawals/${encodeURIComponent(uid)}`, { etag: true }, fallbackIdToken),
     rtdbRequest(env, `merchant_live_earnings/${encodeURIComponent(uid)}`, {}, fallbackIdToken)
   ]);
 
-  if (!invRes.ok || !wdRes.ok) {
-    throw { status: 502, error: 'Gagal membaca data saldo atau penarikan dari database.' };
+  if (!invRes.ok) {
+    throw { status: 502, error: `Gagal membaca data saldo invoice dari database${formatRtdbErrorDetail(invRes)}.` };
+  }
+  let wdReadLimited = false;
+  if (!wdRes.ok) {
+    const isPermErr = wdRes.status === 401 || wdRes.status === 403;
+    if (strictWithdrawals || !isPermErr) {
+      throw { status: 502, error: `Gagal membaca data penarikan dari database${formatRtdbErrorDetail(wdRes)}.` };
+    }
+    wdReadLimited = true;
   }
   if (!earnRes.ok && earnRes.status !== 401 && earnRes.status !== 403) {
-    throw { status: 502, error: 'Gagal membaca data saldo atau penarikan dari database.' };
+    throw { status: 502, error: `Gagal membaca data pemasukan live dari database${formatRtdbErrorDetail(earnRes)}.` };
   }
 
   const invoicesMap = (invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
@@ -692,9 +734,9 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
   let totalSandboxPaid = 0;
 
   Object.entries(invoicesMap).forEach(([key, inv]) => {
-    if (!inv || inv.status !== 'PAID') return;
+    if (!inv || String(inv.status || '').trim().toUpperCase() !== 'PAID') return;
     const netAmt = resolveInvoiceNetAmount(inv);
-    if (inv.mode === 'test') {
+    if (String(inv.mode || '').trim().toLowerCase() === 'test') {
       totalSandboxPaid += netAmt;
     } else {
       const dedupeKey = String(inv.id || key);
@@ -704,7 +746,7 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
 
   if (earnRes.ok && earnRes.data && typeof earnRes.data === 'object') {
     Object.entries(earnRes.data).forEach(([key, earn]) => {
-      if (!earn || typeof earn !== 'object' || earn.mode === 'test') return;
+      if (!earn || typeof earn !== 'object' || String(earn.mode || '').trim().toLowerCase() === 'test') return;
       const dedupeKey = String(earn.id || key);
       if (!livePaidMap.has(dedupeKey)) {
         livePaidMap.set(dedupeKey, Math.max(0, Number(earn.baseAmount || 0) || 0));
@@ -717,7 +759,7 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
     totalLivePaidNet += amt;
   });
 
-  const wdMap = (wdRes.data && typeof wdRes.data === 'object') ? { ...wdRes.data } : {};
+  const wdMap = (!wdReadLimited && wdRes.data && typeof wdRes.data === 'object') ? { ...wdRes.data } : {};
   const withdrawals = Object.values(wdMap)
     .filter((w) => w && typeof w === 'object' && w.id)
     .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
@@ -742,7 +784,11 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
     },
     withdrawals,
     wdMap,
-    wdEtag: wdRes.etag || ''
+    wdEtag: wdRes.etag || '',
+    wdReadLimited,
+    warning: wdReadLimited
+      ? `Riwayat penarikan tidak dapat dibaca dari Firebase RTDB${formatRtdbErrorDetail(wdRes)}; pastikan rules RTDB mengizinkan baca node withdrawals/$uid atau pasang FIREBASE_SERVICE_ACCOUNT_JSON.`
+      : ''
   };
 }
 
@@ -786,10 +832,10 @@ async function resolveJagoBayarKey(requestedMode, caller, env) {
 }
 
 function mapJagoStatusToZeroix(status) {
-  const s = String(status || 'pending').toLowerCase();
-  if (s === 'paid') return 'PAID';
+  const s = String(status || 'pending').trim().toLowerCase();
+  if (s === 'paid' || s === 'settled' || s === 'success' || s === 'completed') return 'PAID';
   if (s === 'expired') return 'EXPIRED';
-  if (s === 'cancelled') return 'CANCELLED';
+  if (s === 'cancelled' || s === 'canceled') return 'CANCELLED';
   return 'PENDING';
 }
 
@@ -868,6 +914,12 @@ async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
 
   if (!uid) {
     const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(safeOrderId)}`);
+    if (!idxRes.ok && idxRes.status >= 500) {
+      return jsonResponse({ ok: false, error: 'Gagal membaca indeks invoice dari database.' }, 502, corsHeaders);
+    }
+    if (!idxRes.ok && (idxRes.status === 401 || idxRes.status === 403)) {
+      return jsonResponse({ ok: false, error: 'Akses admin database belum dikonfigurasi untuk webhook.' }, 502, corsHeaders);
+    }
     if (idxRes.ok && idxRes.data) {
       uid = idxRes.data.uid || '';
       rawInvoiceKey = idxRes.data.invoiceKey || rawInvoiceKey;
@@ -876,11 +928,19 @@ async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
 
   if (uid && rawInvoiceKey) {
     const { invoiceKey, existing } = await findExistingInvoice(env, uid, rawInvoiceKey, data.id);
-    const mapped = normalizeJagoOrderToInvoice(data, existing);
-    await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`, {
+    const normalizedInput = event === 'order.paid' && !data.status ? { ...data, status: 'paid' } : data;
+    const mapped = normalizeJagoOrderToInvoice(normalizedInput, existing);
+    const invSaveRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`, {
       method: 'PUT',
       body: mapped
     });
+    if (!invSaveRes.ok) {
+      return jsonResponse(
+        { ok: false, error: `Gagal memperbarui status invoice webhook ke database${formatRtdbErrorDetail(invSaveRes)}.` },
+        502,
+        corsHeaders
+      );
+    }
 
     if (mapped.status === 'PAID') {
       await recordLiveEarningIfPaid(env, uid, mapped);
@@ -1080,109 +1140,218 @@ async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
   return jsonResponse({ ok: false, error: 'Endpoint tidak ditemukan.' }, 404, corsHeaders);
 }
 
-async function handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders) {
-  if (request.method === 'GET' && subPath === '/withdrawals') {
-    const { summary, withdrawals } = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
-    return jsonResponse({ ok: true, summary, withdrawals }, 200, corsHeaders);
+function formatRtdbErrorDetail(res) {
+  const status = Number(res?.status || 0);
+  const rawErr = res?.data && typeof res.data === 'object' ? res.data.error : '';
+  const cleanErr = String(rawErr || '').replace(/\s+/g, ' ').trim().slice(0, 100);
+  if (!status && !cleanErr) return '';
+  return cleanErr ? ` (HTTP ${status}: ${cleanErr})` : ` (HTTP ${status})`;
+}
+
+async function rollbackChildWithdrawal(env, uid, wdId, record, idToken) {
+  const wdPath = `withdrawals/${encodeURIComponent(uid)}/${encodeURIComponent(wdId)}`;
+  const delRes = await rtdbRequest(env, wdPath, { method: 'DELETE' }, idToken);
+  if (delRes.ok) return true;
+  const cancelRes = await rtdbRequest(
+    env,
+    wdPath,
+    {
+      method: 'PUT',
+      body: {
+        ...record,
+        status: 'CANCELLED',
+        adminNote: 'Dibatalkan otomatis (saldo tidak mencukupi)',
+        updatedAt: Date.now()
+      }
+    },
+    idToken
+  );
+  return cancelRes.ok;
+}
+
+async function saveWithdrawalViaChildNode(env, caller, record, idempotencyKey, corsHeaders) {
+  const writeTs = Math.max(Number(record.createdAt || 0), Date.now());
+  const childRecord = { ...record, createdAt: writeTs, updatedAt: writeTs };
+  const childPath = `withdrawals/${encodeURIComponent(caller.uid)}/${encodeURIComponent(childRecord.id)}`;
+  const childSaveRes = await rtdbRequest(
+    env,
+    childPath,
+    { method: 'PUT', body: childRecord },
+    caller.idToken
+  );
+  if (!childSaveRes.ok) {
+    return jsonResponse(
+      { ok: false, error: `Gagal menyimpan pengajuan penarikan ke database${formatRtdbErrorDetail(childSaveRes)}.` },
+      502,
+      corsHeaders
+    );
   }
 
-  if (request.method === 'POST' && subPath === '/withdrawals') {
-    const body = await readJsonObject(request);
-    const ewallet = normalizeEwalletCode(body.ewallet);
-    if (!ewallet || !SUPPORTED_EWALLETS.includes(ewallet)) {
-      return jsonResponse({ ok: false, error: 'Pilih E-Wallet tujuan: GoPay, DANA, ShopeePay, atau OVO.' }, 400, corsHeaders);
+  const afterLedger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+
+  if (idempotencyKey) {
+    const matching = Object.values(afterLedger.wdMap)
+      .filter((w) => w && w.idempotencyKey === idempotencyKey)
+      .sort((a, b) => (Number(a.createdAt || 0) - Number(b.createdAt || 0)) || String(a.id).localeCompare(String(b.id)));
+    if (matching.length > 1 && matching[0].id !== childRecord.id) {
+      await rollbackChildWithdrawal(env, caller.uid, childRecord.id, childRecord, caller.idToken);
+      return jsonResponse({
+        ok: true,
+        idempotent: true,
+        withdrawal: matching[0],
+        summary: afterLedger.summary
+      }, 200, corsHeaders);
     }
-    const rawPhone = validateEwalletPhone(body.accountNumber || body.phone);
-    if (!rawPhone) {
-      return jsonResponse({ ok: false, error: 'Nomor HP E-Wallet tidak valid (contoh: 081234567890).' }, 400, corsHeaders);
+  }
+
+  const budget = Math.max(0, afterLedger.summary.totalLivePaidNet - afterLedger.summary.completedWithdrawTotal);
+  const pendingAsc = Object.values(afterLedger.wdMap)
+    .filter((w) => w && w.status === 'PENDING' && w.id)
+    .sort((a, b) => (Number(a.createdAt || 0) - Number(b.createdAt || 0)) || String(a.id).localeCompare(String(b.id)));
+
+  let acceptedPendingTotal = 0;
+  let ourAccepted = false;
+  for (const w of pendingAsc) {
+    const amt = Math.max(0, Number(w.amount || 0));
+    if (acceptedPendingTotal + amt <= budget) {
+      acceptedPendingTotal += amt;
+      if (w.id === childRecord.id) {
+        ourAccepted = true;
+      }
     }
-    const accountName = String(body.accountName || '').trim();
-    if (accountName.length < 2 || accountName.length > 60) {
-      return jsonResponse({ ok: false, error: 'Nama pemilik akun E-Wallet harus 2 sampai 60 karakter.' }, 400, corsHeaders);
+  }
+
+  if (!ourAccepted) {
+    await rollbackChildWithdrawal(env, caller.uid, childRecord.id, childRecord, caller.idToken);
+    const remaining = Math.max(0, budget - acceptedPendingTotal);
+    return jsonResponse({
+      ok: false,
+      error: `Saldo Live tersedia (Rp${remaining.toLocaleString('id-ID')}) tidak mencukupi untuk penarikan Rp${childRecord.amount.toLocaleString('id-ID')}.`
+    }, 400, corsHeaders);
+  }
+
+  const correctedSummary = {
+    ...afterLedger.summary,
+    pendingWithdrawTotal: acceptedPendingTotal,
+    availableBalance: Math.max(0, budget - acceptedPendingTotal)
+  };
+  return jsonResponse({ ok: true, withdrawal: childRecord, summary: correctedSummary }, 201, corsHeaders);
+}
+
+function parseWithdrawalPayload(body, request) {
+  const ewallet = normalizeEwalletCode(body.ewallet);
+  if (!ewallet || !SUPPORTED_EWALLETS.includes(ewallet)) {
+    return { error: 'Pilih E-Wallet tujuan: GoPay, DANA, ShopeePay, atau OVO.' };
+  }
+  const rawPhone = validateEwalletPhone(body.accountNumber || body.phone);
+  if (!rawPhone) {
+    return { error: 'Nomor HP E-Wallet tidak valid (contoh: 081234567890).' };
+  }
+  const accountName = String(body.accountName || '').trim();
+  if (accountName.length < 2 || accountName.length > 60) {
+    return { error: 'Nama pemilik akun E-Wallet harus 2 sampai 60 karakter.' };
+  }
+  const amount = parseStrictPositiveInt(body.amount);
+  if (!amount || amount < MIN_WITHDRAWAL_AMOUNT || amount > 100000000) {
+    return {
+      error: `Nominal penarikan harus bilangan bulat antara Rp${MIN_WITHDRAWAL_AMOUNT.toLocaleString('id-ID')} sampai Rp100.000.000.`
+    };
+  }
+  const idempotencyKey = normalizeIdempotencyKey(
+    body.idempotencyKey || body.idempotency_key || request.headers.get('Idempotency-Key')
+  );
+  return { ewallet, rawPhone, accountName, amount, idempotencyKey };
+}
+
+async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders) {
+  const parsed = parseWithdrawalPayload(await readJsonObject(request), request);
+  if (parsed.error) {
+    return jsonResponse({ ok: false, error: parsed.error }, 400, corsHeaders);
+  }
+
+  const { ewallet, rawPhone, accountName, amount, idempotencyKey } = parsed;
+  const now = Date.now();
+  const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+  const wdId = `WD-${String(now).slice(-6)}-${randSuffix}`;
+  const record = {
+    id: wdId,
+    uid: caller.uid,
+    email: caller.email,
+    ewallet,
+    accountNumber: rawPhone,
+    accountName,
+    amount,
+    fee: 0,
+    netAmount: amount,
+    status: 'PENDING',
+    transferRef: '',
+    adminNote: 'Menunggu proses transfer E-Wallet dari Administrator Utama',
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+    createdAt: now,
+    updatedAt: now,
+    processedAt: null
+  };
+
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken, { strictWithdrawals: true });
+    if (idempotencyKey) {
+      const existing = Object.values(ledger.wdMap).find((w) => w && w.idempotencyKey === idempotencyKey);
+      if (existing) {
+        return jsonResponse({ ok: true, idempotent: true, withdrawal: existing, summary: ledger.summary }, 200, corsHeaders);
+      }
     }
-    const amount = parseStrictPositiveInt(body.amount);
-    if (!amount || amount < MIN_WITHDRAWAL_AMOUNT || amount > 100000000) {
+
+    if (amount > ledger.summary.availableBalance) {
       return jsonResponse({
         ok: false,
-        error: `Nominal penarikan harus bilangan bulat antara Rp${MIN_WITHDRAWAL_AMOUNT.toLocaleString('id-ID')} sampai Rp100.000.000.`
+        error: `Saldo Live tersedia (Rp${ledger.summary.availableBalance.toLocaleString('id-ID')}) tidak mencukupi untuk penarikan Rp${amount.toLocaleString('id-ID')}.`
       }, 400, corsHeaders);
     }
 
-    const idempotencyKey = normalizeIdempotencyKey(
-      body.idempotencyKey || body.idempotency_key || request.headers.get('Idempotency-Key')
+    const nextWdMap = { ...ledger.wdMap, [wdId]: record };
+    const saveRes = await rtdbRequest(
+      env,
+      `withdrawals/${encodeURIComponent(caller.uid)}`,
+      { method: 'PUT', body: nextWdMap, ifMatch: ledger.wdEtag || undefined },
+      caller.idToken
     );
 
-    const now = Date.now();
-    const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
-    const wdId = `WD-${String(now).slice(-6)}-${randSuffix}`;
-    const record = {
-      id: wdId,
-      uid: caller.uid,
-      email: caller.email,
-      ewallet,
-      accountNumber: rawPhone,
-      accountName,
-      amount,
-      fee: 0,
-      netAmount: amount,
-      status: 'PENDING',
-      transferRef: '',
-      adminNote: 'Menunggu proses transfer E-Wallet dari Administrator Utama',
-      ...(idempotencyKey ? { idempotencyKey } : {}),
-      createdAt: now,
-      updatedAt: now,
-      processedAt: null
-    };
-
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
-      if (idempotencyKey) {
-        const existing = Object.values(ledger.wdMap).find(
-          (w) => w && w.idempotencyKey === idempotencyKey
-        );
-        if (existing) {
-          return jsonResponse({ ok: true, idempotent: true, withdrawal: existing, summary: ledger.summary }, 200, corsHeaders);
-        }
-      }
-
-      if (amount > ledger.summary.availableBalance) {
-        return jsonResponse({
-          ok: false,
-          error: `Saldo Live tersedia (Rp${ledger.summary.availableBalance.toLocaleString('id-ID')}) tidak mencukupi untuk penarikan Rp${amount.toLocaleString('id-ID')}.`
-        }, 400, corsHeaders);
-      }
-
-      const nextWdMap = { ...ledger.wdMap, [wdId]: record };
-      const saveRes = await rtdbRequest(
-        env,
-        `withdrawals/${encodeURIComponent(caller.uid)}`,
-        {
-          method: 'PUT',
-          body: nextWdMap,
-          ifMatch: ledger.wdEtag || undefined
-        },
-        caller.idToken
+    if (saveRes.status === 412) {
+      continue;
+    }
+    if (saveRes.status === 400 || saveRes.status === 401 || saveRes.status === 403) {
+      return await saveWithdrawalViaChildNode(env, caller, record, idempotencyKey, corsHeaders);
+    }
+    if (!saveRes.ok) {
+      return jsonResponse(
+        { ok: false, error: `Gagal menyimpan pengajuan penarikan ke database${formatRtdbErrorDetail(saveRes)}.` },
+        502,
+        corsHeaders
       );
-
-      if (saveRes.status === 412) {
-        continue;
-      }
-      if (!saveRes.ok) {
-        return jsonResponse({ ok: false, error: 'Gagal menyimpan pengajuan penarikan ke database.' }, 502, corsHeaders);
-      }
-
-      const nextSummary = {
-        ...ledger.summary,
-        pendingWithdrawTotal: ledger.summary.pendingWithdrawTotal + amount,
-        availableBalance: Math.max(0, ledger.summary.availableBalance - amount)
-      };
-      return jsonResponse({ ok: true, withdrawal: record, summary: nextSummary }, 201, corsHeaders);
     }
 
-    return jsonResponse({
-      ok: false,
-      error: 'Permintaan penarikan bersamaan terdeteksi, silakan coba lagi.'
-    }, 409, corsHeaders);
+    const nextSummary = {
+      ...ledger.summary,
+      pendingWithdrawTotal: ledger.summary.pendingWithdrawTotal + amount,
+      availableBalance: Math.max(0, ledger.summary.availableBalance - amount)
+    };
+    return jsonResponse({ ok: true, withdrawal: record, summary: nextSummary }, 201, corsHeaders);
+  }
+
+  return jsonResponse({
+    ok: false,
+    error: 'Permintaan penarikan bersamaan terdeteksi, silakan coba lagi.'
+  }, 409, corsHeaders);
+}
+
+async function handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders) {
+  if (request.method === 'GET' && subPath === '/withdrawals') {
+    const { summary, withdrawals, warning } = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+    return jsonResponse({ ok: true, summary, withdrawals, ...(warning ? { warning } : {}) }, 200, corsHeaders);
+  }
+
+  if (request.method === 'POST' && subPath === '/withdrawals') {
+    return await handleCreateMerchantWithdrawal(request, caller, env, corsHeaders);
   }
 
   const wdCancelMatch = subPath.match(/^\/withdrawals\/([^/]+)\/cancel$/);
@@ -1220,7 +1389,7 @@ async function handleMerchantWithdrawals(request, subPath, caller, env, corsHead
     if (!saveRes.ok) {
       return jsonResponse({ ok: false, error: 'Gagal menyimpan pembatalan penarikan.' }, 502, corsHeaders);
     }
-    const nextLedger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+    const nextLedger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken, { strictWithdrawals: true });
     return jsonResponse({ ok: true, withdrawal: updated, summary: nextLedger.summary }, 200, corsHeaders);
   }
 
@@ -1238,7 +1407,7 @@ async function handleMerchantWithdrawals(request, subPath, caller, env, corsHead
     if (!curRes.ok || !curRes.data) {
       return jsonResponse({ ok: false, error: 'Data penarikan tidak ditemukan.' }, 404, corsHeaders);
     }
-    const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+    const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken, { strictWithdrawals: true });
     return jsonResponse({ ok: true, withdrawal: curRes.data, summary: ledger.summary }, 200, corsHeaders);
   }
 
@@ -1540,7 +1709,7 @@ export default {
           const invoiceKey = sanitizeRtdbKey(invoice.id);
           const safeOrderId = sanitizeRtdbKey(jJson.data.id || invoice.id);
 
-          await Promise.all([
+          const [invSaveRes] = await Promise.all([
             rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
               method: 'PUT',
               body: invoice
@@ -1552,7 +1721,13 @@ export default {
             recordLiveEarningIfPaid(env, caller.uid, invoice, caller.idToken)
           ]);
 
-          return jsonResponse({ ok: true, mode, invoice }, jRes.status, corsHeaders);
+          return jsonResponse({
+            ok: true,
+            mode,
+            invoice,
+            dbSynced: Boolean(invSaveRes?.ok),
+            ...(invSaveRes?.ok ? {} : { dbError: formatRtdbErrorDetail(invSaveRes).trim() })
+          }, jRes.status, corsHeaders);
         }
 
         // POST /gateway/orders/:id/simulate (khusus key test / sandbox)
@@ -1640,13 +1815,18 @@ export default {
             caller.idToken
           );
           const mapped = normalizeJagoOrderToInvoice(jJson.data, existing);
-          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
+          const invSaveRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}/${encodeURIComponent(invoiceKey)}`, {
             method: 'PUT',
             body: mapped
           }, caller.idToken);
           await recordLiveEarningIfPaid(env, caller.uid, mapped, caller.idToken);
 
-          return jsonResponse({ ok: true, invoice: mapped }, 200, corsHeaders);
+          return jsonResponse({
+            ok: true,
+            invoice: mapped,
+            dbSynced: Boolean(invSaveRes?.ok),
+            ...(invSaveRes?.ok ? {} : { dbError: formatRtdbErrorDetail(invSaveRes).trim() })
+          }, 200, corsHeaders);
         }
       }
 

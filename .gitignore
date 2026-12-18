@@ -9,3 +9,5 @@ node_modules/
 .wrangler/
 CLOUDFLARE_SECRETS_LOCAL.txt
 *.local.txt
+DESIGN.md
+Jago-Bayar-Dokumentasi-API.pdf
