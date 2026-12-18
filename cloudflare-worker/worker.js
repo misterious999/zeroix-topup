@@ -167,7 +167,7 @@ function resolveCorsHeaders(request, env) {
   return {
     'Access-Control-Allow-Origin': allowOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, X-Listener-Secret, Idempotency-Key',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, Idempotency-Key',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
   };
@@ -247,7 +247,6 @@ function mergeSecretsBundle(rawEnv) {
   setIfMissing('JAGOBAYAR_KEY_TEST', bundle.jagobayarKeyTest || bundle.keyTest || bundle.JAGOBAYAR_KEY_TEST);
   setIfMissing('JAGOBAYAR_KEY_LIVE', bundle.jagobayarKeyLive || bundle.keyLive || bundle.JAGOBAYAR_KEY_LIVE);
   setIfMissing('JAGOBAYAR_WEBHOOK_SECRET', bundle.jagobayarWebhookSecret || bundle.webhookSecret || bundle.JAGOBAYAR_WEBHOOK_SECRET);
-  setIfMissing('QRIS_LISTENER_SECRET', bundle.qrisListenerSecret || bundle.QRIS_LISTENER_SECRET);
   setIfMissing('FIREBASE_CONFIG_JSON', bundle.firebase || bundle.firebaseConfig || bundle.FIREBASE_CONFIG_JSON);
   setIfMissing('FIREBASE_SERVICE_ACCOUNT_JSON', bundle.firebaseServiceAccount || bundle.serviceAccount || bundle.FIREBASE_SERVICE_ACCOUNT_JSON);
   return out;
@@ -1101,90 +1100,6 @@ async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
   return jsonResponse({ ok: true, event, orderId: data.id }, 200, corsHeaders);
 }
 
-async function handleCustomQrisListener(request, env, corsHeaders) {
-  const expectedSecret = String(env.QRIS_LISTENER_SECRET || '').trim();
-  if (!expectedSecret) {
-    return jsonResponse({ ok: false, error: 'QRIS_LISTENER_SECRET belum disetel di Cloudflare Worker.' }, 503, corsHeaders);
-  }
-
-  let body = {};
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ ok: false, error: 'Payload JSON tidak valid.' }, 400, corsHeaders);
-  }
-
-  const providedSecret = String(request.headers.get('X-Listener-Secret') || body.secret || '');
-  const valid = timingSafeEqualBytes(encoder.encode(providedSecret), encoder.encode(expectedSecret));
-  if (!valid) {
-    return jsonResponse({ ok: false, error: 'Secret listener tidak valid.' }, 401, corsHeaders);
-  }
-
-  const amount = Number(body.amount);
-  const merchantUid = String(body.merchantUid || '').trim();
-  const sender = String(body.sender || 'QRIS Listener').slice(0, 60);
-  if (!merchantUid || Number.isNaN(amount) || amount <= 0) {
-    return jsonResponse({ ok: false, error: 'Field merchantUid dan amount (> 0) wajib dikirim.' }, 400, corsHeaders);
-  }
-
-  const invRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(merchantUid)}`);
-  if (!invRes.ok) {
-    return jsonResponse({ ok: false, error: `Gagal membaca invoice dari Firebase (HTTP ${invRes.status}).` }, 502, corsHeaders);
-  }
-
-  const invoicesMap = invRes.data || {};
-  const now = Date.now();
-  const matchedEntry = Object.entries(invoicesMap).find(([, inv]) => (
-    inv &&
-    inv.status === 'PENDING' &&
-    Number(inv.totalAmount) === amount &&
-    (!inv.expiresAt || Number(inv.expiresAt) >= now)
-  ));
-
-  if (!matchedEntry) {
-    return jsonResponse({
-      ok: true,
-      matched: false,
-      amount,
-      message: 'Tidak ada invoice PENDING yang cocok dengan nominal tersebut.'
-    }, 200, corsHeaders);
-  }
-
-  const [rawInvoiceKey, matchedInv] = matchedEntry;
-  const invoiceKey = sanitizeRtdbKey(rawInvoiceKey);
-  const paidAt = Date.now();
-  const patchRes = await rtdbRequest(
-    env,
-    `qris_invoices/${encodeURIComponent(merchantUid)}/${encodeURIComponent(invoiceKey)}`,
-    {
-      method: 'PATCH',
-      body: { status: 'PAID', paidAt, paidByListener: sender }
-    }
-  );
-
-  if (!patchRes.ok) {
-    return jsonResponse({ ok: false, error: `Gagal memperbarui status invoice (HTTP ${patchRes.status}).` }, 502, corsHeaders);
-  }
-
-  const paidInvoice = {
-    ...matchedInv,
-    id: matchedInv.id || invoiceKey,
-    status: 'PAID',
-    paidAt,
-    paidByListener: sender
-  };
-  await recordLiveEarningIfPaid(env, merchantUid, paidInvoice);
-
-  return jsonResponse({
-    ok: true,
-    matched: true,
-    invoiceId: paidInvoice.id,
-    amount,
-    status: 'PAID',
-    paidAt
-  }, 200, corsHeaders);
-}
-
 async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
   const googleCaller = await verifyFirebaseCaller(request, env);
   if (googleCaller.email !== ADMIN_EMAIL) {
@@ -1578,8 +1493,7 @@ export default {
             botApiKeyReady: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
             jagobayarTest: Boolean(env.JAGOBAYAR_KEY_TEST),
             jagobayarLive: Boolean(env.JAGOBAYAR_KEY_LIVE),
-            jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
-            qrisListener: Boolean(env.QRIS_LISTENER_SECRET)
+            jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET)
           }
         }, 200, corsHeaders);
       }
@@ -1600,8 +1514,7 @@ export default {
             gatewayMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
             sandboxAvailable: Boolean(env.JAGOBAYAR_KEY_TEST),
             liveAvailable: Boolean(env.JAGOBAYAR_KEY_LIVE),
-            webhookConfigured: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
-            listenerConfigured: Boolean(env.QRIS_LISTENER_SECRET)
+            webhookConfigured: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET)
           }
         }, 200, corsHeaders);
       }
@@ -1611,12 +1524,7 @@ export default {
         return await handleJagoBayarWebhook(request, env, corsHeaders, ctx);
       }
 
-      // 4. Custom QRIS Listener Webhook Receiver
-      if (request.method === 'POST' && pathname === '/qris-webhook') {
-        return await handleCustomQrisListener(request, env, corsHeaders);
-      }
-
-      // 5. Authenticated Merchant & Node.js Bot Routes (Google Firebase Token ATAU X-API-Key Bot)
+      // 4. Authenticated Merchant & Node.js Bot Routes (Google Firebase Token ATAU X-API-Key Bot)
       if (pathname.startsWith('/gateway/') || pathname.startsWith('/jagobayar/')) {
         const subPath = pathname.replace(/^\/(gateway|jagobayar)/, '');
 

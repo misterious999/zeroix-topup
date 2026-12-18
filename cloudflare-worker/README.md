@@ -51,7 +51,7 @@ Cukup buat **1 Secret** bernama `ZEROIX_SECRETS_JSON` berisi gabungan konfiguras
 - Buka **Firebase Console -> Project Settings (ikon gerigi) -> Service accounts -> Generate new private key**.
 - Salin isi file `.json` yang terunduh ke Secret bernama `FIREBASE_SERVICE_ACCOUNT_JSON` (atau masukkan di field `"firebaseServiceAccount"` di dalam `ZEROIX_SECRETS_JSON`, selama total panjang Secret di bawah batas `5 KB` Cloudflare Worker).
 
-*(Opsional: jika Anda lebih suka memecah variable satuan `FIREBASE_CONFIG_JSON`, `JAGOBAYAR_KEY_TEST`, `JAGOBAYAR_KEY_LIVE`, `JAGOBAYAR_WEBHOOK_SECRET`, `QRIS_LISTENER_SECRET`, Worker juga tetap mendukung semuanya.)*
+*(Opsional: jika Anda lebih suka memecah variable satuan `FIREBASE_CONFIG_JSON`, `JAGOBAYAR_KEY_TEST`, `JAGOBAYAR_KEY_LIVE`, `JAGOBAYAR_WEBHOOK_SECRET`, Worker juga tetap mendukung semuanya.)*
 
 ## 3. Sambungkan URL Worker ke Website
 

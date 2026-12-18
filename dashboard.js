@@ -26,7 +26,7 @@
   const gwTabs = document.querySelectorAll('[data-gw-tab]');
   const panelInvoice = document.getElementById('panel-invoice');
   const panelWithdraw = document.getElementById('panel-withdraw');
-  const panelListener = document.getElementById('panel-listener');
+  const panelWebhook = document.getElementById('panel-webhook');
   const panelApi = document.getElementById('panel-api');
 
   const dashTotalIncoming = document.getElementById('dash-total-incoming');
@@ -81,7 +81,7 @@
 
   const gwWebhookInput = document.getElementById('gw-webhook-input');
   const copyGwWebhookBtn = document.getElementById('copy-gw-webhook-btn');
-  const listenerPayloadSample = document.getElementById('listener-payload-sample');
+  const webhookPayloadSample = document.getElementById('webhook-payload-sample');
 
   const botKeyLabelInput = document.getElementById('bot-key-label-input');
   const merchantApiKeyInput = document.getElementById('merchant-api-key-input');
@@ -397,7 +397,7 @@
 
   /* Tab Switching */
   function switchTab(tabKey) {
-    const valid = ['invoice', 'withdraw', 'listener', 'api'].includes(tabKey) ? tabKey : 'invoice';
+    const valid = ['invoice', 'withdraw', 'webhook', 'api'].includes(tabKey) ? tabKey : 'invoice';
     state.activeTab = valid;
     gwTabs.forEach((btn) => {
       const active = btn.dataset.gwTab === valid;
@@ -406,7 +406,7 @@
     });
     if (panelInvoice) panelInvoice.hidden = valid !== 'invoice';
     if (panelWithdraw) panelWithdraw.hidden = valid !== 'withdraw';
-    if (panelListener) panelListener.hidden = valid !== 'listener';
+    if (panelWebhook) panelWebhook.hidden = valid !== 'webhook';
     if (panelApi) panelApi.hidden = valid !== 'api';
     if (valid === 'withdraw' && state.user) {
       loadWithdrawalsFromWorker();
@@ -1271,8 +1271,8 @@
           : 'Isi ZEROIX_WORKER_URL di firebase-config.js untuk mengaktifkan URL Webhook';
       }
 
-      if (listenerPayloadSample) {
-        listenerPayloadSample.textContent = JSON.stringify({
+      if (webhookPayloadSample) {
+        webhookPayloadSample.textContent = JSON.stringify({
           event: 'order.paid',
           data: {
             id: 'gw_ord_123456',

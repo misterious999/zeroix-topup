@@ -19,4 +19,3 @@ JAGOBAYAR_OPEN_SANDBOX = "false"
 # - JAGOBAYAR_KEY_TEST             (API Key Sandbox byr_test_...)
 # - JAGOBAYAR_KEY_LIVE             (API Key Live byr_live_...)
 # - JAGOBAYAR_WEBHOOK_SECRET       (Webhook Secret JagoBayar whsec_...)
-# - QRIS_LISTENER_SECRET           (Opsional: secret untuk listener QRIS pribadi Android)

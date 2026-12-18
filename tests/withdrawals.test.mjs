@@ -228,7 +228,6 @@ function makeEnv(overrides = {}) {
     JAGOBAYAR_KEY_LIVE: 'jb_live_secret',
     JAGOBAYAR_KEY_TEST: 'jb_test_secret',
     JAGOBAYAR_WEBHOOK_SECRET: 'wh_secret_123',
-    QRIS_LISTENER_SECRET: 'listener_secret_123',
     ...overrides
   };
 }

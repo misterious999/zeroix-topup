@@ -2447,25 +2447,6 @@ input:disabled {
   accent-color: var(--color-indigo);
 }
 
-.listener-log-list {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  max-height: 260px;
-  overflow-y: auto;
-}
-
-.listener-log-item {
-  padding: 10px 12px;
-  background: var(--bg-canvas);
-  border: 2px solid var(--ink-primary);
-  border-radius: 12px;
-  font-size: 0.86rem;
-}
-
 .copy-row {
   display: flex;
   flex-wrap: wrap;

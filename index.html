@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
-  <meta name="description" content="Zeroix Gateway: platform payment gateway QRIS dinamis berbasis QRIS statis, kode unik nominal, dan QRIS listener otomatis.">
-  <title>Zeroix Gateway | Payment Gateway QRIS &amp; Listener Otomatis</title>
+  <meta name="description" content="Zeroix Gateway: platform payment gateway QRIS dinamis otomatis dengan webhook HMAC, statistik pendapatan WIB, dan penarikan E-Wallet.">
+  <title>Zeroix Gateway | Payment Gateway QRIS &amp; Webhook Otomatis</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -75,7 +75,7 @@
         <a href="dashboard.html" data-dashboard-link="true">Dashboard Merchant</a>
         <a href="statistik.html">Statistik Pendapatan</a>
         <a href="docs.html">Dokumentasi Bot Node.js</a>
-        <a href="#alur">Alur Listener QRIS</a>
+        <a href="#alur">Alur Pembayaran QRIS</a>
         <a href="#kanal">Kanal Kompatibel</a>
         <a href="#ulasan">Ulasan Website</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
@@ -92,7 +92,7 @@
             <span class="hero-highlight">QRIS Otomatis</span>
           </h1>
           <p class="hero-subtitle">
-            Ubah QRIS statis menjadi tagihan dinamis bernominal unik, sambungkan listener notifikasi QRIS Anda ke webhook, dan pantau pelunasan invoice dalam satu dashboard.
+            Buat tagihan QRIS dinamis bernominal unik secara instan, terima konfirmasi pelunasan webhook otomatis, pantau statistik pendapatan WIB, dan tarik saldo langsung ke E-Wallet.
           </p>
           <div class="hero-actions">
             <a href="dashboard.html" id="hero-dashboard-cta" class="btn btn-primary" data-dashboard-link="true">
@@ -104,7 +104,7 @@
             <a href="docs.html" class="btn btn-secondary">Dokumentasi Bot Node.js</a>
           </div>
           <p class="prototype-note">
-            <strong>Arsitektur QRIS Statis + Listener:</strong> Nominal tagihan diberi 3 digit kode unik dan Tag 54 + CRC16 dinamis agar listener QRIS Anda bisa mencocokkan pembayaran masuk otomatis.
+            <strong>Verifikasi Webhook Otomatis:</strong> Setiap tagihan QRIS dinamis dilengkapi nominal unik dan tanda tangan HMAC-SHA256 sehingga status pembayaran langsung berubah <code>PAID</code> secara real-time.
           </p>
         </div>
 
@@ -138,13 +138,13 @@
                 <span class="cube-face-sub">Nominal 3 Digit</span>
               </div>
 
-              <div class="cube-face face-back" data-tab="listener">
+              <div class="cube-face face-back" data-tab="withdraw">
                 <svg width="38" height="38" viewBox="0 0 36 36" fill="none" aria-hidden="true">
                   <circle cx="18" cy="18" r="10" stroke="#16123B" stroke-width="2.5"/>
                   <path d="M13 18L16.5 21.5L23.5 14.5" stroke="#16123B" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
                 </svg>
-                <span class="cube-face-title">Listener Sync</span>
-                <span class="cube-face-sub">Webhook Mutasi</span>
+                <span class="cube-face-title">Tarik Saldo</span>
+                <span class="cube-face-sub">GoPay · DANA · OVO</span>
               </div>
 
               <div class="cube-face face-left" data-tab="api">
@@ -172,7 +172,7 @@
           <div class="cube-controls" role="group" aria-label="Pilih sisi kubus modul gateway">
             <button type="button" class="cube-face-btn is-active" data-face="front">QRIS Dinamis</button>
             <button type="button" class="cube-face-btn" data-face="right">Kode Unik</button>
-            <button type="button" class="cube-face-btn" data-face="back">Listener</button>
+            <button type="button" class="cube-face-btn" data-face="back">Tarik Saldo</button>
             <button type="button" class="cube-face-btn" data-face="left">API</button>
           </div>
         </div>
@@ -194,14 +194,14 @@
                 type="search"
                 id="catalog-search"
                 class="text-input search-input"
-                placeholder="Cari modul QRIS, listener, API..."
+                placeholder="Cari modul QRIS, penarikan, API..."
                 autocomplete="off"
               >
             </div>
             <div class="filter-group" role="group" aria-label="Filter modul gateway">
               <button type="button" class="chip-filter is-active" data-filter="all" aria-pressed="true">Semua</button>
               <button type="button" class="chip-filter" data-filter="qris" aria-pressed="false">QRIS</button>
-              <button type="button" class="chip-filter" data-filter="listener" aria-pressed="false">Listener</button>
+              <button type="button" class="chip-filter" data-filter="withdraw" aria-pressed="false">Penarikan</button>
               <button type="button" class="chip-filter" data-filter="api" aria-pressed="false">API</button>
             </div>
           </div>
@@ -238,7 +238,7 @@
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="listener" data-tab="listener" data-keywords="listener qris webhook notifikasi android mutasi">
+          <button type="button" class="iso-card" data-category="withdraw" data-tab="withdraw" data-keywords="tarik saldo ewallet gopay dana shopeepay ovo pencairan">
             <span class="iso-card-visual theme-mint">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <circle cx="130" cy="74" r="46" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -246,12 +246,12 @@
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Endpoint QRIS Listener</span>
-              <span class="iso-card-meta">Listener · /api/qris-webhook</span>
+              <span class="iso-card-title">Penarikan Saldo E-Wallet</span>
+              <span class="iso-card-meta">GoPay · DANA · ShopeePay · OVO</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="listener" data-tab="listener" data-keywords="pencocokan mutasi status pending paid otomatis">
+          <button type="button" class="iso-card" data-category="api" data-href="statistik.html" data-keywords="statistik pendapatan grafik chart harian bulanan tahunan wib">
             <span class="iso-card-visual theme-indigo">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <rect x="64" y="28" width="132" height="90" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -260,8 +260,8 @@
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Pencocokan Mutasi Masuk</span>
-              <span class="iso-card-meta">Listener · PENDING ke PAID</span>
+              <span class="iso-card-title">Statistik Pendapatan WIB</span>
+              <span class="iso-card-meta">Grafik · Harian, Bulanan &amp; Tahunan</span>
             </span>
           </button>
 
@@ -305,23 +305,23 @@
     <section id="alur" class="section-block">
       <div class="container">
         <div class="section-head">
-          <h2 class="section-title">Alur Kerja QRIS Statis + Listener</h2>
-          <p class="section-desc">Cara Zeroix Gateway mengubah satu string QRIS statis menjadi verifikasi transaksi otomatis empat lapis.</p>
+          <h2 class="section-title">Alur Kerja QRIS Otomatis Zeroix</h2>
+          <p class="section-desc">Cara Zeroix Gateway memproses tagihan QRIS dinamis hingga pencairan saldo E-Wallet dalam empat langkah.</p>
         </div>
 
         <div class="process-grid">
           <div class="iso-stack-wrap" role="group" aria-label="Diagram 4 lapisan alur Zeroix Gateway">
             <button type="button" class="iso-layer layer-4 is-active" data-step="4">
-              <span class="iso-layer-label">04 · Status PAID &amp; Callback</span>
+              <span class="iso-layer-label">04 · Status PAID &amp; Tarik Saldo</span>
             </button>
             <button type="button" class="iso-layer layer-3" data-step="3">
-              <span class="iso-layer-label">03 · Listener Kirim Mutasi</span>
+              <span class="iso-layer-label">03 · Webhook HMAC Terverifikasi</span>
             </button>
             <button type="button" class="iso-layer layer-2" data-step="2">
               <span class="iso-layer-label">02 · QRIS Dinamis + Kode Unik</span>
             </button>
             <button type="button" class="iso-layer layer-1" data-step="1">
-              <span class="iso-layer-label">01 · Simpan QRIS Statis</span>
+              <span class="iso-layer-label">01 · Login &amp; Buat Invoice</span>
             </button>
           </div>
 
@@ -329,32 +329,32 @@
             <button type="button" class="step-card" data-step="1">
               <span class="step-badge badge-yellow">01</span>
               <span class="step-content">
-                <span class="step-title">Masuk Google &amp; simpan QRIS statis</span>
-                <span class="step-desc">Tempel string QRIS statis toko Anda sekali di Dashboard Merchant atau gunakan contoh sandbox.</span>
+                <span class="step-title">Masuk Google &amp; siapkan tagihan</span>
+                <span class="step-desc">Login di Dashboard Merchant atau hubungkan API Key Bot Node.js untuk membuat invoice QRIS otomatis.</span>
               </span>
             </button>
 
             <button type="button" class="step-card" data-step="2">
               <span class="step-badge badge-mint">02</span>
               <span class="step-content">
-                <span class="step-title">Buat tagihan bernominal unik</span>
-                <span class="step-desc">Sistem menambah 3 digit kode unik dan menghitung ulang Tag 54 + CRC16 QRIS dinamis secara otomatis.</span>
+                <span class="step-title">QRIS dinamis bernominal unik</span>
+                <span class="step-desc">Sistem menghasilkan QRIS dinamis (Tag 54 + CRC16) lengkap dengan kode unik otomatis agar mudah dilacak.</span>
               </span>
             </button>
 
             <button type="button" class="step-card" data-step="3">
               <span class="step-badge badge-coral">03</span>
               <span class="step-content">
-                <span class="step-title">Listener menangkap notifikasi masuk</span>
-                <span class="step-desc">Aplikasi listener QRIS Anda membaca nominal pembayaran yang masuk lalu menembak endpoint webhook.</span>
+                <span class="step-title">Webhook otomatis terverifikasi HMAC</span>
+                <span class="step-desc">Begitu pelanggan transfer, server Zeroix memverifikasi tanda tangan HMAC-SHA256 secara otomatis.</span>
               </span>
             </button>
 
             <button type="button" class="step-card is-active" data-step="4">
               <span class="step-badge badge-indigo">04</span>
               <span class="step-content">
-                <span class="step-title">Cocokkan nominal &amp; tandai PAID</span>
-                <span class="step-desc">Tagihan PENDING dengan total nominal persis otomatis berubah menjadi PAID dan siap memicu callback toko.</span>
+                <span class="step-title">Status PAID &amp; saldo siap ditarik</span>
+                <span class="step-desc">Invoice otomatis berubah PAID, tercatat di Statistik Pendapatan WIB, dan siap dicairkan ke GoPay/DANA/OVO/ShopeePay.</span>
               </span>
             </button>
           </div>

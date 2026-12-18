@@ -189,6 +189,10 @@
 
   catalogCards.forEach((card) => {
     card.addEventListener('click', () => {
+      if (card.dataset.href) {
+        window.location.href = card.dataset.href;
+        return;
+      }
       navigateToDashboard({ tab: card.dataset.tab || 'invoice' });
     });
   });

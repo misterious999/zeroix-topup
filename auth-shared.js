@@ -29,8 +29,7 @@
       gatewayMode: 'live',
       sandboxAvailable: false,
       liveAvailable: false,
-      webhookConfigured: false,
-      listenerConfigured: false
+      webhookConfigured: false
     },
     configError: '',
     configLoaded: false,
