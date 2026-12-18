@@ -35,7 +35,11 @@
     configLoaded: false,
     resolved: false,
     initPromise: null,
-    listeners: new Set()
+    listeners: new Set(),
+    broadcasts: [],
+    broadcastUid: '',
+    broadcastsOpen: false,
+    broadcastPollTimer: null
   };
 
   function clampNum(val, min, max, fallback) {
@@ -486,6 +490,399 @@
     }
   }
 
+  function getBroadcastReadStorageKey(uid) {
+    return `zeroix_bc_read_${String(uid || '').trim()}`;
+  }
+
+  function getReadBroadcastSet(uid) {
+    if (!uid) return new Set();
+    try {
+      const raw = window.localStorage.getItem(getBroadcastReadStorageKey(uid));
+      const arr = raw ? JSON.parse(raw) : [];
+      return new Set(Array.isArray(arr) ? arr.map(String) : []);
+    } catch {
+      return new Set();
+    }
+  }
+
+  function saveReadBroadcastSet(uid, setObj) {
+    if (!uid) return;
+    try {
+      const arr = Array.from(setObj).slice(-100);
+      window.localStorage.setItem(getBroadcastReadStorageKey(uid), JSON.stringify(arr));
+    } catch {
+      // Ignore storage quota / private mode issues
+    }
+  }
+
+  function markBroadcastRead(uid, broadcastIds) {
+    if (!uid) return;
+    const readSet = getReadBroadcastSet(uid);
+    const list = Array.isArray(broadcastIds) ? broadcastIds : [broadcastIds];
+    let changed = false;
+    list.forEach((id) => {
+      const clean = String(id || '').trim();
+      if (clean && !readSet.has(clean)) {
+        readSet.add(clean);
+        changed = true;
+      }
+    });
+    if (changed) {
+      saveReadBroadcastSet(uid, readSet);
+    }
+    renderBroadcastUI();
+  }
+
+  function formatBroadcastTimeWib(ts) {
+    if (!ts) return '';
+    return `${new Date(ts).toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })} WIB`;
+  }
+
+  function getBroadcastCategoryLabel(level) {
+    if (level === 'promo') return 'PROMO';
+    if (level === 'warning') return 'PENTING';
+    return 'INFO';
+  }
+
+  function ensureHeaderNotifControls() {
+    const headerActions = document.querySelector('.header-actions');
+    if (!headerActions) return null;
+
+    let wrap = document.getElementById('zx-notif-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'zx-notif-wrap';
+      wrap.className = 'zx-notif-wrap';
+      wrap.hidden = true;
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'header-notif-btn';
+      btn.className = 'zx-notif-btn';
+      btn.setAttribute('aria-label', 'Notifikasi Broadcast Member');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-controls', 'zx-notif-popover');
+      btn.innerHTML =
+        '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">' +
+        '<path d="M15 17H5L6.6 15.2C7.2 14.5 7.5 13.6 7.5 12.7V10C7.5 7.5 9.5 5.5 12 5.5C14.5 5.5 16.5 7.5 16.5 10V12.7C16.5 13.6 16.8 14.5 17.4 15.2L19 17H15Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>' +
+        '<path d="M10 19.5C10.4 20.4 11.1 21 12 21C12.9 21 13.6 20.4 14 19.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>' +
+        '</svg>';
+
+      const badge = document.createElement('span');
+      badge.id = 'header-notif-badge';
+      badge.className = 'zx-notif-badge';
+      badge.hidden = true;
+      btn.appendChild(badge);
+
+      const popover = document.createElement('div');
+      popover.id = 'zx-notif-popover';
+      popover.className = 'zx-notif-popover';
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('aria-label', 'Notifikasi Broadcast Admin');
+      popover.hidden = true;
+
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.broadcastsOpen = !state.broadcastsOpen;
+        renderBroadcastUI();
+      });
+
+      wrap.append(btn, popover);
+
+      const authLink = document.getElementById('header-auth-link');
+      if (authLink && authLink.parentElement === headerActions) {
+        headerActions.insertBefore(wrap, authLink);
+      } else {
+        headerActions.prepend(wrap);
+      }
+
+      document.addEventListener('click', (event) => {
+        if (state.broadcastsOpen && !event.target.closest('#zx-notif-wrap') && !event.target.closest('[data-open-notif-inbox]')) {
+          state.broadcastsOpen = false;
+          renderBroadcastUI();
+        }
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && state.broadcastsOpen) {
+          state.broadcastsOpen = false;
+          renderBroadcastUI();
+        }
+      });
+    }
+
+    return wrap;
+  }
+
+  function renderBroadcastUI() {
+    const user = state.user;
+    const wrap = ensureHeaderNotifControls();
+    const existingBanner = document.getElementById('zx-broadcast-banner');
+
+    if (!user) {
+      if (wrap) wrap.hidden = true;
+      if (existingBanner) existingBanner.remove();
+      state.broadcastsOpen = false;
+      return;
+    }
+
+    const readSet = getReadBroadcastSet(user.uid);
+    const broadcasts = Array.isArray(state.broadcasts) ? state.broadcasts : [];
+    const unread = broadcasts.filter((item) => !readSet.has(item.id));
+
+    if (wrap) {
+      wrap.hidden = false;
+      const btn = document.getElementById('header-notif-btn');
+      const badge = document.getElementById('header-notif-badge');
+      const popover = document.getElementById('zx-notif-popover');
+
+      if (btn) {
+        btn.setAttribute('aria-expanded', String(Boolean(state.broadcastsOpen)));
+      }
+      if (badge) {
+        if (unread.length > 0) {
+          badge.hidden = false;
+          badge.textContent = unread.length > 9 ? '9+' : String(unread.length);
+        } else {
+          badge.hidden = true;
+          badge.textContent = '';
+        }
+      }
+
+      if (popover) {
+        popover.hidden = !state.broadcastsOpen;
+        if (state.broadcastsOpen) {
+          popover.replaceChildren();
+
+          const head = document.createElement('div');
+          head.className = 'zx-notif-head';
+
+          const titleWrap = document.createElement('div');
+          const title = document.createElement('p');
+          title.className = 'zx-notif-title';
+          title.textContent = 'Notifikasi Member';
+          const sub = document.createElement('p');
+          sub.className = 'zx-notif-sub';
+          sub.textContent = unread.length > 0 ? `${unread.length} belum dibaca` : 'Semua notifikasi terbaca';
+          titleWrap.append(title, sub);
+
+          const headActions = document.createElement('div');
+          headActions.className = 'zx-notif-head-actions';
+
+          if (unread.length > 0) {
+            const readAllBtn = document.createElement('button');
+            readAllBtn.type = 'button';
+            readAllBtn.className = 'btn-mini';
+            readAllBtn.textContent = 'Tandai Dibaca';
+            readAllBtn.addEventListener('click', () => {
+              markBroadcastRead(user.uid, unread.map((b) => b.id));
+            });
+            headActions.appendChild(readAllBtn);
+          }
+
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'zx-notif-close';
+          closeBtn.setAttribute('aria-label', 'Tutup notifikasi');
+          closeBtn.textContent = '✕';
+          closeBtn.addEventListener('click', () => {
+            state.broadcastsOpen = false;
+            renderBroadcastUI();
+          });
+          headActions.appendChild(closeBtn);
+          head.append(titleWrap, headActions);
+          popover.appendChild(head);
+
+          if (broadcasts.length === 0) {
+            const empty = document.createElement('div');
+            empty.className = 'zx-notif-empty';
+            empty.textContent = 'Belum ada pengumuman dari admin saat ini.';
+            popover.appendChild(empty);
+          } else {
+            const list = document.createElement('ul');
+            list.className = 'zx-notif-list';
+            broadcasts.forEach((item) => {
+              const isUnread = !readSet.has(item.id);
+              const li = document.createElement('li');
+              li.className = `zx-notif-item${isUnread ? ' is-unread' : ''}`;
+
+              const metaRow = document.createElement('div');
+              metaRow.className = 'zx-notif-item-meta';
+
+              const pill = document.createElement('span');
+              pill.className = `zx-bc-level-pill is-${item.level || 'info'}`;
+              pill.textContent = getBroadcastCategoryLabel(item.level);
+              metaRow.appendChild(pill);
+
+              if (isUnread) {
+                const newBadge = document.createElement('span');
+                newBadge.className = 'zx-notif-new-dot';
+                newBadge.textContent = 'BARU';
+                metaRow.appendChild(newBadge);
+              }
+
+              const timeEl = document.createElement('span');
+              timeEl.className = 'zx-notif-time';
+              timeEl.textContent = formatBroadcastTimeWib(item.createdAt);
+              metaRow.appendChild(timeEl);
+
+              const itemTitle = document.createElement('p');
+              itemTitle.className = 'zx-notif-item-title';
+              itemTitle.textContent = item.title;
+
+              const itemMsg = document.createElement('p');
+              itemMsg.className = 'zx-notif-item-msg';
+              itemMsg.textContent = item.message;
+
+              li.append(metaRow, itemTitle, itemMsg);
+              if (isUnread) {
+                li.addEventListener('click', () => markBroadcastRead(user.uid, item.id));
+              }
+              list.appendChild(li);
+            });
+            popover.appendChild(list);
+          }
+        }
+      }
+    }
+
+    const isLoginPage = /\/login(\.html)?$/.test(window.location.pathname);
+    if (isLoginPage || unread.length === 0) {
+      if (existingBanner) existingBanner.remove();
+      return;
+    }
+
+    const latest = unread[0];
+    let banner = existingBanner;
+    const headerEl = document.querySelector('.site-header');
+    if (!banner && headerEl && headerEl.parentElement) {
+      banner = document.createElement('section');
+      banner.id = 'zx-broadcast-banner';
+      banner.className = 'zx-bc-banner';
+      banner.setAttribute('aria-label', 'Pengumuman Admin');
+      headerEl.insertAdjacentElement('afterend', banner);
+    }
+    if (!banner) return;
+
+    banner.replaceChildren();
+    const inner = document.createElement('div');
+    inner.className = `container zx-bc-banner-inner is-${latest.level || 'info'}`;
+
+    const content = document.createElement('div');
+    content.className = 'zx-bc-banner-content';
+
+    const topMeta = document.createElement('div');
+    topMeta.className = 'zx-bc-banner-meta';
+
+    const levelPill = document.createElement('span');
+    levelPill.className = `zx-bc-level-pill is-${latest.level || 'info'}`;
+    levelPill.textContent = getBroadcastCategoryLabel(latest.level);
+
+    const fromTag = document.createElement('span');
+    fromTag.className = 'zx-bc-banner-tag';
+    fromTag.textContent = `Broadcast Admin · ${formatBroadcastTimeWib(latest.createdAt)}`;
+
+    topMeta.append(levelPill, fromTag);
+    if (unread.length > 1) {
+      const moreTag = document.createElement('span');
+      moreTag.className = 'zx-bc-banner-more';
+      moreTag.textContent = `+${unread.length - 1} lainnya`;
+      topMeta.appendChild(moreTag);
+    }
+
+    const bannerTitle = document.createElement('p');
+    bannerTitle.className = 'zx-bc-banner-title';
+    bannerTitle.textContent = latest.title;
+
+    const bannerMsg = document.createElement('p');
+    bannerMsg.className = 'zx-bc-banner-msg';
+    bannerMsg.textContent = latest.message;
+
+    content.append(topMeta, bannerTitle, bannerMsg);
+
+    const bannerActions = document.createElement('div');
+    bannerActions.className = 'zx-bc-banner-actions';
+
+    const openInboxBtn = document.createElement('button');
+    openInboxBtn.type = 'button';
+    openInboxBtn.className = 'btn-mini';
+    openInboxBtn.dataset.openNotifInbox = 'true';
+    openInboxBtn.textContent = `Semua (${broadcasts.length})`;
+    openInboxBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      state.broadcastsOpen = true;
+      renderBroadcastUI();
+    });
+
+    const dismissBtn = document.createElement('button');
+    dismissBtn.type = 'button';
+    dismissBtn.className = 'btn-mini';
+    dismissBtn.textContent = 'Tandai Dibaca';
+    dismissBtn.addEventListener('click', () => {
+      markBroadcastRead(user.uid, latest.id);
+    });
+
+    bannerActions.append(openInboxBtn, dismissBtn);
+    inner.append(content, bannerActions);
+    banner.appendChild(inner);
+  }
+
+  async function loadBroadcastsForUser(user = state.user) {
+    if (!user || window.location.protocol === 'file:') {
+      state.broadcasts = [];
+      state.broadcastUid = '';
+      renderBroadcastUI();
+      return [];
+    }
+    const workerUrl = getWorkerUrl();
+    if (!workerUrl) {
+      renderBroadcastUI();
+      return [];
+    }
+    try {
+      const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
+      if (!idToken) {
+        renderBroadcastUI();
+        return [];
+      }
+      const res = await fetch(`${workerUrl}/gateway/broadcasts`, {
+        method: 'GET',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          Accept: 'application/json'
+        }
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        renderBroadcastUI();
+        return state.broadcasts;
+      }
+      state.broadcastUid = user.uid;
+      state.broadcasts = Array.isArray(data.broadcasts) ? data.broadcasts : [];
+      renderBroadcastUI();
+      return state.broadcasts;
+    } catch {
+      renderBroadcastUI();
+      return state.broadcasts;
+    }
+  }
+
+  function startBroadcastPolling() {
+    if (state.broadcastPollTimer) return;
+    state.broadcastPollTimer = window.setInterval(() => {
+      if (state.user && !document.hidden) {
+        loadBroadcastsForUser(state.user).catch(() => {});
+      }
+    }, 60000);
+  }
+
   function renderHeaderAuthUI(user, role) {
     const authLink = document.getElementById('header-auth-link');
     const authLabel = document.getElementById('header-auth-label');
@@ -495,6 +892,17 @@
     const mobileAuthLink = document.getElementById('mobile-auth-link');
 
     syncAdminNavLinks(user, role);
+
+    if (user && state.broadcastUid !== user.uid) {
+      state.broadcastUid = user.uid;
+      loadBroadcastsForUser(user).catch(() => {});
+    } else if (!user && state.broadcastUid) {
+      state.broadcasts = [];
+      state.broadcastUid = '';
+      renderBroadcastUI();
+    } else {
+      renderBroadcastUI();
+    }
 
     if (!authLink || !authLabel) return;
 
@@ -820,6 +1228,7 @@
 
   initSharedNavigation();
   initThemedSelects();
+  startBroadcastPolling();
   subscribe((user, _resolved, role) => renderHeaderAuthUI(user, role));
   ensureFirebaseAuth();
 
@@ -851,6 +1260,7 @@
     hasValidAuthConfig,
     ensureFirebaseAuth,
     refreshUserRole,
+    refreshBroadcasts: () => loadBroadcastsForUser(state.user),
     signInWithGoogle,
     signOutGoogle,
     subscribe,

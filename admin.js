@@ -58,12 +58,30 @@
   const adminWdEmpty = document.getElementById('admin-wd-empty');
   const adminWdList = document.getElementById('admin-wd-list');
 
+  const broadcastForm = document.getElementById('broadcast-form');
+  const broadcastTitleInput = document.getElementById('broadcast-title-input');
+  const broadcastLevelSelect = document.getElementById('broadcast-level-select');
+  const broadcastDurationSelect = document.getElementById('broadcast-duration-select');
+  const broadcastMessageInput = document.getElementById('broadcast-message-input');
+  const broadcastCharCount = document.getElementById('broadcast-char-count');
+  const broadcastFormFeedback = document.getElementById('broadcast-form-feedback');
+  const sendBroadcastBtn = document.getElementById('send-broadcast-btn');
+  const broadcastCountPill = document.getElementById('broadcast-count-pill');
+  const refreshBroadcastBtn = document.getElementById('refresh-broadcast-btn');
+  const broadcastFeedback = document.getElementById('broadcast-feedback');
+  const broadcastLoading = document.getElementById('broadcast-loading');
+  const broadcastEmpty = document.getElementById('broadcast-empty');
+  const broadcastList = document.getElementById('broadcast-list');
+
   let currentAdminUser = null;
   let cachedRecords = [];
   let cachedWithdrawals = [];
+  let cachedBroadcasts = [];
   let wdFilter = 'all';
   let isMutating = false;
+  let isBroadcastMutating = false;
   let pendingDeleteKey = '';
+  let pendingDeleteBroadcastId = '';
   let pendingWdAction = null;
   let countdownInterval = null;
 
@@ -803,6 +821,281 @@
     });
   });
 
+  /* Broadcast Notifikasi Member (Khusus sayasukaduid@gmail.com) */
+  function showBroadcastFormFeedback(message, type) {
+    if (!broadcastFormFeedback) return;
+    broadcastFormFeedback.textContent = message;
+    broadcastFormFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    broadcastFormFeedback.hidden = false;
+  }
+
+  function clearBroadcastFormFeedback() {
+    if (!broadcastFormFeedback) return;
+    broadcastFormFeedback.hidden = true;
+    broadcastFormFeedback.textContent = '';
+  }
+
+  function showBroadcastListFeedback(message, type) {
+    if (!broadcastFeedback) return;
+    broadcastFeedback.textContent = message;
+    broadcastFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    broadcastFeedback.hidden = false;
+  }
+
+  function formatWibDateTime(ts) {
+    if (!ts) return '-';
+    return `${new Date(ts).toLocaleString('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })} WIB`;
+  }
+
+  function getBroadcastLevelLabel(level) {
+    if (level === 'promo') return 'PROMO';
+    if (level === 'warning') return 'PENTING';
+    return 'INFO';
+  }
+
+  function renderAdminBroadcasts() {
+    if (!broadcastList || !broadcastEmpty || !broadcastLoading) return;
+    broadcastLoading.hidden = true;
+
+    const now = Date.now();
+    const activeCount = cachedBroadcasts.filter((item) => !item.expiresAt || Number(item.expiresAt) > now).length;
+    if (broadcastCountPill) {
+      broadcastCountPill.textContent = `${activeCount} aktif`;
+    }
+
+    broadcastList.replaceChildren();
+    if (cachedBroadcasts.length === 0) {
+      broadcastList.hidden = true;
+      broadcastEmpty.hidden = false;
+      return;
+    }
+
+    broadcastEmpty.hidden = true;
+    broadcastList.hidden = false;
+
+    cachedBroadcasts.forEach((item) => {
+      const li = document.createElement('li');
+      li.className = 'admin-item';
+
+      const info = document.createElement('div');
+      info.className = 'admin-item-info';
+
+      const headerRow = document.createElement('div');
+      headerRow.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;';
+
+      const levelPill = document.createElement('span');
+      levelPill.className = `zx-bc-level-pill is-${item.level || 'info'}`;
+      levelPill.textContent = getBroadcastLevelLabel(item.level);
+
+      const titleEl = document.createElement('p');
+      titleEl.className = 'admin-item-email';
+      titleEl.style.margin = '0';
+      titleEl.textContent = item.title;
+
+      headerRow.append(levelPill, titleEl);
+
+      const msgEl = document.createElement('p');
+      msgEl.className = 'admin-item-note';
+      msgEl.style.whiteSpace = 'pre-line';
+      msgEl.textContent = item.message;
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'admin-item-meta';
+      const isExpired = Boolean(item.expiresAt && Number(item.expiresAt) <= now);
+      const expText = !item.expiresAt
+        ? 'Tayang permanen'
+        : isExpired
+          ? `Kedaluwarsa: ${formatWibDateTime(item.expiresAt)}`
+          : `Aktif s/d ${formatWibDateTime(item.expiresAt)}`;
+      metaEl.textContent = `Dikirim: ${formatWibDateTime(item.createdAt)} · ${expText}`;
+
+      info.append(headerRow, msgEl, metaEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'admin-item-actions';
+
+      if (pendingDeleteBroadcastId === item.id) {
+        const confirmBtn = document.createElement('button');
+        confirmBtn.type = 'button';
+        confirmBtn.className = 'btn-mini is-danger';
+        confirmBtn.textContent = 'Konfirmasi Hapus';
+        confirmBtn.addEventListener('click', () => deleteAdminBroadcast(item.id));
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-mini';
+        cancelBtn.textContent = 'Batal';
+        cancelBtn.addEventListener('click', () => {
+          pendingDeleteBroadcastId = '';
+          renderAdminBroadcasts();
+        });
+
+        actions.append(confirmBtn, cancelBtn);
+      } else {
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'btn-mini is-danger';
+        delBtn.textContent = 'Hapus';
+        delBtn.addEventListener('click', () => {
+          pendingDeleteBroadcastId = item.id;
+          renderAdminBroadcasts();
+        });
+        actions.appendChild(delBtn);
+      }
+
+      li.append(info, actions);
+      broadcastList.appendChild(li);
+    });
+  }
+
+  async function loadAdminBroadcasts() {
+    if (!currentAdminUser) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      if (broadcastLoading) broadcastLoading.hidden = true;
+      if (broadcastEmpty) broadcastEmpty.hidden = false;
+      return;
+    }
+    if (broadcastLoading) broadcastLoading.hidden = false;
+    if (broadcastFeedback) broadcastFeedback.hidden = true;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/broadcasts`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      cachedBroadcasts = Array.isArray(data.broadcasts) ? data.broadcasts : [];
+      pendingDeleteBroadcastId = '';
+      renderAdminBroadcasts();
+    } catch (err) {
+      if (broadcastLoading) broadcastLoading.hidden = true;
+      showBroadcastListFeedback(err?.message || 'Gagal memuat riwayat broadcast.', 'error');
+    }
+  }
+
+  async function deleteAdminBroadcast(id) {
+    if (!currentAdminUser || isBroadcastMutating) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) return;
+    isBroadcastMutating = true;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/broadcasts/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Gagal menghapus broadcast (HTTP ${res.status})`);
+      }
+      pendingDeleteBroadcastId = '';
+      showBroadcastListFeedback('Broadcast berhasil dihapus.', 'success');
+      await loadAdminBroadcasts();
+      if (typeof authApi.refreshBroadcasts === 'function') {
+        authApi.refreshBroadcasts().catch(() => {});
+      }
+    } catch (err) {
+      showBroadcastListFeedback(err?.message || 'Gagal menghapus broadcast.', 'error');
+    } finally {
+      isBroadcastMutating = false;
+    }
+  }
+
+  if (broadcastMessageInput && broadcastCharCount) {
+    broadcastMessageInput.addEventListener('input', () => {
+      broadcastCharCount.textContent = `${broadcastMessageInput.value.length}/500`;
+    });
+  }
+
+  if (refreshBroadcastBtn) {
+    refreshBroadcastBtn.addEventListener('click', loadAdminBroadcasts);
+  }
+
+  if (broadcastForm) {
+    broadcastForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!currentAdminUser || isBroadcastMutating) return;
+      clearBroadcastFormFeedback();
+
+      const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+      if (!workerUrl) {
+        showBroadcastFormFeedback('URL Cloudflare Worker belum dikonfigurasi.', 'error');
+        return;
+      }
+
+      const title = String(broadcastTitleInput?.value || '').replace(/\s+/g, ' ').trim();
+      const message = String(broadcastMessageInput?.value || '').trim();
+      const level = broadcastLevelSelect?.value || 'info';
+      const durationDays = parseInt(broadcastDurationSelect?.value ?? '7', 10);
+
+      if (title.length < 3 || title.length > 80) {
+        showBroadcastFormFeedback('Judul broadcast minimal 3 karakter dan maksimal 80 karakter.', 'error');
+        broadcastTitleInput?.focus();
+        return;
+      }
+      if (message.length < 3 || message.length > 500) {
+        showBroadcastFormFeedback('Isi pesan broadcast minimal 3 karakter dan maksimal 500 karakter.', 'error');
+        broadcastMessageInput?.focus();
+        return;
+      }
+
+      isBroadcastMutating = true;
+      if (sendBroadcastBtn) {
+        sendBroadcastBtn.disabled = true;
+        sendBroadcastBtn.textContent = 'Mengirim Broadcast...';
+      }
+
+      try {
+        const token = await currentAdminUser.getIdToken();
+        const res = await fetch(`${workerUrl}/gateway/admin/broadcasts`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
+          body: JSON.stringify({
+            title,
+            message,
+            level,
+            durationDays: Number.isNaN(durationDays) ? 7 : durationDays
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.ok) {
+          throw new Error(data.error || `Gagal mengirim broadcast (HTTP ${res.status})`);
+        }
+
+        if (broadcastTitleInput) broadcastTitleInput.value = '';
+        if (broadcastMessageInput) broadcastMessageInput.value = '';
+        if (broadcastCharCount) broadcastCharCount.textContent = '0/500';
+        showBroadcastFormFeedback('Broadcast berhasil dikirim dan langsung aktif untuk seluruh member.', 'success');
+        await loadAdminBroadcasts();
+        if (typeof authApi.refreshBroadcasts === 'function') {
+          authApi.refreshBroadcasts().catch(() => {});
+        }
+      } catch (err) {
+        showBroadcastFormFeedback(err?.message || 'Gagal mengirim broadcast.', 'error');
+      } finally {
+        isBroadcastMutating = false;
+        if (sendBroadcastBtn) {
+          sendBroadcastBtn.disabled = false;
+          sendBroadcastBtn.textContent = 'Kirim Broadcast ke Semua Member';
+        }
+      }
+    });
+  }
+
   authApi.subscribe((user, resolved, role) => {
     if (!resolved) {
       if (adminGate) adminGate.hidden = false;
@@ -858,6 +1151,7 @@
     }
     if (firstUnlock) {
       loadPremiumAccounts();
+      loadAdminBroadcasts();
       loadBillingSettingsForm();
       loadAdminWithdrawals();
     }

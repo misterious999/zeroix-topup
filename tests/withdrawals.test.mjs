@@ -1009,3 +1009,143 @@ test('16. WIB daily reset splits 23:59 WIB vs 00:01 WIB and GET /gateway/analyti
   assert.equal(apiJson.daily.length, 30);
   assert.equal(apiJson.monthly.length, 12);
 });
+
+test('17. Broadcast admin endpoints are strictly restricted to sayasukaduid@gmail.com and validate input', async () => {
+  const env = makeEnv();
+
+  // Unauthenticated caller -> 401
+  const noAuth = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Maintenance', message: 'Pukul 22:00 WIB' })
+  }), env, makeCtx());
+  assert.equal(noAuth.status, 401);
+
+  // Regular merchant -> 403
+  const memberPost = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Maintenance', message: 'Pukul 22:00 WIB' })
+  }), env, makeCtx());
+  assert.equal(memberPost.status, 403);
+
+  const memberGet = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(memberGet.status, 403);
+
+  const memberDel = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts/BC-1234-ABCD', {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(memberDel.status, 403);
+
+  // Admin validation errors -> 400
+  const shortTitle = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Hi', message: 'Pesan valid minimal tiga karakter' })
+  }), env, makeCtx());
+  assert.equal(shortTitle.status, 400);
+
+  const badDuration = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Info Valid', message: 'Pesan valid sekali', durationDays: -2 })
+  }), env, makeCtx());
+  assert.equal(badDuration.status, 400);
+
+  // Admin valid broadcast -> 201
+  const createRes = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      title: 'Promo Biaya Rp0',
+      message: 'Nikmati promo minggu ini.',
+      level: 'promo',
+      durationDays: 7
+    })
+  }), env, makeCtx());
+  assert.equal(createRes.status, 201);
+  const created = await createRes.json();
+  assert.equal(created.ok, true);
+  assert.equal(created.broadcast.createdBy, ADMIN_EMAIL);
+  assert.equal(created.broadcast.level, 'promo');
+  assert.ok(created.broadcast.id.startsWith('BC-'));
+  assert.ok(created.broadcast.expiresAt > created.broadcast.createdAt);
+});
+
+test('18. Members receive only active broadcasts via GET /gateway/broadcasts and admin can delete broadcasts', async () => {
+  const env = makeEnv();
+  const now = Date.now();
+
+  sim.seed('broadcasts', {
+    'BC-1000-EXPIRED': {
+      id: 'BC-1000-EXPIRED',
+      title: 'Sudah Lewat',
+      message: 'Notifikasi kedaluwarsa tidak boleh tampil ke member.',
+      level: 'warning',
+      createdAt: now - 200000,
+      expiresAt: now - 1000,
+      createdBy: ADMIN_EMAIL
+    },
+    'BC-2000-ACTIVE': {
+      id: 'BC-2000-ACTIVE',
+      title: 'Jadwal Penarikan Malam',
+      message: 'Konfirmasi penarikan dilakukan jam 20.00 WIB.',
+      level: 'info',
+      createdAt: now - 50000,
+      expiresAt: null,
+      createdBy: ADMIN_EMAIL
+    }
+  });
+
+  // Unauthenticated member broadcast fetch -> 401
+  const guestRes = await worker.fetch(new Request('https://worker.example/gateway/broadcasts', {
+    method: 'GET'
+  }), env, makeCtx());
+  assert.equal(guestRes.status, 401);
+
+  // Authenticated member gets only active broadcasts
+  const memberRes = await worker.fetch(new Request('https://worker.example/gateway/broadcasts', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(memberRes.status, 200);
+  const memberJson = await memberRes.json();
+  assert.equal(memberJson.ok, true);
+  assert.equal(memberJson.broadcasts.length, 1);
+  assert.equal(memberJson.broadcasts[0].id, 'BC-2000-ACTIVE');
+
+  // Admin list sees both active & expired
+  const adminListRes = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(adminListRes.status, 200);
+  const adminListJson = await adminListRes.json();
+  assert.equal(adminListJson.broadcasts.length, 2);
+
+  // Admin deletes active broadcast
+  const delRes = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts/BC-2000-ACTIVE', {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(delRes.status, 200);
+
+  // Deleting again -> 404
+  const delAgainRes = await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts/BC-2000-ACTIVE', {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(delAgainRes.status, 404);
+
+  // Member sees 0 active broadcasts now
+  const afterDelMemberRes = await worker.fetch(new Request('https://worker.example/gateway/broadcasts', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  const afterDelJson = await afterDelMemberRes.json();
+  assert.equal(afterDelJson.broadcasts.length, 0);
+});

@@ -1194,6 +1194,152 @@ async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
   return jsonResponse({ ok: false, error: 'Endpoint tidak ditemukan.' }, 404, corsHeaders);
 }
 
+function isValidBroadcastId(raw) {
+  return typeof raw === 'string' && /^BC-[A-Za-z0-9_-]{4,64}$/.test(raw);
+}
+
+function normalizeBroadcastLevel(raw) {
+  const clean = String(raw || '').trim().toLowerCase();
+  if (clean === 'promo' || clean === 'warning') return clean;
+  return 'info';
+}
+
+function normalizeBroadcastRecord(raw, fallbackId = '') {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = String(raw.id || fallbackId || '').trim();
+  const title = String(raw.title || '').trim();
+  const message = String(raw.message || '').trim();
+  if (!id || !title || !message) return null;
+  const createdAt = Number(raw.createdAt || 0) || 0;
+  const rawExp = raw.expiresAt === null || raw.expiresAt === undefined || raw.expiresAt === ''
+    ? null
+    : Number(raw.expiresAt);
+  const expiresAt = rawExp && Number.isFinite(rawExp) && rawExp > 0 ? rawExp : null;
+  return {
+    id,
+    title,
+    message,
+    level: normalizeBroadcastLevel(raw.level),
+    createdAt,
+    expiresAt,
+    createdBy: String(raw.createdBy || ADMIN_EMAIL).trim().toLowerCase()
+  };
+}
+
+function isBroadcastActive(rec, now = Date.now()) {
+  if (!rec) return false;
+  if (!rec.expiresAt) return true;
+  return Number(rec.expiresAt) > now;
+}
+
+async function handleAdminBroadcasts(request, subPath, env, corsHeaders) {
+  const googleCaller = await verifyFirebaseCaller(request, env);
+  if (googleCaller.email !== ADMIN_EMAIL) {
+    return jsonResponse({ ok: false, error: 'Akses ditolak. Fitur Broadcast khusus akun sayasukaduid@gmail.com.' }, 403, corsHeaders);
+  }
+
+  if (request.method === 'GET' && subPath === '/admin/broadcasts') {
+    const res = await rtdbRequest(env, 'broadcasts', {}, googleCaller.idToken);
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: `Gagal membaca daftar broadcast (HTTP ${res.status}).` }, 502, corsHeaders);
+    }
+    const rootMap = (res.data && typeof res.data === 'object') ? res.data : {};
+    const broadcasts = Object.entries(rootMap)
+      .map(([key, val]) => normalizeBroadcastRecord(val, key))
+      .filter(Boolean)
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return jsonResponse({ ok: true, broadcasts }, 200, corsHeaders);
+  }
+
+  if (request.method === 'POST' && subPath === '/admin/broadcasts') {
+    const body = await readJsonObject(request);
+    const title = String(body.title || '').replace(/\s+/g, ' ').trim();
+    const message = String(body.message || '').replace(/\r\n/g, '\n').trim();
+    if (title.length < 3 || title.length > 80) {
+      return jsonResponse({ ok: false, error: 'Judul broadcast harus 3 sampai 80 karakter.' }, 400, corsHeaders);
+    }
+    if (message.length < 3 || message.length > 500) {
+      return jsonResponse({ ok: false, error: 'Isi pesan broadcast harus 3 sampai 500 karakter.' }, 400, corsHeaders);
+    }
+
+    let durationDays = 7;
+    if (body.durationDays !== undefined && body.durationDays !== '') {
+      const parsedDays = Number(body.durationDays);
+      if (!Number.isInteger(parsedDays) || parsedDays < 0 || parsedDays > 365) {
+        return jsonResponse({ ok: false, error: 'Masa aktif broadcast harus 0 (permanen) atau 1-365 hari.' }, 400, corsHeaders);
+      }
+      durationDays = parsedDays;
+    }
+
+    const now = Date.now();
+    const randSuffix = typeof crypto?.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase()
+      : Math.random().toString(36).slice(2, 8).toUpperCase();
+    const id = `BC-${now}-${randSuffix}`;
+    const record = {
+      id,
+      title,
+      message,
+      level: normalizeBroadcastLevel(body.level),
+      createdAt: now,
+      expiresAt: durationDays > 0 ? now + (durationDays * 86400000) : null,
+      createdBy: googleCaller.email
+    };
+
+    const saveRes = await rtdbRequest(
+      env,
+      `broadcasts/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: record },
+      googleCaller.idToken
+    );
+    if (!saveRes.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal menyimpan broadcast ke database${formatRtdbErrorDetail(saveRes)}.`
+      }, 502, corsHeaders);
+    }
+    return jsonResponse({ ok: true, broadcast: record }, 201, corsHeaders);
+  }
+
+  const delMatch = subPath.match(/^\/admin\/broadcasts\/([^/]+)$/);
+  if (request.method === 'DELETE' && delMatch) {
+    const id = safeDecodeUriSegment(delMatch[1]);
+    if (!isValidBroadcastId(id)) {
+      return jsonResponse({ ok: false, error: 'ID broadcast tidak valid.' }, 400, corsHeaders);
+    }
+    const bcPath = `broadcasts/${encodeURIComponent(id)}`;
+    const curRes = await rtdbRequest(env, bcPath, {}, googleCaller.idToken);
+    if (!curRes.ok && curRes.status >= 500) {
+      return jsonResponse({ ok: false, error: 'Gagal membaca data broadcast dari database.' }, 502, corsHeaders);
+    }
+    if (!curRes.ok || !curRes.data) {
+      return jsonResponse({ ok: false, error: 'Broadcast tidak ditemukan.' }, 404, corsHeaders);
+    }
+    const delRes = await rtdbRequest(env, bcPath, { method: 'DELETE' }, googleCaller.idToken);
+    if (!delRes.ok) {
+      return jsonResponse({ ok: false, error: 'Gagal menghapus broadcast dari database.' }, 502, corsHeaders);
+    }
+    return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
+  }
+
+  return jsonResponse({ ok: false, error: 'Endpoint broadcast admin tidak ditemukan.' }, 404, corsHeaders);
+}
+
+async function handleMemberBroadcasts(caller, env, corsHeaders) {
+  const res = await rtdbRequest(env, 'broadcasts', {}, caller.idToken);
+  if (!res.ok) {
+    return jsonResponse({ ok: false, error: `Gagal memuat notifikasi member (HTTP ${res.status}).` }, 502, corsHeaders);
+  }
+  const now = Date.now();
+  const rootMap = (res.data && typeof res.data === 'object') ? res.data : {};
+  const broadcasts = Object.entries(rootMap)
+    .map(([key, val]) => normalizeBroadcastRecord(val, key))
+    .filter((rec) => isBroadcastActive(rec, now))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, 25);
+  return jsonResponse({ ok: true, broadcasts }, 200, corsHeaders);
+}
+
 function formatRtdbErrorDetail(res) {
   const status = Number(res?.status || 0);
   const rawErr = res?.data && typeof res.data === 'object' ? res.data.error : '';
@@ -1662,7 +1808,17 @@ export default {
           return await handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx);
         }
 
+        // Administrator Utama: broadcast notifikasi ke semua member
+        if (subPath === '/admin/broadcasts' || /^\/admin\/broadcasts\/[^/]+$/.test(subPath)) {
+          return await handleAdminBroadcasts(request, subPath, env, corsHeaders);
+        }
+
         const caller = await verifyMerchantCaller(request, env);
+
+        // GET /gateway/broadcasts - Notifikasi aktif dari Admin untuk semua member
+        if (request.method === 'GET' && subPath === '/broadcasts') {
+          return await handleMemberBroadcasts(caller, env, corsHeaders);
+        }
 
         // Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) - Merchant & Bot
         if (subPath === '/withdrawals' || subPath.startsWith('/withdrawals/')) {
