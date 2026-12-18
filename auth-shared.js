@@ -462,7 +462,7 @@
         adminLink.href = 'admin.html';
         adminLink.dataset.adminNav = 'true';
         adminLink.textContent = 'Admin';
-        if (window.location.pathname.endsWith('admin.html')) {
+        if (/\/admin(\.html)?$/.test(window.location.pathname)) {
           adminLink.setAttribute('aria-current', 'page');
         }
         desktopNav.appendChild(adminLink);

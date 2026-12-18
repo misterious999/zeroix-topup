@@ -158,26 +158,59 @@ input:disabled {
 .desktop-nav {
   display: none;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 4px;
+  background: var(--bg-surface);
+  border: var(--border-ink);
+  border-radius: 14px;
+  box-shadow: var(--shadow-sm);
 }
 
 .desktop-nav a {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 8px 14px;
-  font-size: 0.95rem;
-  font-weight: 700;
+  justify-content: center;
+  min-height: 40px;
+  padding: 6px 10px;
+  font-size: 0.84rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   color: var(--ink-primary);
+  background: #F6F7FE;
   text-decoration: none;
-  border-radius: var(--radius-sm);
-  border: 2px solid transparent;
-  transition: background-color 160ms ease, border-color 160ms ease;
+  border-radius: 10px;
+  border: 2px solid var(--ink-primary);
+  box-shadow: 2px 2px 0 var(--ink-primary);
+  transition: transform 140ms ease, background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .desktop-nav a:hover {
-  background-color: var(--bg-surface);
-  border-color: var(--ink-primary);
+  background-color: var(--accent-yellow);
+  color: var(--ink-primary);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 var(--ink-primary);
+}
+
+.desktop-nav a:active {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 var(--ink-primary);
+}
+
+.desktop-nav a[aria-current="page"] {
+  background-color: var(--color-indigo);
+  color: #FFFFFF;
+  box-shadow: 2px 2px 0 var(--ink-primary);
+}
+
+.desktop-nav a[aria-current="page"]:hover {
+  background-color: #4935D4;
+  color: #FFFFFF;
+}
+
+.desktop-nav a[data-admin-nav="true"]:not([aria-current="page"]) {
+  background-color: #FFF4C8;
 }
 
 .header-actions {
@@ -2873,8 +2906,15 @@ input:disabled {
     display: none;
   }
 
+  .header-inner {
+    gap: 16px;
+    padding-block: 6px;
+  }
+
   .desktop-nav {
     display: flex;
+    margin-right: auto;
+    margin-left: 8px;
   }
 
   .hero-grid {
@@ -2990,6 +3030,17 @@ input:disabled {
 @media (min-width: 1200px) {
   .container {
     max-width: 1200px;
+  }
+
+  .desktop-nav {
+    gap: 6px;
+    padding: 5px;
+    margin-left: 14px;
+  }
+
+  .desktop-nav a {
+    padding: 7px 13px;
+    font-size: 0.9rem;
   }
 
   .hero-section {
