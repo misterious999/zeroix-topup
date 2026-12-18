@@ -33,6 +33,7 @@
       <nav class="desktop-nav" aria-label="Navigasi utama">
         <a href="index.html">Home</a>
         <a href="dashboard.html" data-dashboard-link="true">Dashboard</a>
+        <a href="statistik.html">Statistik Pendapatan</a>
         <a href="docs.html" aria-current="page">Dokumentasi Bot</a>
         <a href="index.html#ulasan">Ulasan</a>
       </nav>
@@ -70,6 +71,7 @@
       <div class="container mobile-nav-links">
         <a href="index.html">Home</a>
         <a href="dashboard.html" data-dashboard-link="true">Dashboard Merchant</a>
+        <a href="statistik.html">Statistik Pendapatan</a>
         <a href="docs.html">Dokumentasi Bot Node.js</a>
         <a href="index.html#ulasan">Ulasan Website</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
@@ -307,7 +309,7 @@
                 <span class="docs-path">/gateway/withdrawals</span>
               </div>
               <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Mengajukan penarikan saldo Live ke E-Wallet (minimal Rp10.000). Pengajuan masuk ke antrean Administrator Utama untuk diproses, dan jika Callback URL merchant aktif, server juga mengirim event webhook <code>withdrawal.completed</code> atau <code>withdrawal.rejected</code> saat selesai diproses.
+                <strong>Fungsinya:</strong> Mengajukan penarikan saldo Live ke E-Wallet (minimal Rp10.000). Semua penarikan masuk antrean dan dikonfirmasi Administrator Utama setiap <strong>jam 8 malam (20.00 WIB)</strong>, sedangkan pengajuan di atas jam 8 malam dikonfirmasi pada <strong>keesokan harinya</strong>; jika Callback URL merchant aktif, server juga mengirim event webhook <code>withdrawal.completed</code> atau <code>withdrawal.rejected</code> saat selesai diproses.
               </p>
               <ul class="docs-param-list">
                 <li class="docs-param-item"><code>ewallet</code> (wajib): Pilih salah satu dari <code>"GOPAY"</code>, <code>"DANA"</code>, <code>"SHOPEEPAY"</code>, atau <code>"OVO"</code>.</li>

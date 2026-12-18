@@ -6,6 +6,8 @@ const JAGOBAYAR_BASE_URL = 'https://jagobayar.id';
 const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 const SUPPORTED_EWALLETS = ['GOPAY', 'DANA', 'SHOPEEPAY', 'OVO'];
 const MIN_WITHDRAWAL_AMOUNT = 10000;
+const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+const WIB_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const encoder = new TextEncoder();
 let cachedServiceToken = { email: '', accessToken: '', expiresAt: 0 };
 
@@ -706,6 +708,127 @@ async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
   return { fee, expiryMinutes };
 }
 
+function getWibDateParts(ts = Date.now()) {
+  const num = Number(ts);
+  const safeMs = Number.isFinite(num) && num > 0 ? num : Date.now();
+  const d = new Date(safeMs + WIB_OFFSET_MS);
+  const year = d.getUTCFullYear();
+  const month = d.getUTCMonth() + 1;
+  const day = d.getUTCDate();
+  const mm = String(month).padStart(2, '0');
+  const dd = String(day).padStart(2, '0');
+  return {
+    year,
+    month,
+    day,
+    dayKey: `${year}-${mm}-${dd}`,
+    monthKey: `${year}-${mm}`,
+    yearKey: String(year),
+    dayLabel: `${day} ${WIB_MONTH_SHORT[month - 1]}`,
+    monthLabel: `${WIB_MONTH_SHORT[month - 1]} ${year}`
+  };
+}
+
+function buildWibAnalytics(liveEntries, nowMs = Date.now(), balanceSummary = {}) {
+  const nowParts = getWibDateParts(nowMs);
+  const dailyTotals = new Map();
+  const monthlyTotals = new Map();
+  const yearlyTotals = new Map();
+  let todayAmount = 0;
+  let todayCount = 0;
+  let monthAmount = 0;
+  let monthCount = 0;
+  let yearAmount = 0;
+  let yearCount = 0;
+  let totalAmount = 0;
+  let totalCount = 0;
+  let minYear = nowParts.year;
+
+  const addBucket = (map, key, amt) => {
+    const cur = map.get(key) || { amount: 0, count: 0 };
+    cur.amount += amt;
+    cur.count += 1;
+    map.set(key, cur);
+  };
+
+  (Array.isArray(liveEntries) ? liveEntries : []).forEach((entry) => {
+    const amt = Math.max(0, Number(entry?.amount || 0));
+    const ts = Number(entry?.paidAt || 0);
+    totalAmount += amt;
+    totalCount += 1;
+    if (!Number.isFinite(ts) || ts <= 0) return;
+    const p = getWibDateParts(ts);
+    if (p.year < minYear) minYear = p.year;
+    addBucket(dailyTotals, p.dayKey, amt);
+    addBucket(monthlyTotals, p.monthKey, amt);
+    addBucket(yearlyTotals, p.yearKey, amt);
+    if (p.dayKey === nowParts.dayKey) {
+      todayAmount += amt;
+      todayCount += 1;
+    }
+    if (p.monthKey === nowParts.monthKey) {
+      monthAmount += amt;
+      monthCount += 1;
+    }
+    if (p.yearKey === nowParts.yearKey) {
+      yearAmount += amt;
+      yearCount += 1;
+    }
+  });
+
+  const daily = [];
+  for (let i = 29; i >= 0; i -= 1) {
+    const p = getWibDateParts(nowMs - i * 86400000);
+    const hit = dailyTotals.get(p.dayKey) || { amount: 0, count: 0 };
+    daily.push({ key: p.dayKey, label: p.dayLabel, amount: hit.amount, count: hit.count });
+  }
+
+  const monthly = [];
+  for (let i = 11; i >= 0; i -= 1) {
+    const totalMonths = nowParts.year * 12 + (nowParts.month - 1) - i;
+    const yr = Math.floor(totalMonths / 12);
+    const mo = (totalMonths % 12) + 1;
+    const mKey = `${yr}-${String(mo).padStart(2, '0')}`;
+    const hit = monthlyTotals.get(mKey) || { amount: 0, count: 0 };
+    monthly.push({
+      key: mKey,
+      label: `${WIB_MONTH_SHORT[mo - 1]} ${String(yr).slice(-2)}`,
+      fullLabel: `${WIB_MONTH_SHORT[mo - 1]} ${yr}`,
+      amount: hit.amount,
+      count: hit.count
+    });
+  }
+
+  const startYear = Math.min(minYear, nowParts.year - 4);
+  const yearly = [];
+  for (let yr = startYear; yr <= nowParts.year; yr += 1) {
+    const yKey = String(yr);
+    const hit = yearlyTotals.get(yKey) || { amount: 0, count: 0 };
+    yearly.push({ key: yKey, label: yKey, amount: hit.amount, count: hit.count });
+  }
+
+  return {
+    summary: {
+      todayLivePaidNet: todayAmount,
+      todayTransactionCount: todayCount,
+      monthLivePaidNet: monthAmount,
+      monthTransactionCount: monthCount,
+      yearLivePaidNet: yearAmount,
+      yearTransactionCount: yearCount,
+      totalLivePaidNet: totalAmount,
+      totalTransactionCount: totalCount,
+      averageTransaction: totalCount > 0 ? Math.round(totalAmount / totalCount) : 0,
+      availableBalance: Number(balanceSummary?.availableBalance || 0),
+      todayWibDate: nowParts.dayKey,
+      todayWibLabel: `${nowParts.day} ${WIB_MONTH_SHORT[nowParts.month - 1]} ${nowParts.year}`,
+      timezone: 'WIB (UTC+7)'
+    },
+    daily,
+    monthly,
+    yearly
+  };
+}
+
 async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = '', opts = {}) {
   const strictWithdrawals = Boolean(opts.strictWithdrawals);
   const [invRes, wdRes, earnRes] = await Promise.all([
@@ -740,7 +863,8 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
       totalSandboxPaid += netAmt;
     } else {
       const dedupeKey = String(inv.id || key);
-      livePaidMap.set(dedupeKey, netAmt);
+      const paidTs = Number(inv.paidAt || inv.updatedAt || inv.createdAt || 0) || 0;
+      livePaidMap.set(dedupeKey, { amount: netAmt, paidAt: paidTs });
     }
   });
 
@@ -749,14 +873,26 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
       if (!earn || typeof earn !== 'object' || String(earn.mode || '').trim().toLowerCase() === 'test') return;
       const dedupeKey = String(earn.id || key);
       if (!livePaidMap.has(dedupeKey)) {
-        livePaidMap.set(dedupeKey, Math.max(0, Number(earn.baseAmount || 0) || 0));
+        const paidTs = Number(earn.paidAt || earn.updatedAt || earn.createdAt || 0) || 0;
+        livePaidMap.set(dedupeKey, {
+          amount: Math.max(0, Number(earn.baseAmount || 0) || 0),
+          paidAt: paidTs
+        });
       }
     });
   }
 
+  const nowMs = Number(opts.nowMs) > 0 ? Number(opts.nowMs) : Date.now();
+  const todayWib = getWibDateParts(nowMs);
   let totalLivePaidNet = 0;
-  livePaidMap.forEach((amt) => {
-    totalLivePaidNet += amt;
+  let todayLivePaidNet = 0;
+  const liveEntries = [];
+  livePaidMap.forEach((entry) => {
+    totalLivePaidNet += entry.amount;
+    liveEntries.push(entry);
+    if (entry.paidAt > 0 && getWibDateParts(entry.paidAt).dayKey === todayWib.dayKey) {
+      todayLivePaidNet += entry.amount;
+    }
   });
 
   const wdMap = (!wdReadLimited && wdRes.data && typeof wdRes.data === 'object') ? { ...wdRes.data } : {};
@@ -776,6 +912,8 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
   return {
     summary: {
       totalLivePaidNet,
+      todayLivePaidNet,
+      todayWibDate: todayWib.dayKey,
       totalSandboxPaid,
       pendingWithdrawTotal,
       completedWithdrawTotal,
@@ -783,6 +921,7 @@ async function computeMerchantBalanceAndWithdrawals(uid, env, fallbackIdToken = 
       minWithdrawal: MIN_WITHDRAWAL_AMOUNT
     },
     withdrawals,
+    liveEntries,
     wdMap,
     wdEtag: wdRes.etag || '',
     wdReadLimited,
@@ -1285,7 +1424,7 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders)
     netAmount: amount,
     status: 'PENDING',
     transferRef: '',
-    adminNote: 'Menunggu proses transfer E-Wallet dari Administrator Utama',
+    adminNote: 'Menunggu konfirmasi Admin Utama tiap jam 8 malam / 20.00 WIB (di atas jam 8 malam diproses keesokan harinya)',
     ...(idempotencyKey ? { idempotencyKey } : {}),
     createdAt: now,
     updatedAt: now,
@@ -1623,6 +1762,17 @@ export default {
           if (wdResponse) return wdResponse;
         }
 
+        // GET /gateway/analytics - Statistik Pendapatan Harian/Bulanan/Tahunan (WIB)
+        if (request.method === 'GET' && subPath === '/analytics') {
+          const ledger = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
+          const analytics = buildWibAnalytics(ledger.liveEntries, Date.now(), ledger.summary);
+          return jsonResponse({
+            ok: true,
+            ...analytics,
+            ...(ledger.warning ? { warning: ledger.warning } : {})
+          }, 200, corsHeaders);
+        }
+
         // GET /gateway/me?mode=test|live
         if (request.method === 'GET' && subPath === '/me') {
           const reqMode = url.searchParams.get('mode') || '';
@@ -1848,5 +1998,7 @@ export {
   computeMerchantBalanceAndWithdrawals,
   rtdbRequest,
   normalizeJagoOrderToInvoice,
-  validateSafeCallbackUrl
+  validateSafeCallbackUrl,
+  getWibDateParts,
+  buildWibAnalytics
 };

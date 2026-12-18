@@ -124,9 +124,26 @@
     withdrawalsFetchPromise: null,
     reconciledPaidInvoicesOnce: false,
     lastWithdrawalSummary: null,
+    lastWibDayKey: '',
     pendingWdIdempotencyKey: null,
     lastFocusSyncAt: 0
   };
+
+  const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
+  const WIB_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+  function getWibDateInfo(ts = Date.now()) {
+    const num = Number(ts);
+    const safeMs = Number.isFinite(num) && num > 0 ? num : Date.now();
+    const d = new Date(safeMs + WIB_OFFSET_MS);
+    const year = d.getUTCFullYear();
+    const month = d.getUTCMonth() + 1;
+    const day = d.getUTCDate();
+    return {
+      dayKey: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+      label: `${day} ${WIB_MONTH_SHORT[month - 1]} ${year}`
+    };
+  }
 
   function isPremium() {
     return authApi.isPremiumRole(state.role);
@@ -1167,6 +1184,24 @@
       const ss = String(diffSec % 60).padStart(2, '0');
       el.textContent = diffSec > 0 ? `Sisa ${mm}:${ss}` : 'Kedaluwarsa';
     });
+
+    const currentWibKey = getWibDateInfo().dayKey;
+    if (state.lastWibDayKey && state.lastWibDayKey !== currentWibKey) {
+      state.lastWibDayKey = currentWibKey;
+      if (state.lastWithdrawalSummary) {
+        const rolledSummary = {
+          ...state.lastWithdrawalSummary,
+          todayLivePaidNet: 0,
+          todayWibDate: currentWibKey
+        };
+        state.lastWithdrawalSummary = rolledSummary;
+        renderWithdrawSummary(rolledSummary);
+        saveWithdrawSnapshot(rolledSummary, null);
+      }
+      if (state.user) loadWithdrawalsFromWorker();
+    } else if (!state.lastWibDayKey) {
+      state.lastWibDayKey = currentWibKey;
+    }
   }
 
   function hydrateWorkspace(user, role) {
@@ -1306,7 +1341,9 @@
 
   function computeLocalPaidFallbackSummary() {
     const invoices = loadInvoices();
+    const todayKey = getWibDateInfo().dayKey;
     let livePaid = 0;
+    let todayLivePaid = 0;
     let sandboxPaid = 0;
     invoices.forEach((inv) => {
       if (!inv || String(inv.status || '').trim().toUpperCase() !== 'PAID') return;
@@ -1314,12 +1351,21 @@
       const netAmt = (Number.isFinite(explicitBase) && explicitBase > 0)
         ? explicitBase
         : Math.max(0, (Number(inv.totalAmount || 0) - Number(inv.fee || 0) - Number(inv.uniqueCode || 0)) || 0);
-      if (String(inv.mode || '').trim().toLowerCase() === 'test') sandboxPaid += netAmt;
-      else livePaid += netAmt;
+      if (String(inv.mode || '').trim().toLowerCase() === 'test') {
+        sandboxPaid += netAmt;
+      } else {
+        livePaid += netAmt;
+        const paidTs = Number(inv.paidAt || inv.updatedAt || inv.createdAt || 0);
+        if (paidTs > 0 && getWibDateInfo(paidTs).dayKey === todayKey) {
+          todayLivePaid += netAmt;
+        }
+      }
     });
     if (livePaid <= 0 && sandboxPaid <= 0) return null;
     return {
       totalLivePaidNet: livePaid,
+      todayLivePaidNet: todayLivePaid,
+      todayWibDate: todayKey,
       totalSandboxPaid: sandboxPaid,
       pendingWithdrawTotal: 0,
       completedWithdrawTotal: 0,
@@ -1347,22 +1393,37 @@
     return false;
   }
 
+  function resolveTodayLivePaid(summary) {
+    const todayInfo = getWibDateInfo();
+    if (summary && summary.todayLivePaidNet !== undefined && summary.todayLivePaidNet !== null) {
+      if (summary.todayWibDate && summary.todayWibDate !== todayInfo.dayKey) {
+        return 0;
+      }
+      return Math.max(0, Number(summary.todayLivePaidNet || 0));
+    }
+    const localSummary = computeLocalPaidFallbackSummary();
+    return localSummary ? Number(localSummary.todayLivePaidNet || 0) : 0;
+  }
+
   function renderWithdrawSummary(summary) {
     const s = summary || {};
+    const todayInfo = getWibDateInfo();
+    state.lastWibDayKey = todayInfo.dayKey;
     const totalIncoming = Number(s.totalLivePaidNet || 0);
+    const todayIncoming = resolveTodayLivePaid(s);
     const pendingTot = Number(s.pendingWithdrawTotal || 0);
     const completedTot = Number(s.completedWithdrawTotal || 0);
     const sandboxTot = Number(s.totalSandboxPaid || 0);
     state.availableBalance = Number(s.availableBalance || 0);
 
-    if (dashTotalIncoming) dashTotalIncoming.textContent = formatRupiah(totalIncoming);
+    if (dashTotalIncoming) dashTotalIncoming.textContent = formatRupiah(todayIncoming);
     if (dashIncomingSub) {
-      if (totalIncoming > 0) {
-        dashIncomingSub.textContent = `Patokan penarikan: ${formatRupiah(totalIncoming)} dari invoice Live PAID`;
+      if (todayIncoming > 0 || totalIncoming > 0) {
+        dashIncomingSub.textContent = `${todayInfo.label} (reset 00.00 WIB) · Total masuk: ${formatRupiah(totalIncoming)}`;
       } else if (sandboxTot > 0) {
-        dashIncomingSub.textContent = `Saldo Live Rp0 · Terdeteksi ${formatRupiah(sandboxTot)} dari Mode Sandbox (uji coba tidak masuk saldo penarikan)`;
+        dashIncomingSub.textContent = `Hari ini Rp0 · Terdeteksi ${formatRupiah(sandboxTot)} dari Mode Sandbox (uji coba tidak masuk saldo)`;
       } else {
-        dashIncomingSub.textContent = 'Akumulasi pemasukan Live berstatus PAID';
+        dashIncomingSub.textContent = `${todayInfo.label} · Reset otomatis pukul 00.00 WIB`;
       }
     }
     if (dashAvailableBalance) dashAvailableBalance.textContent = formatRupiah(state.availableBalance);
@@ -1444,7 +1505,7 @@
       if (wd.adminNote) {
         subParts.push(wd.adminNote);
       } else if (!wd.transferRef && wd.status === 'PENDING') {
-        subParts.push('Menunggu proses admin');
+        subParts.push('Menunggu konfirmasi admin tiap jam 8 malam (di atas jam 8 malam diproses keesokan harinya)');
       }
       sub.textContent = subParts.join(' · ');
 
@@ -1678,7 +1739,7 @@
         await loadWithdrawalsFromWorker();
         showBoxFeedback(
           withdrawFeedback,
-          `Pengajuan penarikan ${formatRupiah(amount)} ke ${ewallet} (${accountNumber}) berhasil dikirim dengan ID ${res.withdrawal?.id || ''}.`,
+          `Pengajuan penarikan ${formatRupiah(amount)} ke ${ewallet} (${accountNumber}) berhasil dikirim (ID ${res.withdrawal?.id || ''}). Semua penarikan dikonfirmasi admin setiap jam 8 malam; pengajuan di atas jam 8 malam diproses keesokan harinya.`,
           'success'
         );
       } catch (err) {

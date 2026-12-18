@@ -33,6 +33,7 @@
       <nav class="desktop-nav" aria-label="Navigasi utama">
         <a href="index.html">Home</a>
         <a href="dashboard.html" aria-current="page">Dashboard</a>
+        <a href="statistik.html">Statistik Pendapatan</a>
         <a href="docs.html">Dokumentasi Bot</a>
         <a href="index.html#ulasan">Ulasan</a>
       </nav>
@@ -70,6 +71,7 @@
       <div class="container mobile-nav-links">
         <a href="index.html">Home</a>
         <a href="dashboard.html">Dashboard Gateway</a>
+        <a href="statistik.html">Statistik Pendapatan</a>
         <a href="docs.html">Dokumentasi Bot Node.js</a>
         <a href="#invoices-section">Daftar Invoice</a>
         <a href="index.html#ulasan">Ulasan Website</a>
@@ -134,13 +136,16 @@
             <span id="premium-countdown-badge" class="timer-pill" hidden></span>
           </div>
 
-          <section class="dashboard-saldo-strip" aria-label="Patokan Total Saldo Masuk dan Penarikan">
+          <section class="dashboard-saldo-strip" aria-label="Total Pendapatan Hari Ini dan Saldo Penarikan">
             <div class="saldo-strip-card is-incoming">
               <div>
-                <span class="wallet-stat-label">Total Saldo Masuk (Patokan Live)</span>
+                <span class="wallet-stat-label">Total Pendapatan Hari Ini</span>
                 <strong id="dash-total-incoming" class="wallet-stat-value">Rp0</strong>
               </div>
-              <p id="dash-incoming-sub" class="saldo-strip-note">Akumulasi pemasukan Live berstatus PAID</p>
+              <div class="saldo-strip-foot">
+                <p id="dash-incoming-sub" class="saldo-strip-note">Reset tiap pukul 00.00 WIB · Mode Live PAID</p>
+                <a href="statistik.html" class="btn-mini" style="text-decoration:none;background:#FFFFFF;">Grafik</a>
+              </div>
             </div>
             <div class="saldo-strip-card is-ready">
               <div>
@@ -251,9 +256,16 @@
                   </div>
                 </div>
 
-                <p id="wd-sandbox-note" class="promo-hint" style="margin:0 0 14px;">
+                <p id="wd-sandbox-note" class="promo-hint" style="margin:0 0 12px;">
                   Hanya transaksi Mode Live berstatus PAID yang dapat ditarik ke GoPay, DANA, ShopeePay, atau OVO. Minimal penarikan Rp10.000.
                 </p>
+
+                <div class="auth-notice-box" style="margin-bottom:14px;">
+                  <p class="auth-notice-title">Jadwal Konfirmasi Penarikan</p>
+                  <p class="auth-notice-text">
+                    Semua pengajuan penarikan dikonfirmasi dan diproses oleh Admin setiap <strong>jam 8 malam (20.00 WIB)</strong>. Pengajuan penarikan di atas jam 8 malam akan dikonfirmasi pada <strong>keesokan harinya</strong>.
+                  </p>
+                </div>
 
                 <form id="withdraw-form" novalidate>
                   <div class="form-row-two">

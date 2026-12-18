@@ -8,7 +8,9 @@ import worker, {
   computeMerchantBalanceAndWithdrawals,
   rtdbRequest,
   normalizeJagoOrderToInvoice,
-  validateSafeCallbackUrl
+  validateSafeCallbackUrl,
+  getWibDateParts,
+  buildWibAnalytics
 } from '../cloudflare-worker/worker.js';
 
 const RTDB_ORIGIN = 'https://mock-rtdb.firebaseio.com';
@@ -960,4 +962,51 @@ test('15. rtdbRequest falls back from invalid admin auth to user idToken and GET
   assert.equal(postRes.status, 502);
   const postJson = await postRes.json();
   assert.match(postJson.error, /HTTP 403: Permission denied/);
+});
+
+test('16. WIB daily reset splits 23:59 WIB vs 00:01 WIB and GET /gateway/analytics returns daily/monthly/yearly buckets', async () => {
+  const env = makeEnv();
+  // 2026-12-17 23:59 WIB = 2026-12-17 16:59 UTC
+  const dec17LateWib = Date.parse('2026-12-17T16:59:00.000Z');
+  // 2026-12-18 00:01 WIB = 2026-12-17 17:01 UTC (sudah tanggal 18 Dec WIB)
+  const dec18EarlyWib = Date.parse('2026-12-17T17:01:00.000Z');
+  const nowDec18Wib = Date.parse('2026-12-18T13:00:00.000Z'); // 20:00 WIB on 2026-12-18
+
+  assert.equal(getWibDateParts(dec17LateWib).dayKey, '2026-12-17');
+  assert.equal(getWibDateParts(dec18EarlyWib).dayKey, '2026-12-18');
+
+  sim.seed('qris_invoices/merchant-1', {
+    INV_PREV: { id: 'INV-PREV', status: 'PAID', mode: 'live', baseAmount: 40000, paidAt: dec17LateWib },
+    INV_TODAY: { id: 'INV-TODAY', status: 'PAID', mode: 'live', baseAmount: 25000, paidAt: dec18EarlyWib },
+    INV_SBX: { id: 'INV-SBX', status: 'PAID', mode: 'test', baseAmount: 99000, paidAt: dec18EarlyWib }
+  });
+
+  const ledgerDec18 = await computeMerchantBalanceAndWithdrawals('merchant-1', env, '', { nowMs: nowDec18Wib });
+  assert.equal(ledgerDec18.summary.todayWibDate, '2026-12-18');
+  assert.equal(ledgerDec18.summary.todayLivePaidNet, 25000);
+  assert.equal(ledgerDec18.summary.totalLivePaidNet, 65000);
+  assert.equal(ledgerDec18.summary.availableBalance, 65000);
+
+  const analytics = buildWibAnalytics(ledgerDec18.liveEntries, nowDec18Wib, ledgerDec18.summary);
+  assert.equal(analytics.summary.todayLivePaidNet, 25000);
+  assert.equal(analytics.summary.monthLivePaidNet, 65000);
+  assert.equal(analytics.summary.yearLivePaidNet, 65000);
+  assert.equal(analytics.daily.length, 30);
+  assert.equal(analytics.monthly.length, 12);
+  assert.ok(analytics.yearly.length >= 5);
+  const dec17Bucket = analytics.daily.find((d) => d.key === '2026-12-17');
+  const dec18Bucket = analytics.daily.find((d) => d.key === '2026-12-18');
+  assert.equal(dec17Bucket?.amount, 40000);
+  assert.equal(dec18Bucket?.amount, 25000);
+
+  const apiRes = await worker.fetch(new Request('https://worker.example/gateway/analytics', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(apiRes.status, 200);
+  const apiJson = await apiRes.json();
+  assert.equal(apiJson.ok, true);
+  assert.equal(apiJson.summary.totalLivePaidNet, 65000);
+  assert.equal(apiJson.daily.length, 30);
+  assert.equal(apiJson.monthly.length, 12);
 });

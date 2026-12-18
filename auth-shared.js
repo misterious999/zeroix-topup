@@ -576,7 +576,7 @@
   function getSafeNextUrl(rawNext) {
     if (!rawNext || typeof rawNext !== 'string') return 'dashboard.html';
     const trimmed = rawNext.trim();
-    if (/^(index|dashboard|login|admin)\.html(\?[a-zA-Z0-9_=&%.-]*)?$/.test(trimmed)) {
+    if (/^(index|dashboard|statistik|login|admin)\.html(\?[a-zA-Z0-9_=&%.-]*)?$/.test(trimmed)) {
       return trimmed;
     }
     return 'dashboard.html';

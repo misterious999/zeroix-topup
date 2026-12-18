@@ -3014,3 +3014,156 @@ input:disabled {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Statistik Pendapatan Page */
+.stats-kpi-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.stats-chart-card {
+  padding: 20px;
+}
+
+.stats-chart-header {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+
+.stats-controls-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.stats-canvas-shell {
+  position: relative;
+  width: 100%;
+  background: #FAF9FE;
+  border: var(--border-ink);
+  border-radius: 14px;
+  padding: 12px 10px 6px;
+  overflow: hidden;
+}
+
+.stats-tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--ink-primary);
+  color: #FFFFFF;
+  border-radius: 10px;
+  padding: 7px 11px;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  box-shadow: var(--shadow-sm);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  z-index: 5;
+}
+
+.stats-tooltip[hidden] {
+  display: none;
+}
+
+.stats-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.stats-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.stats-legend-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 4px;
+  border: 1.5px solid var(--ink-primary);
+}
+
+.stats-legend-dot.is-bar {
+  background: #5B46E5;
+}
+
+.stats-legend-dot.is-line {
+  background: #FF7854;
+  border-radius: 999px;
+}
+
+.stats-breakdown-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+
+.stats-breakdown-row {
+  padding: 10px 12px;
+  background: #FAF9FE;
+  border: 2px solid var(--ink-primary);
+  border-radius: 12px;
+}
+
+.stats-breakdown-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+  font-size: 0.88rem;
+}
+
+.stats-breakdown-val {
+  font-weight: 800;
+  color: var(--color-indigo);
+}
+
+.stats-progress-track {
+  width: 100%;
+  height: 8px;
+  background: rgba(22, 18, 59, 0.1);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.stats-progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #5B46E5, #0F9D88);
+  border-radius: 999px;
+  transition: width 0.25s ease;
+}
+
+@media (min-width: 640px) {
+  .stats-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 980px) {
+  .stats-kpi-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .stats-chart-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
