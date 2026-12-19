@@ -1347,4 +1347,79 @@ test('23. GET /gateway/admin/overview is restricted to admin and aggregates memb
   assert.equal(ov.summary.totalLiveVolume, 60000);
   assert.equal(ov.summary.totalPlatformFees, 1000);
   assert.equal(ov.members.length, 2);
+  const m1 = ov.members.find((m) => m.uid === 'merchant-1');
+  assert.ok(m1);
+  assert.equal(m1.availableBalance, 60000);
+  assert.equal(m1.totalLivePaidNet, 60000);
+  assert.equal(m1.invoiceCount, 1);
+});
+
+test('24. GET /gateway/admin/users/:uid returns account balance, invoices, and withdrawals strictly for admin', async () => {
+  const env = makeEnv();
+  const now = Date.now();
+  sim.seed('users/merchant-1', {
+    uid: 'merchant-1',
+    name: 'Andi Store',
+    email: 'merchant1@example.com',
+    lastLoginAt: now - 1000
+  });
+  sim.seed('merchant_bot_profiles/merchant-1', {
+    uid: 'merchant-1',
+    label: 'Bot WA Utama',
+    maskedKey: 'zix_bot_1234...abcd',
+    keyHash: 'secret-hash-should-not-leak',
+    active: true,
+    callbackUrl: CALLBACK_URL
+  });
+  sim.seed('qris_invoices/merchant-1', {
+    INV_DET_1: { id: 'INV-DET-1', status: 'PAID', mode: 'live', baseAmount: 75000, fee: 1000, totalAmount: 76015, createdAt: now - 60000, paidAt: now - 50000 },
+    INV_DET_2: { id: 'INV-DET-2', status: 'PENDING', mode: 'live', baseAmount: 20000, fee: 1000, totalAmount: 21010, createdAt: now - 10000 }
+  });
+  sim.seed('withdrawals/merchant-1', {
+    'WD-111111-AAA111': {
+      id: 'WD-111111-AAA111',
+      uid: 'merchant-1',
+      email: 'merchant1@example.com',
+      ewallet: 'DANA',
+      accountNumber: '081234567890',
+      accountName: 'Andi',
+      amount: 25000,
+      status: 'COMPLETED',
+      createdAt: now - 30000,
+      idempotencyKey: 'internal-idem-key'
+    }
+  });
+
+  // Member denied -> 403
+  const denyMember = await worker.fetch(new Request('https://worker.example/gateway/admin/users/merchant-1', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(denyMember.status, 403);
+
+  // Unknown UID -> 404
+  const notFoundRes = await worker.fetch(new Request('https://worker.example/gateway/admin/users/nonexistent-uid', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(notFoundRes.status, 404);
+
+  // Admin gets full balance + invoices + withdrawals without keyHash or idempotencyKey
+  const okRes = await worker.fetch(new Request('https://worker.example/gateway/admin/users/merchant-1', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(okRes.status, 200);
+  const detail = await okRes.json();
+  assert.equal(detail.ok, true);
+  assert.equal(detail.account.uid, 'merchant-1');
+  assert.equal(detail.account.hasBotKey, true);
+  assert.equal(detail.account.keyHash, undefined);
+  assert.equal(detail.summary.totalLivePaidNet, 75000);
+  assert.equal(detail.summary.completedWithdrawTotal, 25000);
+  assert.equal(detail.summary.availableBalance, 50000);
+  assert.equal(detail.invoices.length, 2);
+  assert.equal(detail.invoices[0].id, 'INV-DET-2');
+  assert.equal(detail.withdrawals.length, 1);
+  assert.equal(detail.withdrawals[0].idempotencyKey, undefined);
 });

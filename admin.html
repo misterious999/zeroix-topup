@@ -533,6 +533,92 @@
     </div>
   </footer>
 
+  <!-- Modal Detail Akun, Saldo & Riwayat Transaksi Member -->
+  <div id="admin-account-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="adm-acc-modal-title" hidden>
+    <div class="modal-panel zx-admin-modal-wide">
+      <div class="modal-header">
+        <div>
+          <h3 id="adm-acc-modal-title" class="modal-title">Detail Akun &amp; Riwayat Member</h3>
+          <p id="adm-acc-modal-sub" class="promo-hint" style="margin:2px 0 0;">Memuat data akun...</p>
+        </div>
+        <button type="button" id="adm-acc-close-btn" class="modal-close-btn" aria-label="Tutup detail akun member">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <div id="adm-acc-loading" class="review-state-box">
+          Memuat saldo &amp; riwayat transaksi akun dari Zeroix Gateway...
+        </div>
+
+        <div id="adm-acc-error" class="form-feedback is-error" role="alert" hidden></div>
+
+        <div id="adm-acc-content" hidden>
+          <div class="zx-acc-head-box">
+            <div style="min-width:0;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px;">
+                <strong id="adm-acc-name" style="font-size:1.05rem;">-</strong>
+                <span id="adm-acc-role-badge" class="role-badge role-badge-inline">MEMBER</span>
+              </div>
+              <p id="adm-acc-meta" class="admin-item-meta" style="margin:0;word-break:break-all;">-</p>
+              <p id="adm-acc-bot-meta" class="promo-hint" style="margin:4px 0 0;">-</p>
+            </div>
+            <button type="button" id="adm-acc-refresh-btn" class="btn-mini">Muat Ulang</button>
+          </div>
+
+          <div class="wallet-balance-grid" style="margin-top:12px;">
+            <div class="wallet-stat-box is-accent">
+              <span class="wallet-stat-label">Pemasukan Live Total</span>
+              <strong id="adm-acc-total-in" class="wallet-stat-value">Rp0</strong>
+            </div>
+            <div class="wallet-stat-box is-primary">
+              <span class="wallet-stat-label">Saldo Siap Ditarik</span>
+              <strong id="adm-acc-available" class="wallet-stat-value">Rp0</strong>
+            </div>
+            <div class="wallet-stat-box">
+              <span class="wallet-stat-label">Hari Ini (WIB)</span>
+              <strong id="adm-acc-today" class="wallet-stat-value">Rp0</strong>
+            </div>
+            <div class="wallet-stat-box">
+              <span class="wallet-stat-label">Antrean / Sudah Cair</span>
+              <strong id="adm-acc-withdrawn" class="wallet-stat-value">Rp0</strong>
+            </div>
+          </div>
+
+          <div class="service-tabs" style="margin-top:14px;" role="tablist" aria-label="Riwayat Akun Member">
+            <button type="button" role="tab" id="adm-acc-tab-inv" class="service-tab is-active" aria-selected="true" data-acc-tab="invoices">
+              Riwayat Transaksi QRIS (0)
+            </button>
+            <button type="button" role="tab" id="adm-acc-tab-wd" class="service-tab" aria-selected="false" data-acc-tab="withdrawals">
+              Riwayat Penarikan E-Wallet (0)
+            </button>
+          </div>
+
+          <div id="adm-acc-inv-tools" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0;">
+            <div class="filter-group" role="group" aria-label="Filter transaksi akun">
+              <button type="button" class="chip-filter adm-acc-filter is-active" data-acc-filter="all" aria-pressed="true">Semua</button>
+              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="PAID" aria-pressed="false">PAID</button>
+              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="PENDING" aria-pressed="false">PENDING</button>
+              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="EXPIRED" aria-pressed="false">EXPIRED</button>
+            </div>
+            <button type="button" id="adm-acc-export-csv-btn" class="btn-mini" style="background:#D7F9EE;">Export CSV</button>
+          </div>
+
+          <div id="adm-acc-empty" class="empty-state-box" style="padding:16px;" hidden>
+            <p class="empty-state-title" style="font-size:0.94rem;">Belum ada riwayat pada tab ini</p>
+            <p class="empty-state-desc" style="font-size:0.84rem;">Transaksi QRIS dan penarikan saldo akun ini akan muncul di sini.</p>
+          </div>
+
+          <ul id="adm-acc-history-list" class="admin-list zx-acc-history-scroll" hidden></ul>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" id="adm-acc-footer-close-btn" class="btn btn-primary">Tutup</button>
+      </div>
+    </div>
+  </div>
+
   <script src="firebase-config.js" defer></script>
   <script src="auth-shared.js" defer></script>
   <script src="admin.js" defer></script>

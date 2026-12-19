@@ -1998,66 +1998,74 @@ async function handleAdminOverview(request, env, corsHeaders) {
   });
 
   const usersRoot = (usersRes.ok && usersRes.data && typeof usersRes.data === 'object') ? usersRes.data : {};
-  const members = Object.entries(usersRoot)
-    .map(([uidKey, u]) => {
-      if (!u || typeof u !== 'object') return null;
-      const email = String(u.email || '').trim().toLowerCase();
-      const premRec = email ? premByEmail.get(email) : null;
-      const premExp = premRec?.expiresAt ? Number(premRec.expiresAt) : null;
-      const isActivePrem = Boolean(premRec && (!premExp || premExp > now));
-      const effectiveRole = email === ADMIN_EMAIL
-        ? 'admin'
-        : isActivePrem
-          ? 'premium'
-          : 'member';
-      return {
-        uid: String(u.uid || uidKey),
-        name: String(u.name || 'Merchant Zeroix'),
-        email,
-        effectiveRole,
-        premiumExpiresAt: isActivePrem ? premExp : null,
-        lastLoginAt: Number(u.lastLoginAt || 0) || null
-      };
-    })
-    .filter(Boolean)
-    .sort((a, b) => Number(b.lastLoginAt || 0) - Number(a.lastLoginAt || 0));
+  const wdRoot = (wdRes.ok && wdRes.data && typeof wdRes.data === 'object') ? wdRes.data : {};
+  const invRoot = (invRes.ok && invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
+  const earnRoot = (earnRes.ok && earnRes.data && typeof earnRes.data === 'object') ? earnRes.data : {};
 
   let pendingWithdrawalsCount = 0;
   let pendingWithdrawalsAmount = 0;
-  const wdRoot = (wdRes.ok && wdRes.data && typeof wdRes.data === 'object') ? wdRes.data : {};
-  Object.values(wdRoot).forEach((userMap) => {
+  const perUserStats = new Map();
+  const ensureUserStat = (uidKey) => {
+    const cleanUid = String(uidKey || '').trim();
+    if (!perUserStats.has(cleanUid)) {
+      perUserStats.set(cleanUid, {
+        emailHint: '',
+        totalLivePaidNet: 0,
+        todayLivePaidNet: 0,
+        pendingWithdrawTotal: 0,
+        completedWithdrawTotal: 0,
+        invoiceCount: 0,
+        paidInvoiceCount: 0,
+        withdrawalCount: 0
+      });
+    }
+    return perUserStats.get(cleanUid);
+  };
+
+  Object.entries(wdRoot).forEach(([uidKey, userMap]) => {
     if (!userMap || typeof userMap !== 'object') return;
+    const st = ensureUserStat(uidKey);
     Object.values(userMap).forEach((w) => {
-      if (w && w.status === 'PENDING') {
+      if (!w || typeof w !== 'object') return;
+      if (w.email && !st.emailHint) st.emailHint = String(w.email).trim().toLowerCase();
+      st.withdrawalCount += 1;
+      const amt = Math.max(0, Number(w.amount || 0));
+      if (w.status === 'PENDING') {
         pendingWithdrawalsCount += 1;
-        pendingWithdrawalsAmount += Math.max(0, Number(w.amount || 0));
+        pendingWithdrawalsAmount += amt;
+        st.pendingWithdrawTotal += amt;
+      } else if (w.status === 'COMPLETED') {
+        st.completedWithdrawTotal += amt;
       }
     });
   });
 
   const dedupeLive = new Map();
   let totalPlatformFees = 0;
-  const invRoot = (invRes.ok && invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
   Object.entries(invRoot).forEach(([uidKey, invMap]) => {
     if (!invMap || typeof invMap !== 'object') return;
+    const st = ensureUserStat(uidKey);
     Object.entries(invMap).forEach(([invKey, inv]) => {
-      if (!inv || String(inv.status || '').trim().toUpperCase() !== 'PAID') return;
+      if (!inv || typeof inv !== 'object') return;
+      st.invoiceCount += 1;
+      if (String(inv.status || '').trim().toUpperCase() !== 'PAID') return;
       if (String(inv.mode || '').trim().toLowerCase() === 'test') return;
       const amt = resolveInvoiceNetAmount(inv);
       const fee = Math.max(0, Number(inv.fee || 0));
       const paidAt = Number(inv.paidAt || inv.updatedAt || inv.createdAt || 0) || 0;
-      dedupeLive.set(`${uidKey}:${inv.id || invKey}`, { amt, fee, paidAt });
+      dedupeLive.set(`${uidKey}:${inv.id || invKey}`, { uidKey, amt, fee, paidAt });
     });
   });
 
-  const earnRoot = (earnRes.ok && earnRes.data && typeof earnRes.data === 'object') ? earnRes.data : {};
   Object.entries(earnRoot).forEach(([uidKey, eMap]) => {
     if (!eMap || typeof eMap !== 'object') return;
+    ensureUserStat(uidKey);
     Object.entries(eMap).forEach(([eKey, entry]) => {
       if (!entry || String(entry.mode || 'live').toLowerCase() === 'test') return;
       const composite = `${uidKey}:${entry.id || eKey}`;
       if (!dedupeLive.has(composite)) {
         dedupeLive.set(composite, {
+          uidKey,
           amt: Math.max(0, Number(entry.baseAmount || 0)),
           fee: 0,
           paidAt: Number(entry.paidAt || 0) || 0
@@ -2073,10 +2081,55 @@ async function handleAdminOverview(request, env, corsHeaders) {
     totalLiveVolume += entry.amt;
     totalPlatformFees += entry.fee;
     totalLiveTransactions += 1;
+    const st = ensureUserStat(entry.uidKey);
+    st.totalLivePaidNet += entry.amt;
+    st.paidInvoiceCount += 1;
     if (entry.paidAt && getWibDateParts(entry.paidAt).dayKey === todayKey) {
       todayWibVolume += entry.amt;
+      st.todayLivePaidNet += entry.amt;
     }
   });
+
+  const allMemberUids = new Set([
+    ...Object.keys(usersRoot),
+    ...Array.from(perUserStats.keys())
+  ]);
+  const members = Array.from(allMemberUids)
+    .map((uidKey) => {
+      const u = (usersRoot[uidKey] && typeof usersRoot[uidKey] === 'object') ? usersRoot[uidKey] : null;
+      const st = perUserStats.get(uidKey) || ensureUserStat(uidKey);
+      if (!u && st.invoiceCount === 0 && st.withdrawalCount === 0 && st.totalLivePaidNet === 0) {
+        return null;
+      }
+      const email = String(u?.email || st.emailHint || '').trim().toLowerCase();
+      const premRec = email ? premByEmail.get(email) : null;
+      const premExp = premRec?.expiresAt ? Number(premRec.expiresAt) : null;
+      const isActivePrem = Boolean(premRec && (!premExp || premExp > now));
+      const effectiveRole = email === ADMIN_EMAIL
+        ? 'admin'
+        : isActivePrem
+          ? 'premium'
+          : 'member';
+      const availableBalance = Math.max(0, st.totalLivePaidNet - st.pendingWithdrawTotal - st.completedWithdrawTotal);
+      return {
+        uid: String(u?.uid || uidKey),
+        name: String(u?.name || email || `Akun ${String(uidKey).slice(0, 8)}`),
+        email,
+        effectiveRole,
+        premiumExpiresAt: isActivePrem ? premExp : null,
+        lastLoginAt: Number(u?.lastLoginAt || 0) || null,
+        totalLivePaidNet: st.totalLivePaidNet,
+        todayLivePaidNet: st.todayLivePaidNet,
+        availableBalance,
+        pendingWithdrawTotal: st.pendingWithdrawTotal,
+        completedWithdrawTotal: st.completedWithdrawTotal,
+        invoiceCount: st.invoiceCount,
+        paidInvoiceCount: st.paidInvoiceCount,
+        withdrawalCount: st.withdrawalCount
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => (Number(b.lastLoginAt || 0) - Number(a.lastLoginAt || 0)) || (b.availableBalance - a.availableBalance));
 
   let activePremiumCount = 0;
   premByEmail.forEach((rec) => {
@@ -2099,6 +2152,104 @@ async function handleAdminOverview(request, env, corsHeaders) {
       adminTelegramAlert: Boolean(stripOuterQuotes(env.ADMIN_TELEGRAM_BOT_TOKEN) && stripOuterQuotes(env.ADMIN_TELEGRAM_CHAT_ID))
     },
     members
+  }, 200, corsHeaders);
+}
+
+async function handleAdminUserDetail(request, targetUidRaw, env, corsHeaders) {
+  const googleCaller = await verifyFirebaseCaller(request, env);
+  if (googleCaller.email !== ADMIN_EMAIL) {
+    return jsonResponse({ ok: false, error: 'Akses ditolak. Khusus Administrator Utama.' }, 403, corsHeaders);
+  }
+  const targetUid = safeDecodeUriSegment(targetUidRaw);
+  if (!isValidRtdbSegment(targetUid)) {
+    return jsonResponse({ ok: false, error: 'UID akun member tidak valid.' }, 400, corsHeaders);
+  }
+
+  const encodedUid = encodeURIComponent(targetUid);
+  const [userRes, invRes, botRes, ledger] = await Promise.all([
+    rtdbRequest(env, `users/${encodedUid}`, {}, googleCaller.idToken),
+    rtdbRequest(env, `qris_invoices/${encodedUid}`, {}, googleCaller.idToken),
+    rtdbRequest(env, `merchant_bot_profiles/${encodedUid}`, {}, googleCaller.idToken),
+    computeMerchantBalanceAndWithdrawals(targetUid, env, googleCaller.idToken)
+  ]);
+
+  if (!userRes.ok && userRes.status >= 500) {
+    return jsonResponse({ ok: false, error: 'Gagal membaca profil akun dari database.' }, 502, corsHeaders);
+  }
+
+  const userDoc = (userRes.ok && userRes.data && typeof userRes.data === 'object') ? userRes.data : null;
+  const botDoc = (botRes.ok && botRes.data && typeof botRes.data === 'object') ? botRes.data : null;
+  const invMap = (invRes.ok && invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
+
+  const invoices = Object.entries(invMap)
+    .map(([key, inv]) => {
+      if (!inv || typeof inv !== 'object') return null;
+      return {
+        id: String(inv.id || key),
+        gatewayOrderId: String(inv.gatewayOrderId || ''),
+        orderRef: String(inv.orderRef || 'Tagihan Zeroix'),
+        channel: String(inv.channel || 'Zeroix QRIS'),
+        mode: String(inv.mode || 'live').toLowerCase() === 'test' ? 'test' : 'live',
+        status: String(inv.status || 'PENDING').toUpperCase(),
+        baseAmount: resolveInvoiceNetAmount(inv),
+        fee: Math.max(0, Number(inv.fee || 0)),
+        uniqueCode: Math.max(0, Number(inv.uniqueCode || 0)),
+        totalAmount: Math.max(0, Number(inv.totalAmount || 0)),
+        paidBy: String(inv.paidBy || ''),
+        issuer: String(inv.issuer || ''),
+        createdAt: Number(inv.createdAt || 0) || null,
+        expiresAt: Number(inv.expiresAt || 0) || null,
+        paidAt: Number(inv.paidAt || 0) || null
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0))
+    .slice(0, 100);
+
+  const withdrawals = (Array.isArray(ledger.withdrawals) ? ledger.withdrawals : []).map((w) => {
+    if (!w || typeof w !== 'object') return w;
+    const { idempotencyKey: _omit, ...cleanWd } = w;
+    return cleanWd;
+  });
+  if (!userDoc && !botDoc && invoices.length === 0 && withdrawals.length === 0 && ledger.summary.totalLivePaidNet === 0) {
+    return jsonResponse({ ok: false, error: 'Akun member tidak ditemukan.' }, 404, corsHeaders);
+  }
+
+  const email = String(
+    userDoc?.email || botDoc?.email || withdrawals[0]?.email || ''
+  ).trim().toLowerCase();
+
+  let effectiveRole = email === ADMIN_EMAIL ? 'admin' : 'member';
+  let premiumExpiresAt = null;
+  if (email && effectiveRole !== 'admin') {
+    const premRes = await rtdbRequest(env, `premium_users/${encodeURIComponent(emailToKey(email))}`, {}, googleCaller.idToken);
+    const prem = (premRes.ok && premRes.data && typeof premRes.data === 'object') ? premRes.data : null;
+    if (prem && String(prem.email || '').trim().toLowerCase() === email) {
+      const exp = prem.expiresAt ? Number(prem.expiresAt) : null;
+      if (!exp || exp > Date.now()) {
+        effectiveRole = 'premium';
+        premiumExpiresAt = exp;
+      }
+    }
+  }
+
+  return jsonResponse({
+    ok: true,
+    account: {
+      uid: String(userDoc?.uid || targetUid),
+      name: String(userDoc?.name || email || `Akun ${targetUid.slice(0, 8)}`),
+      email,
+      photoUrl: String(userDoc?.photoUrl || ''),
+      effectiveRole,
+      premiumExpiresAt,
+      lastLoginAt: Number(userDoc?.lastLoginAt || 0) || null,
+      hasBotKey: Boolean(botDoc && botDoc.active !== false && botDoc.maskedKey),
+      botLabel: String(botDoc?.label || ''),
+      callbackUrl: String(botDoc?.callbackUrl || '')
+    },
+    summary: ledger.summary,
+    invoices,
+    withdrawals
   }, 200, corsHeaders);
 }
 
@@ -2459,6 +2610,12 @@ export default {
         // Administrator Utama: ringkasan platform & daftar member
         if (request.method === 'GET' && subPath === '/admin/overview') {
           return await handleAdminOverview(request, env, corsHeaders);
+        }
+
+        // Administrator Utama: detail akun, saldo & riwayat transaksi member
+        const adminUserMatch = subPath.match(/^\/admin\/users\/([^/]+)$/);
+        if (request.method === 'GET' && adminUserMatch) {
+          return await handleAdminUserDetail(request, adminUserMatch[1], env, corsHeaders);
         }
 
         // Administrator Utama: daftar & proses penarikan saldo merchant

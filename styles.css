@@ -3979,3 +3979,26 @@ body.is-hero-entered .hero-cube-area {
     display: none !important;
   }
 }
+
+/* Admin Account Detail Modal */
+.zx-admin-modal-wide {
+  max-width: 780px;
+}
+
+.zx-acc-head-box {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 2px solid var(--ink-primary);
+  background: #FAF9FE;
+}
+
+.zx-acc-history-scroll {
+  max-height: 360px;
+  overflow-y: auto;
+  padding-right: 4px;
+}

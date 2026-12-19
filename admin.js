@@ -92,11 +92,38 @@
   const adminMembersEmpty = document.getElementById('admin-members-empty');
   const adminMembersList = document.getElementById('admin-members-list');
 
+  const admAccModal = document.getElementById('admin-account-modal');
+  const admAccModalSub = document.getElementById('adm-acc-modal-sub');
+  const admAccCloseBtn = document.getElementById('adm-acc-close-btn');
+  const admAccFooterCloseBtn = document.getElementById('adm-acc-footer-close-btn');
+  const admAccLoading = document.getElementById('adm-acc-loading');
+  const admAccError = document.getElementById('adm-acc-error');
+  const admAccContent = document.getElementById('adm-acc-content');
+  const admAccName = document.getElementById('adm-acc-name');
+  const admAccRoleBadge = document.getElementById('adm-acc-role-badge');
+  const admAccMeta = document.getElementById('adm-acc-meta');
+  const admAccBotMeta = document.getElementById('adm-acc-bot-meta');
+  const admAccRefreshBtn = document.getElementById('adm-acc-refresh-btn');
+  const admAccTotalIn = document.getElementById('adm-acc-total-in');
+  const admAccAvailable = document.getElementById('adm-acc-available');
+  const admAccToday = document.getElementById('adm-acc-today');
+  const admAccWithdrawn = document.getElementById('adm-acc-withdrawn');
+  const admAccTabInv = document.getElementById('adm-acc-tab-inv');
+  const admAccTabWd = document.getElementById('adm-acc-tab-wd');
+  const admAccInvTools = document.getElementById('adm-acc-inv-tools');
+  const admAccFilterBtns = document.querySelectorAll('.adm-acc-filter[data-acc-filter]');
+  const admAccExportCsvBtn = document.getElementById('adm-acc-export-csv-btn');
+  const admAccEmpty = document.getElementById('adm-acc-empty');
+  const admAccHistoryList = document.getElementById('adm-acc-history-list');
+
   let currentAdminUser = null;
   let cachedRecords = [];
   let cachedWithdrawals = [];
   let cachedBroadcasts = [];
   let cachedMembers = [];
+  let activeAccountDetail = null;
+  let activeAccountTab = 'invoices';
+  let activeAccountInvFilter = 'all';
   let wdFilter = 'all';
   let isMutating = false;
   let isBroadcastMutating = false;
@@ -1130,7 +1157,14 @@
 
       const emailEl = document.createElement('p');
       emailEl.className = 'admin-item-note';
-      emailEl.textContent = m.email || '-';
+      emailEl.textContent = `${m.email || '-'} · UID: ${m.uid}`;
+
+      const fmtRp = (v) => 'Rp' + Math.round(Number(v || 0)).toLocaleString('id-ID');
+      const saldoEl = document.createElement('p');
+      saldoEl.className = 'admin-item-note';
+      saldoEl.style.fontWeight = '700';
+      saldoEl.style.color = 'var(--color-indigo)';
+      saldoEl.textContent = `Saldo Siap Tarik: ${fmtRp(m.availableBalance || 0)} · Masuk Live: ${fmtRp(m.totalLivePaidNet || 0)} · Cair/Antrean: ${fmtRp((m.pendingWithdrawTotal || 0) + (m.completedWithdrawTotal || 0))} · ${Number(m.invoiceCount || 0)} transaksi`;
 
       const metaEl = document.createElement('p');
       metaEl.className = 'admin-item-meta';
@@ -1138,10 +1172,18 @@
       const premText = m.premiumExpiresAt ? ` · Premium s/d ${formatWibDateTime(m.premiumExpiresAt)}` : '';
       metaEl.textContent = `${lastLoginText}${premText}`;
 
-      info.append(head, emailEl, metaEl);
+      info.append(head, emailEl, saldoEl, metaEl);
 
       const actions = document.createElement('div');
       actions.className = 'admin-item-actions';
+
+      const viewAccBtn = document.createElement('button');
+      viewAccBtn.type = 'button';
+      viewAccBtn.className = 'btn-mini';
+      viewAccBtn.style.background = '#F6CF4E';
+      viewAccBtn.textContent = 'Lihat Akun & Saldo';
+      viewAccBtn.addEventListener('click', () => openAdminAccountModal(m.uid));
+      actions.appendChild(viewAccBtn);
 
       if (m.email && m.effectiveRole !== 'admin') {
         const pickBtn = document.createElement('button');
@@ -1160,6 +1202,253 @@
 
       li.append(info, actions);
       adminMembersList.appendChild(li);
+    });
+  }
+
+  /* Modal Detail Akun, Saldo & Riwayat Transaksi Member */
+  function closeAdminAccountModal() {
+    if (admAccModal) admAccModal.hidden = true;
+  }
+
+  function renderAdminAccountHistory() {
+    if (!admAccHistoryList || !admAccEmpty || !activeAccountDetail) return;
+    const fmtRp = (v) => 'Rp' + Math.round(Number(v || 0)).toLocaleString('id-ID');
+    const invoices = Array.isArray(activeAccountDetail.invoices) ? activeAccountDetail.invoices : [];
+    const withdrawals = Array.isArray(activeAccountDetail.withdrawals) ? activeAccountDetail.withdrawals : [];
+
+    if (admAccTabInv) {
+      admAccTabInv.textContent = `Riwayat Transaksi QRIS (${invoices.length})`;
+      const isInv = activeAccountTab === 'invoices';
+      admAccTabInv.classList.toggle('is-active', isInv);
+      admAccTabInv.setAttribute('aria-selected', String(isInv));
+    }
+    if (admAccTabWd) {
+      admAccTabWd.textContent = `Riwayat Penarikan E-Wallet (${withdrawals.length})`;
+      const isWd = activeAccountTab === 'withdrawals';
+      admAccTabWd.classList.toggle('is-active', isWd);
+      admAccTabWd.setAttribute('aria-selected', String(isWd));
+    }
+    if (admAccInvTools) {
+      admAccInvTools.hidden = activeAccountTab !== 'invoices';
+    }
+
+    admAccHistoryList.replaceChildren();
+
+    if (activeAccountTab === 'invoices') {
+      const filtered = invoices.filter((inv) => activeAccountInvFilter === 'all' || inv.status === activeAccountInvFilter);
+      if (filtered.length === 0) {
+        admAccHistoryList.hidden = true;
+        admAccEmpty.hidden = false;
+        return;
+      }
+      admAccEmpty.hidden = true;
+      admAccHistoryList.hidden = false;
+
+      filtered.forEach((inv) => {
+        const li = document.createElement('li');
+        li.className = 'admin-item';
+
+        const info = document.createElement('div');
+        info.className = 'admin-item-info';
+
+        const head = document.createElement('div');
+        head.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;';
+
+        const stBadge = document.createElement('span');
+        stBadge.className = `status-badge is-${String(inv.status || 'pending').toLowerCase()}`;
+        stBadge.textContent = inv.status;
+
+        const modePill = document.createElement('span');
+        modePill.className = 'role-badge role-badge-inline';
+        modePill.textContent = inv.mode === 'test' ? 'SANDBOX' : 'LIVE';
+
+        const idEl = document.createElement('strong');
+        idEl.style.fontSize = '0.88rem';
+        idEl.textContent = inv.id;
+
+        head.append(stBadge, modePill, idEl);
+
+        const titleEl = document.createElement('p');
+        titleEl.className = 'admin-item-note';
+        titleEl.textContent = `${inv.orderRef || '-'} · Total ${fmtRp(inv.totalAmount)} (Pokok ${fmtRp(inv.baseAmount)}, Biaya ${fmtRp(inv.fee)})`;
+
+        const metaEl = document.createElement('p');
+        metaEl.className = 'admin-item-meta';
+        metaEl.textContent = `Dibuat: ${formatWibDateTime(inv.createdAt)}${inv.paidAt ? ` · Lunas: ${formatWibDateTime(inv.paidAt)}` : ''}${inv.paidBy ? ` · Via ${inv.paidBy}` : ''}`;
+
+        info.append(head, titleEl, metaEl);
+        li.appendChild(info);
+        admAccHistoryList.appendChild(li);
+      });
+      return;
+    }
+
+    if (withdrawals.length === 0) {
+      admAccHistoryList.hidden = true;
+      admAccEmpty.hidden = false;
+      return;
+    }
+    admAccEmpty.hidden = true;
+    admAccHistoryList.hidden = false;
+
+    withdrawals.forEach((wd) => {
+      const li = document.createElement('li');
+      li.className = 'admin-item';
+
+      const info = document.createElement('div');
+      info.className = 'admin-item-info';
+
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;';
+
+      const stBadge = document.createElement('span');
+      stBadge.className = `status-badge is-${wd.status === 'COMPLETED' ? 'paid' : wd.status === 'PENDING' ? 'pending' : 'expired'}`;
+      stBadge.textContent = wd.status;
+
+      const titleEl = document.createElement('strong');
+      titleEl.style.fontSize = '0.88rem';
+      titleEl.textContent = `${wd.ewallet} · ${fmtRp(wd.amount)}`;
+
+      head.append(stBadge, titleEl);
+
+      const detailEl = document.createElement('p');
+      detailEl.className = 'admin-item-note';
+      detailEl.textContent = `Tujuan: ${wd.accountNumber} (${wd.accountName})${wd.transferRef ? ` · Ref: ${wd.transferRef}` : ''}`;
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'admin-item-meta';
+      metaEl.textContent = `ID ${wd.id} · Diajukan: ${formatWibDateTime(wd.createdAt)}${wd.processedAt ? ` · Diproses: ${formatWibDateTime(wd.processedAt)}` : ''}`;
+
+      info.append(head, detailEl, metaEl);
+      li.appendChild(info);
+      admAccHistoryList.appendChild(li);
+    });
+  }
+
+  function populateAdminAccountModal(detail) {
+    activeAccountDetail = detail;
+    const acc = detail.account || {};
+    const sum = detail.summary || {};
+    const fmtRp = (v) => 'Rp' + Math.round(Number(v || 0)).toLocaleString('id-ID');
+
+    if (admAccModalSub) admAccModalSub.textContent = acc.email || acc.uid || '-';
+    if (admAccName) admAccName.textContent = acc.name || acc.email || acc.uid || 'Merchant';
+    if (admAccRoleBadge) {
+      const rc = acc.effectiveRole === 'admin' ? 'is-admin' : acc.effectiveRole === 'premium' ? 'is-premium' : '';
+      admAccRoleBadge.className = `role-badge role-badge-inline ${rc}`;
+      admAccRoleBadge.textContent = String(acc.effectiveRole || 'member').toUpperCase();
+    }
+    if (admAccMeta) {
+      const premTxt = acc.premiumExpiresAt ? ` · Premium s/d ${formatWibDateTime(acc.premiumExpiresAt)}` : '';
+      admAccMeta.textContent = `Email: ${acc.email || '-'} · UID: ${acc.uid || '-'} · Login terakhir: ${formatWibDateTime(acc.lastLoginAt)}${premTxt}`;
+    }
+    if (admAccBotMeta) {
+      admAccBotMeta.textContent = acc.hasBotKey
+        ? `API Key Bot: Aktif (${acc.botLabel || 'Bot Node.js'})${acc.callbackUrl ? ` · Callback: ${acc.callbackUrl}` : ''}`
+        : 'API Key Bot: Belum dibuat / Nonaktif';
+    }
+
+    if (admAccTotalIn) admAccTotalIn.textContent = fmtRp(sum.totalLivePaidNet || 0);
+    if (admAccAvailable) admAccAvailable.textContent = fmtRp(sum.availableBalance || 0);
+    if (admAccToday) admAccToday.textContent = fmtRp(sum.todayLivePaidNet || 0);
+    if (admAccWithdrawn) {
+      admAccWithdrawn.textContent = `${fmtRp(sum.pendingWithdrawTotal || 0)} / ${fmtRp(sum.completedWithdrawTotal || 0)}`;
+    }
+
+    renderAdminAccountHistory();
+  }
+
+  async function openAdminAccountModal(uid) {
+    if (!currentAdminUser || !uid || !admAccModal) return;
+    admAccModal.hidden = false;
+    if (admAccLoading) admAccLoading.hidden = false;
+    if (admAccError) admAccError.hidden = true;
+    if (admAccContent) admAccContent.hidden = true;
+    if (admAccModalSub) admAccModalSub.textContent = `UID: ${uid}`;
+
+    try {
+      const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+      if (!workerUrl) throw new Error('URL Cloudflare Worker belum disetel.');
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/users/${encodeURIComponent(uid)}`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `Gagal memuat detail akun (HTTP ${res.status})`);
+      }
+      if (admAccLoading) admAccLoading.hidden = true;
+      if (admAccContent) admAccContent.hidden = false;
+      populateAdminAccountModal(data);
+    } catch (err) {
+      if (admAccLoading) admAccLoading.hidden = true;
+      if (admAccError) {
+        admAccError.textContent = err?.message || 'Gagal memuat detail akun dan riwayat transaksi.';
+        admAccError.hidden = false;
+      }
+    }
+  }
+
+  if (admAccCloseBtn) admAccCloseBtn.addEventListener('click', closeAdminAccountModal);
+  if (admAccFooterCloseBtn) admAccFooterCloseBtn.addEventListener('click', closeAdminAccountModal);
+  if (admAccModal) {
+    admAccModal.addEventListener('click', (e) => {
+      if (e.target === admAccModal) closeAdminAccountModal();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && admAccModal && !admAccModal.hidden) closeAdminAccountModal();
+  });
+
+  if (admAccRefreshBtn) {
+    admAccRefreshBtn.addEventListener('click', () => {
+      if (activeAccountDetail?.account?.uid) {
+        openAdminAccountModal(activeAccountDetail.account.uid);
+      }
+    });
+  }
+
+  [admAccTabInv, admAccTabWd].forEach((tabBtn) => {
+    tabBtn?.addEventListener('click', () => {
+      activeAccountTab = tabBtn.dataset.accTab || 'invoices';
+      renderAdminAccountHistory();
+    });
+  });
+
+  admAccFilterBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      activeAccountInvFilter = btn.dataset.accFilter || 'all';
+      admAccFilterBtns.forEach((b) => {
+        const active = b === btn;
+        b.classList.toggle('is-active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+      renderAdminAccountHistory();
+    });
+  });
+
+  if (admAccExportCsvBtn) {
+    admAccExportCsvBtn.addEventListener('click', () => {
+      if (!activeAccountDetail?.invoices?.length) return;
+      const esc = (v) => {
+        const s = String(v ?? '').replace(/\r?\n/g, ' ');
+        return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+      };
+      const header = ['ID Invoice', 'Order Ref', 'Mode', 'Status', 'Pokok (Rp)', 'Biaya (Rp)', 'Total (Rp)', 'Dibuat (WIB)', 'Lunas (WIB)'];
+      const rows = activeAccountDetail.invoices.map((inv) => [
+        inv.id, inv.orderRef || '', inv.mode || 'live', inv.status || 'PENDING',
+        inv.baseAmount || 0, inv.fee || 0, inv.totalAmount || 0,
+        formatWibDateTime(inv.createdAt), inv.paidAt ? formatWibDateTime(inv.paidAt) : '-'
+      ].map(esc).join(','));
+      const csv = '\uFEFF' + [header.map(esc).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const slug = String(activeAccountDetail.account?.email || activeAccountDetail.account?.uid || 'akun').replace(/[^a-zA-Z0-9._-]/g, '_');
+      a.download = `zeroix-akun-${slug}-transaksi.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
     });
   }
 
