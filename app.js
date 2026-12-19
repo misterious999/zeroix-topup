@@ -3,6 +3,44 @@
 
   const authApi = window.ZeroixAuth;
 
+  /* 0. Landing Page Logo Intro Animation */
+  function initLandingLogoIntro() {
+    const intro = document.getElementById('zx-logo-intro');
+    if (!intro) return;
+
+    const prefersReduced = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced || window.location.hash) {
+      intro.remove();
+      return;
+    }
+
+    document.body.classList.add('is-hero-entering');
+    let dismissed = false;
+    let timerId = null;
+
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      if (timerId) window.clearTimeout(timerId);
+      intro.classList.add('is-leaving');
+      document.body.classList.add('is-hero-entered');
+      window.setTimeout(() => {
+        intro.remove();
+        document.body.classList.remove('is-hero-entering', 'is-hero-entered');
+      }, 420);
+    };
+
+    intro.addEventListener('click', dismiss);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') dismiss();
+    }, { once: true });
+
+    timerId = window.setTimeout(dismiss, 1350);
+  }
+
+  initLandingLogoIntro();
+
   async function resolveCommentsEndpoint() {
     if (authApi?.ensureFirebaseAuth) {
       await authApi.ensureFirebaseAuth();

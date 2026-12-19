@@ -147,6 +147,11 @@ input:disabled {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.brand-mark:hover .brand-cube {
+  transform: rotate(-8deg) scale(1.08);
 }
 
 .brand-text {
@@ -3755,7 +3760,222 @@ input:disabled {
   .modal-footer,
   .pay-qr-actions,
   .pay-footer-actions,
-  #pay-print-receipt-btn {
+  #pay-print-receipt-btn,
+  #zx-logo-intro {
+    display: none !important;
+  }
+}
+
+/* Landing Page Logo Intro Splash Animation */
+.zx-logo-intro {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background:
+    radial-gradient(circle at 25% 25%, rgba(91, 70, 229, 0.16), transparent 46%),
+    radial-gradient(circle at 75% 75%, rgba(246, 207, 78, 0.24), transparent 44%),
+    var(--bg-canvas);
+  cursor: pointer;
+  transition: opacity 0.38s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.38s ease;
+  animation: zxIntroSafetyFade 0.4s ease 2.2s forwards;
+}
+
+.zx-logo-intro.is-leaving {
+  opacity: 0;
+  transform: scale(1.03);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.zx-logo-intro-inner {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+}
+
+.zx-logo-intro-cube {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  border-radius: 26px;
+  background: #FFFFFF;
+  border: 3px solid var(--ink-primary);
+  box-shadow: 0 10px 0 var(--ink-primary), 0 20px 36px rgba(22, 18, 59, 0.18);
+  animation: zxIntroCubePop 0.65s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zx-intro-shell {
+  transform-origin: center;
+  animation: zxIntroFacetPop 0.45s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.zx-intro-top {
+  transform-origin: 18px 10px;
+  animation: zxIntroTopSlide 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.12s both;
+}
+
+.zx-intro-left {
+  transform-origin: 11px 22px;
+  animation: zxIntroLeftSlide 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+
+.zx-intro-z-ink,
+.zx-intro-z-white {
+  stroke-dasharray: 46;
+  stroke-dashoffset: 46;
+  animation: zxIntroDrawZ 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.32s forwards;
+}
+
+.zx-logo-intro-wordmark {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  animation: zxIntroTextRise 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.28s both;
+}
+
+.zx-logo-intro-brand {
+  font-size: 1.55rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  color: var(--ink-primary);
+}
+
+.zx-logo-intro-tag {
+  display: inline-flex;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 2px solid var(--ink-primary);
+  background: var(--accent-yellow);
+  color: var(--ink-primary);
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+}
+
+.zx-logo-intro-bar {
+  width: 170px;
+  height: 8px;
+  border-radius: 999px;
+  border: 2px solid var(--ink-primary);
+  background: #FFFFFF;
+  overflow: hidden;
+  animation: zxIntroTextRise 0.4s ease 0.32s both;
+}
+
+.zx-logo-intro-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #5B46E5, #FF7854, #F6CF4E);
+  animation: zxIntroBarFill 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+}
+
+body.is-hero-entering .hero-copy,
+body.is-hero-entering .hero-cube-area {
+  opacity: 0;
+  transform: translateY(14px);
+}
+
+body.is-hero-entered .hero-copy,
+body.is-hero-entered .hero-cube-area {
+  opacity: 1;
+  transform: translateY(0);
+  transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes zxIntroCubePop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-14deg);
+  }
+  70% {
+    opacity: 1;
+    transform: scale(1.06) rotate(3deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+@keyframes zxIntroFacetPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes zxIntroTopSlide {
+  0% {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes zxIntroLeftSlide {
+  0% {
+    opacity: 0;
+    transform: translateX(-5px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes zxIntroDrawZ {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes zxIntroTextRise {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes zxIntroBarFill {
+  0% {
+    transform: scaleX(0);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes zxIntroSafetyFade {
+  to {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zx-logo-intro {
     display: none !important;
   }
 }
