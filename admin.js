@@ -1256,11 +1256,19 @@
 
         const stBadge = document.createElement('span');
         stBadge.className = `status-badge is-${String(inv.status || 'pending').toLowerCase()}`;
-        stBadge.textContent = inv.status;
+        stBadge.textContent = inv.status === 'PAID'
+          ? 'Lunas'
+          : inv.status === 'PENDING'
+            ? 'Menunggu Bayar'
+            : inv.status === 'EXPIRED'
+              ? 'Kedaluwarsa'
+              : inv.status === 'CANCELLED'
+                ? 'Dibatalkan'
+                : inv.status;
 
         const modePill = document.createElement('span');
         modePill.className = 'role-badge role-badge-inline';
-        modePill.textContent = inv.mode === 'test' ? 'SANDBOX' : 'LIVE';
+        modePill.textContent = inv.mode === 'test' ? 'UJI COBA' : 'ASLI';
 
         const idEl = document.createElement('strong');
         idEl.style.fontSize = '0.88rem';
@@ -1303,7 +1311,15 @@
 
       const stBadge = document.createElement('span');
       stBadge.className = `status-badge is-${wd.status === 'COMPLETED' ? 'paid' : wd.status === 'PENDING' ? 'pending' : 'expired'}`;
-      stBadge.textContent = wd.status;
+      stBadge.textContent = wd.status === 'COMPLETED'
+        ? 'Selesai'
+        : wd.status === 'PENDING'
+          ? 'Menunggu Proses'
+          : wd.status === 'REJECTED'
+            ? 'Ditolak'
+            : wd.status === 'CANCELLED'
+              ? 'Dibatalkan'
+              : wd.status;
 
       const titleEl = document.createElement('strong');
       titleEl.style.fontSize = '0.88rem';

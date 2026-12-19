@@ -31,10 +31,10 @@
       </a>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard</a>
-        <a href="statistik.html" aria-current="page">Statistik Pendapatan</a>
-        <a href="docs.html">Dokumentasi Bot</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html">Dasbor</a>
+        <a href="statistik.html" aria-current="page">Laporan</a>
+        <a href="docs.html">Panduan Bot</a>
         <a href="index.html#ulasan">Ulasan</a>
       </nav>
 
@@ -120,37 +120,37 @@
           </div>
 
           <div class="section-head" style="margin-bottom:20px;">
-            <h1 class="section-title">Statistik Pendapatan</h1>
+            <h1 class="section-title">Laporan Pendapatan</h1>
             <p class="section-desc">
-              Pantau grafik pendapatan transaksi Mode Live (PAID) secara harian, bulanan, hingga tahunan berdasarkan Waktu Indonesia Barat (WIB / UTC+7).
+              Pantau total pemasukan dari transaksi yang sudah <strong>Lunas</strong> dalam grafik harian, bulanan, hingga tahunan (Waktu Indonesia Barat / WIB).
             </p>
           </div>
 
-          <section class="stats-kpi-grid" aria-label="Ringkasan Pendapatan Live WIB">
+          <section class="stats-kpi-grid" aria-label="Ringkasan Pendapatan WIB">
             <div class="saldo-strip-card is-incoming">
               <div>
-                <span class="wallet-stat-label">Pendapatan Hari Ini (WIB)</span>
+                <span class="wallet-stat-label">Pemasukan Hari Ini</span>
                 <strong id="stats-today-amount" class="wallet-stat-value">Rp0</strong>
               </div>
               <p id="stats-today-sub" class="saldo-strip-note">0 transaksi · Reset 00.00 WIB</p>
             </div>
             <div class="saldo-strip-card is-ready">
               <div>
-                <span class="wallet-stat-label">Pendapatan Bulan Ini</span>
+                <span class="wallet-stat-label">Pemasukan Bulan Ini</span>
                 <strong id="stats-month-amount" class="wallet-stat-value">Rp0</strong>
               </div>
               <p id="stats-month-sub" class="saldo-strip-note">0 transaksi bulan berjalan</p>
             </div>
             <div class="saldo-strip-card">
               <div>
-                <span class="wallet-stat-label">Pendapatan Tahun Ini</span>
+                <span class="wallet-stat-label">Pemasukan Tahun Ini</span>
                 <strong id="stats-year-amount" class="wallet-stat-value">Rp0</strong>
               </div>
               <p id="stats-year-sub" class="saldo-strip-note">0 transaksi tahun berjalan</p>
             </div>
             <div class="saldo-strip-card">
               <div>
-                <span class="wallet-stat-label">Total Kumulatif Live</span>
+                <span class="wallet-stat-label">Total Keseluruhan</span>
                 <strong id="stats-total-amount" class="wallet-stat-value">Rp0</strong>
               </div>
               <p id="stats-total-sub" class="saldo-strip-note">Rata-rata Rp0 / transaksi</p>
@@ -198,7 +198,7 @@
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span id="stats-period-total-badge" class="role-badge">Total Periode: Rp0</span>
-                <button type="button" id="stats-export-csv-btn" class="btn-mini" style="background:#D7F9EE;">Export CSV</button>
+                <button type="button" id="stats-export-csv-btn" class="btn-mini" style="background:#D7F9EE;">Unduh Laporan (CSV)</button>
               </div>
             </div>
 

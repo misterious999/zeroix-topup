@@ -31,10 +31,10 @@
       </a>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard</a>
-        <a href="statistik.html">Statistik Pendapatan</a>
-        <a href="docs.html">Dokumentasi Bot</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html">Dasbor</a>
+        <a href="statistik.html">Laporan</a>
+        <a href="docs.html">Panduan Bot</a>
         <a href="index.html#ulasan">Ulasan</a>
       </nav>
 
@@ -450,12 +450,12 @@
             </div>
 
             <div class="form-row-two" style="margin-bottom:14px;align-items:end;">
-              <div class="filter-group" role="group" aria-label="Filter status penarikan">
+              <div class="filter-group" role="group" aria-label="Filter status pencairan">
                 <button type="button" class="chip-filter wd-filter is-active" data-wd-filter="all" aria-pressed="true">Semua</button>
-                <button type="button" class="chip-filter wd-filter" data-wd-filter="PENDING" aria-pressed="false">PENDING</button>
-                <button type="button" class="chip-filter wd-filter" data-wd-filter="COMPLETED" aria-pressed="false">COMPLETED</button>
-                <button type="button" class="chip-filter wd-filter" data-wd-filter="REJECTED" aria-pressed="false">REJECTED</button>
-                <button type="button" class="chip-filter wd-filter" data-wd-filter="CANCELLED" aria-pressed="false">CANCELLED</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="PENDING" aria-pressed="false">Menunggu Proses</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="COMPLETED" aria-pressed="false">Selesai</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="REJECTED" aria-pressed="false">Ditolak</button>
+                <button type="button" class="chip-filter wd-filter" data-wd-filter="CANCELLED" aria-pressed="false">Dibatalkan</button>
               </div>
               <div class="field-group">
                 <label for="admin-wd-note-input" class="field-label">No. Ref Transfer / Alasan Tolak (Opsional)</label>
@@ -596,11 +596,11 @@
           </div>
 
           <div id="adm-acc-inv-tools" style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin:10px 0;">
-            <div class="filter-group" role="group" aria-label="Filter transaksi akun">
+            <div class="filter-group" role="group" aria-label="Filter status transaksi akun">
               <button type="button" class="chip-filter adm-acc-filter is-active" data-acc-filter="all" aria-pressed="true">Semua</button>
-              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="PAID" aria-pressed="false">PAID</button>
-              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="PENDING" aria-pressed="false">PENDING</button>
-              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="EXPIRED" aria-pressed="false">EXPIRED</button>
+              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="PAID" aria-pressed="false">Lunas</button>
+              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="PENDING" aria-pressed="false">Menunggu Bayar</button>
+              <button type="button" class="chip-filter adm-acc-filter" data-acc-filter="EXPIRED" aria-pressed="false">Kedaluwarsa</button>
             </div>
             <button type="button" id="adm-acc-export-csv-btn" class="btn-mini" style="background:#D7F9EE;">Export CSV</button>
           </div>

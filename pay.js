@@ -36,6 +36,15 @@
   let pollTimer = null;
   let countdownTimer = null;
 
+  function formatFriendlyStatus(status) {
+    const s = String(status || '').trim().toUpperCase();
+    if (s === 'PAID' || s === 'COMPLETED') return 'Lunas';
+    if (s === 'PENDING') return 'Menunggu Bayar';
+    if (s === 'EXPIRED') return 'Kedaluwarsa';
+    if (s === 'CANCELLED') return 'Dibatalkan';
+    return s || 'Menunggu Bayar';
+  }
+
   function formatRupiah(val) {
     return 'Rp' + Math.round(Number(val || 0)).toLocaleString('id-ID');
   }
@@ -111,11 +120,11 @@
 
     const status = String(payment.status || 'PENDING').toUpperCase();
     if (statusBadge) {
-      statusBadge.textContent = status;
+      statusBadge.textContent = formatFriendlyStatus(status);
       statusBadge.className = `status-badge is-${status.toLowerCase()}`;
     }
     if (modeBadge) {
-      modeBadge.textContent = payment.mode === 'test' ? 'SANDBOX TEST' : 'LIVE QRIS';
+      modeBadge.textContent = payment.mode === 'test' ? 'MODE UJI COBA' : 'QRIS RESMI';
     }
     if (orderTitle) {
       orderTitle.textContent = payment.orderRef || 'Pembayaran Zeroix QRIS';
@@ -200,8 +209,8 @@
       if (manual) {
         showFeedback(
           data.payment.status === 'PAID'
-            ? 'Pembayaran sudah LUNAS!'
-            : `Status saat ini masih ${data.payment.status}.`,
+            ? 'Pembayaran sudah Lunas!'
+            : `Status saat ini masih: ${formatFriendlyStatus(data.payment.status)}.`,
           data.payment.status === 'PAID' ? 'success' : 'error'
         );
       }

@@ -31,9 +31,10 @@
       </a>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard</a>
-        <a href="docs.html">Dokumentasi Bot</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html">Dasbor</a>
+        <a href="statistik.html">Laporan</a>
+        <a href="docs.html">Panduan Bot</a>
         <a href="index.html#ulasan">Ulasan</a>
       </nav>
 
@@ -81,29 +82,29 @@
     <section class="login-section">
       <div class="container login-page-grid">
         <div class="login-visual-card">
-          <h1 class="login-visual-title">Masuk dengan Google ke Zeroix Gateway</h1>
+          <h1 class="login-visual-title">Masuk ke Zeroix Gateway</h1>
           <p class="login-visual-desc">
-            Dashboard QRIS Dinamis, Kode Unik Nominal, Penarikan Saldo E-Wallet, API Key Merchant, dan Webhook HMAC khusus terbuka untuk pengguna yang sudah masuk akun Google.
+            Cukup gunakan akun Google Anda untuk mulai membuat tagihan QRIS, memantau transaksi masuk, melihat laporan penjualan, dan menarik saldo ke E-Wallet.
           </p>
           <ul class="login-benefit-list">
             <li class="login-benefit-item">
               <span class="login-benefit-badge">01</span>
-              <span>Ubah QRIS statis toko Anda menjadi QRIS dinamis ber-CRC16 dengan 3 digit kode unik.</span>
+              <span>Buat tagihan QRIS &amp; link pembayaran siap kirim ke pembeli tanpa perlu hitung kode unik manual.</span>
             </li>
             <li class="login-benefit-item">
               <span class="login-benefit-badge">02</span>
-              <span>Pantau status invoice PENDING ke PAID otomatis via Webhook HMAC serta tarik saldo ke E-Wallet.</span>
+              <span>Status pembayaran berubah menjadi <strong>Lunas</strong> otomatis begitu uang masuk, dan saldo bisa ditarik ke E-Wallet.</span>
             </li>
             <li class="login-benefit-item">
               <span class="login-benefit-badge">03</span>
-              <span>Merchant ber-Role Premium mendapat biaya layanan Rp0 dan kuota invoice tanpa batas.</span>
+              <span>Akun Merchant Premium bebas biaya layanan Rp0 dan bisa membuat tagihan tanpa batas harian.</span>
             </li>
           </ul>
         </div>
 
         <div class="surface-card login-card-panel">
           <div id="login-redirect-alert" class="auth-redirect-alert" hidden>
-            Dashboard Gateway hanya dapat diakses setelah login. Silakan masuk dengan akun Google Anda.
+            Halaman ini khusus pengguna yang sudah login. Silakan masuk dengan akun Google Anda terlebih dahulu.
           </div>
 
           <!-- State: Checking Session -->
@@ -114,15 +115,15 @@
 
           <!-- State: Belum Login -->
           <div id="login-signed-out-view" class="auth-view" hidden>
-            <h2 class="login-page-title">Masuk ke Zeroix Gateway</h2>
+            <h2 class="login-page-title">Masuk ke Akun Merchant</h2>
             <p class="auth-lead">
-              Gunakan akun Google (Gmail) Anda untuk membuka Dashboard Merchant.
+              Gunakan akun Google (Gmail) Anda untuk membuka Dasbor Merchant.
             </p>
 
             <div id="auth-config-warning" class="auth-notice-box" hidden>
-              <p class="auth-notice-title">URL Cloudflare Worker Belum Terhubung</p>
+              <p class="auth-notice-title">Layanan Login Belum Terhubung</p>
               <p class="auth-notice-text">
-                Isi <code>ZEROIX_WORKER_URL</code> di <code>firebase-config.js</code> dengan URL Cloudflare Worker Anda agar konfigurasi Firebase &amp; Gateway dimuat aman tanpa menaruh API key di repo.
+                Konfigurasi server login belum aktif. Hubungi admin untuk memeriksa koneksi server Zeroix Gateway.
               </p>
             </div>
 
@@ -139,7 +140,7 @@
             <a href="index.html" class="btn btn-secondary btn-full">Kembali ke Home</a>
 
             <p class="auth-footnote">
-              Hanya menggunakan autentikasi Google resmi melalui Firebase Authentication.
+              Login aman &amp; resmi menggunakan akun Google. Kami tidak pernah menyimpan kata sandi Anda.
             </p>
           </div>
 

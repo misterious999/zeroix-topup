@@ -179,6 +179,15 @@
     return authApi.isPremiumRole(state.role);
   }
 
+  function formatFriendlyStatus(status) {
+    const s = String(status || '').trim().toUpperCase();
+    if (s === 'PAID') return 'Lunas';
+    if (s === 'PENDING') return 'Menunggu Bayar';
+    if (s === 'EXPIRED') return 'Kedaluwarsa';
+    if (s === 'CANCELLED') return 'Dibatalkan';
+    return s || 'Menunggu Bayar';
+  }
+
   function formatRupiah(val) {
     return 'Rp' + Number(val || 0).toLocaleString('id-ID');
   }
@@ -496,8 +505,8 @@
     if (optTest) {
       optTest.disabled = !canSandbox;
       optTest.textContent = canSandbox
-        ? 'Zeroix Gateway · Mode Sandbox Test (Premium / Admin)'
-        : 'Zeroix Gateway · Mode Sandbox Test (Khusus Premium)';
+        ? 'Uji Coba / Simulasi Gratis (Premium / Admin)'
+        : 'Uji Coba / Simulasi Gratis (Khusus Premium)';
     }
     if (!canSandbox && gwProviderSelect.value === 'test') {
       gwProviderSelect.value = 'live';
@@ -625,7 +634,7 @@
     state.latestInvoiceId = inv.id;
     latestQrisCard.hidden = false;
     if (latestQrisStatus) {
-      latestQrisStatus.textContent = inv.status;
+      latestQrisStatus.textContent = formatFriendlyStatus(inv.status);
       latestQrisStatus.className = `status-badge is-${inv.status.toLowerCase()}`;
     }
     if (latestQrisAmount) latestQrisAmount.textContent = formatRupiah(inv.totalAmount);
@@ -989,11 +998,11 @@
 
       const statusBadge = document.createElement('span');
       statusBadge.className = `status-badge is-${inv.status.toLowerCase()}`;
-      statusBadge.textContent = inv.status;
+      statusBadge.textContent = formatFriendlyStatus(inv.status);
 
       const modeBadge = document.createElement('span');
       modeBadge.className = 'role-badge role-badge-inline';
-      modeBadge.textContent = inv.mode === 'test' ? 'SANDBOX' : 'LIVE';
+      modeBadge.textContent = inv.mode === 'test' ? 'UJI COBA' : 'ASLI';
 
       meta.append(idBadge, statusBadge, modeBadge);
 
