@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
-  <meta name="description" content="Panduan lengkap &amp; ramah pemula untuk menghubungkan Bot Node.js WhatsApp, Telegram, dan Discord dengan API Key Zeroix Gateway.">
-  <title>Dokumentasi API Bot Node.js | Zeroix Gateway</title>
+  <meta name="description" content="Panduan menghubungkan bot atau aplikasi Node.js yang sudah Anda miliki ke Zeroix Gateway sebagai payment gateway QRIS otomatis.">
+  <title>Panduan Koneksi Bot | Zeroix Gateway</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,11 +69,11 @@
 
     <div id="mobile-nav" class="mobile-nav" hidden>
       <div class="container mobile-nav-links">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html" data-dashboard-link="true">Dashboard Merchant</a>
-        <a href="statistik.html">Statistik Pendapatan</a>
-        <a href="docs.html">Dokumentasi Bot Node.js</a>
-        <a href="index.html#ulasan">Ulasan Website</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html" data-dashboard-link="true">Dasbor Merchant</a>
+        <a href="statistik.html">Laporan Pendapatan</a>
+        <a href="docs.html">Panduan Koneksi Bot</a>
+        <a href="index.html#ulasan">Ulasan</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
     </div>
@@ -83,42 +83,42 @@
     <section class="hero-section" style="padding-bottom:44px;">
       <div class="container docs-shell">
         <div>
-          <span class="role-badge role-badge-inline" style="margin-bottom:12px;">Panduan Panel Pterodactyl · Node.js 18+</span>
+          <span class="role-badge role-badge-inline" style="margin-bottom:12px;">Integrasi Bot yang Sudah Ada · Node.js 18+</span>
           <h1 class="hero-title" style="max-width:780px;">
-            Pasang Bot Node.js di
-            <span class="hero-highlight">Panel Pterodactyl</span>
+            Hubungkan Bot Anda ke
+            <span class="hero-highlight">Zeroix Gateway</span>
           </h1>
-          <p class="hero-subtitle" style="max-width:720px;">
-            Panduan lengkap untuk pemula menjalankan bot WhatsApp, Telegram, atau Discord di <strong>Panel Pterodactyl</strong>. Cukup buat 3 file (<code>package.json</code>, <code>.env</code>, dan <code>index.js</code>) lewat File Manager lalu klik <strong>Start</strong> &mdash; tanpa perlu akses SSH atau VPS mahal.
+          <p class="hero-subtitle" style="max-width:740px;">
+            Panduan ini khusus untuk menambahkan <strong>fitur pembayaran QRIS otomatis</strong> ke bot WhatsApp, Telegram, Discord, atau aplikasi yang <strong>sudah Anda miliki</strong> &mdash; tanpa perlu membuat bot dari nol. Cukup tambahkan 1 file penghubung (<code>zeroix.js</code>).
           </p>
           <div class="hero-actions">
-            <a href="dashboard.html?tab=api" class="btn btn-primary">Ambil API Key Bot di Dashboard</a>
-            <a href="#bot-scripts" class="btn btn-secondary">Langsung Salin Script Bot</a>
+            <a href="dashboard.html?tab=api" class="btn btn-primary">Ambil API Key di Dasbor</a>
+            <a href="#connector-module" class="btn btn-secondary">Salin File Penghubung</a>
           </div>
         </div>
 
         <div class="docs-quick-grid">
           <article class="surface-card">
-            <span class="docs-step-badge">Konsep 1 · Kunci Bot</span>
-            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Apa itu API Key Bot?</h2>
+            <span class="docs-step-badge">1 · Kunci Akses</span>
+            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Cukup 1 API Key Rahasia</h2>
             <p class="feature-desc">
-              Bayangkan API Key (<code>zix_bot_...</code>) seperti PIN kartu akses milik bot Anda. Dengan kunci ini, bot boleh membuat tagihan QRIS atas nama akun Anda tanpa perlu login Google tiap saat.
+              Ambil kunci berawalan <code>zix_bot_...</code> dari menu <strong>Dasbor &rarr; Integrasi Bot</strong>. Kunci ini menghubungkan bot Anda langsung ke akun Zeroix Gateway tanpa login ulang.
             </p>
           </article>
 
           <article class="surface-card">
-            <span class="docs-step-badge">Konsep 2 · Gambar QRIS</span>
-            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Dari Kode Jadi Foto QRIS</h2>
+            <span class="docs-step-badge">2 · Tanpa Ganti Bot</span>
+            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">1 File Penghubung (<code>zeroix.js</code>)</h2>
             <p class="feature-desc">
-              Zeroix Gateway mengirim kode QRIS (<code>dynamicQris</code>) ke bot. Bot tinggal mengubah kode itu jadi gambar PNG memakai pustaka gratis <code>qrcode</code>, lalu dikirim ke chat pembeli.
+              Sudah lengkap berisi fungsi <strong>Buat Tagihan</strong>, <strong>Cek Status</strong>, <strong>Tunggu Lunas</strong>, <strong>Batalkan</strong>, <strong>Cek Saldo</strong>, dan <strong>Tarik Dana</strong>. Tidak perlu install paket tambahan untuk API-nya.
             </p>
           </article>
 
           <article class="surface-card">
-            <span class="docs-step-badge">Konsep 3 · Jalan 24 Jam</span>
-            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Cukup Panel Pterodactyl</h2>
+            <span class="docs-step-badge">3 · Bebas Pilih Tampilan</span>
+            <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Link Bayar atau Gambar QR</h2>
             <p class="feature-desc">
-              Container Pterodactyl tidak butuh domain publik atau webhook masuk. Bot cukup polling status ke server tiap 4 detik; begitu pembeli transfer dan status berubah jadi <code>PAID</code>, bot langsung mengirim konfirmasi lunas.
+              Bot Anda bisa langsung mengirim <strong>Link Bayar</strong> siap pakai ke pembeli (<code>pay.html?id=...</code>), atau mengubah teks <code>dynamicQris</code> menjadi gambar PNG QRIS memakai paket <code>qrcode</code>.
             </p>
           </article>
         </div>
@@ -127,112 +127,126 @@
 
     <section class="section-block" style="padding-top:16px;">
       <div class="container docs-shell">
-        <!-- Persiapan Awal di Panel Pterodactyl -->
+        <!-- Langkah 1: Konfigurasi .env -->
         <article class="surface-card">
-          <span class="section-tag">Langkah 1 sampai 5 · Panel Pterodactyl</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Cara Pasang di Panel Pterodactyl (Dari Nol)</h2>
-          <p class="section-desc" style="margin-bottom:18px;">
-            Buka menu <strong>Startup</strong> di Panel Pterodactyl Anda, pastikan <strong>Docker Image</strong> memakai <strong>Node.js 18, 20, atau 22</strong>, dan kolom <strong>Main File / JS File</strong> diisi <code>index.js</code>. Jangan lupa alokasikan RAM minimal <code>256MB&ndash;512MB</code> agar bot tidak restart sendiri.
+          <span class="section-tag">Langkah 1 · Konfigurasi</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Tambahkan Pengaturan ke File <code>.env</code> Bot Anda</h2>
+          <p class="section-desc" style="margin-bottom:14px;">
+            Tidak perlu menghapus isi <code>.env</code> lama bot Anda &mdash; cukup tempel 3 baris di bawah ini pada bagian paling bawah file <code>.env</code> (atau masukkan di menu Variables/Environment hosting bot Anda).
           </p>
-
-          <div class="docs-quick-grid" style="margin-bottom:18px;">
-            <div class="docs-param-item">
-              <strong>1. Ambil API Key Bot</strong><br>
-              Masuk ke <a href="dashboard.html?tab=api" style="font-weight:800;color:var(--color-indigo);">Dashboard &rarr; Tab API Key Bot</a>, lalu klik tombol <strong>Buat / Reset Key</strong>. Salin kunci berawalan <code>zix_bot_...</code>.
-            </div>
-            <div class="docs-param-item">
-              <strong>2. Buka Tab Files &rarr; Buat <code>package.json</code></strong><br>
-              Di File Manager Pterodactyl (<code>/home/container</code>), klik <strong>Create File</strong>, isi dengan kode <code>package.json</code> di bawah lalu simpan dengan nama <code>package.json</code> agar Pterodactyl otomatis menginstall paket saat Start.
-            </div>
-            <div class="docs-param-item">
-              <strong>3. Buat <code>.env</code> &amp; <code>index.js</code> Lalu Start</strong><br>
-              Buat file <code>.env</code> dan <code>index.js</code> di folder utama (<code>/home/container</code>), lalu masuk ke tab <strong>Console</strong> dan klik tombol <strong>Start</strong> (atau <strong>Restart</strong>).
-            </div>
-          </div>
-
-          <div class="field-group" style="margin-bottom:18px;">
-            <div class="docs-code-head">
-              <span class="field-label">File 1: <code>package.json</code> (Otomatis Install Modul saat Start di Pterodactyl)</span>
-              <button type="button" id="docs-copy-pkg-btn" class="btn-mini">Salin package.json</button>
-            </div>
-            <pre id="docs-pkg-block" class="code-block is-script"></pre>
-            <p class="promo-hint" style="margin-top:8px;">
-              <strong>Tips Pterodactyl:</strong> Pastikan baris <code>"type": "module"</code> tetap ada agar perintah <code>import</code> di <code>index.js</code> berjalan lancar. Jika panel Anda punya kolom <em>Additional Node Packages</em> di tab Startup, Anda juga boleh mengisi nama paketnya di sana.
-            </p>
-          </div>
 
           <div class="field-group">
             <div class="docs-code-head">
-              <span class="field-label">File 2: <code>.env</code> (Simpan di Folder Utama <code>/home/container</code>)</span>
-              <button type="button" id="docs-copy-env-btn" class="btn-mini">Salin Isi .env</button>
+              <span class="field-label">Tambahan baris untuk file <code>.env</code></span>
+              <button type="button" id="docs-copy-env-btn" class="btn-mini">Salin Pengaturan</button>
             </div>
             <pre id="docs-env-block" class="code-block is-script"></pre>
             <p class="promo-hint" style="margin-top:8px;">
-              <strong>Catatan Mode:</strong> Akun Reguler wajib memakai <code>ZEROIX_MODE=live</code> (QRIS uang asli). Jika akun Anda sudah ber-Role Premium atau Admin Utama, Anda bisa mengubahnya menjadi <code>ZEROIX_MODE=test</code> untuk simulasi gratis tanpa keluar uang.
+              <strong>Catatan Jenis Transaksi:</strong> Akun biasa wajib memakai <code>ZEROIX_MODE=live</code> (transaksi uang asli). Akun Merchant Premium atau Admin boleh memakai <code>ZEROIX_MODE=test</code> untuk simulasi gratis.
             </p>
           </div>
         </article>
 
-        <!-- Script Bot Siap Pakai -->
-        <article id="bot-scripts" class="surface-card">
-          <span class="section-tag">Tinggal Salin &amp; Jalankan</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Contoh Script Bot Node.js Siap Pakai</h2>
+        <!-- Langkah 2: File Penghubung zeroix.js -->
+        <article id="connector-module" class="surface-card">
+          <span class="section-tag">Langkah 2 · File Penghubung</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Tambahkan 1 File <code>zeroix.js</code> ke Folder Bot Anda</h2>
           <p class="section-desc" style="margin-bottom:16px;">
-            Pilih platform bot Anda. Semua contoh di bawah sudah lengkap: menerima perintah nominal, membuat QRIS ke Zeroix Gateway, mengirim gambar QRIS ke pembeli, dan mengecek status lunas secara otomatis.
+            Pilih format kode yang sesuai dengan proyek bot Anda saat ini: <strong>ESM</strong> (jika bot memakai <code>import</code>) atau <strong>CommonJS</strong> (jika bot memakai <code>require</code>).
           </p>
 
-          <div class="service-tabs" role="tablist" aria-label="Pilih Platform Bot Node.js">
-            <button type="button" role="tab" id="docs-tab-wa" class="service-tab is-active" aria-selected="true" data-docs-tab="wa">WhatsApp (Baileys)</button>
-            <button type="button" role="tab" id="docs-tab-tg" class="service-tab" aria-selected="false" data-docs-tab="tg">Telegram (Telegraf)</button>
-            <button type="button" role="tab" id="docs-tab-dc" class="service-tab" aria-selected="false" data-docs-tab="dc">Discord (discord.js)</button>
+          <div class="service-tabs" role="tablist" aria-label="Pilih format modul zeroix.js">
+            <button type="button" role="tab" id="docs-tab-esm" class="service-tab is-active" aria-selected="true" data-mod-tab="esm">ESM (import / export)</button>
+            <button type="button" role="tab" id="docs-tab-cjs" class="service-tab" aria-selected="false" data-mod-tab="cjs">CommonJS (require)</button>
           </div>
 
-          <!-- Panel WhatsApp -->
-          <div id="docs-panel-wa" role="tabpanel" aria-labelledby="docs-tab-wa">
-            <div class="docs-inline-note" style="margin-bottom:14px;">
-              <strong>File Utama Pterodactyl:</strong> Simpan sebagai <code>index.js</code> di <code>/home/container</code> (pakai <code>package.json</code> tab WhatsApp di atas).<br>
-              <strong>Cara Pakai:</strong> Klik <strong>Start</strong> di Console Pterodactyl, scan QR login WhatsApp yang muncul di Console (atau perbesar tampilan Console jika QR terpotong). Folder sesi <code>sesi_wa</code> tersimpan otomatis di panel. Uji dengan mengirim pesan: <code>!bayar 15000</code>.
-            </div>
-            <div class="docs-code-head">
-              <span class="field-label">File 3: Script Bot WhatsApp (<code>index.js</code>)</span>
-              <button type="button" class="btn-mini" data-copy-target="docs-code-wa">Salin Script WA</button>
-            </div>
-            <pre id="docs-code-wa" class="code-block is-script"></pre>
+          <div class="docs-code-head" style="margin-top:14px;">
+            <span id="docs-mod-label" class="field-label">Simpan sebagai <code>zeroix.js</code> di folder bot Anda (Node.js 18+)</span>
+            <button type="button" id="docs-copy-mod-btn" class="btn-mini">Salin zeroix.js</button>
+          </div>
+          <pre id="docs-mod-block" class="code-block is-script"></pre>
+        </article>
+
+        <!-- Langkah 3: Contoh Panggil Fitur Payment Gateway di Bot yang Sudah Ada -->
+        <article class="surface-card">
+          <span class="section-tag">Langkah 3 · Pasang Fiturnya</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Contoh Memanggil Fitur Pembayaran dari Bot Anda</h2>
+          <p class="section-desc" style="margin-bottom:16px;">
+            Anda tidak perlu merombak kode bot. Cukup panggil fungsi dari <code>zeroix.js</code> tepat di bagian perintah transaksi toko Anda yang sudah ada.
+          </p>
+
+          <div class="service-tabs is-4tabs" role="tablist" aria-label="Pilih fitur integrasi">
+            <button type="button" role="tab" id="docs-feat-create" class="service-tab is-active" aria-selected="true" data-docs-tab="create">Buat Tagihan</button>
+            <button type="button" role="tab" id="docs-feat-wait" class="service-tab" aria-selected="false" data-docs-tab="wait">Tunggu Lunas</button>
+            <button type="button" role="tab" id="docs-feat-cancel" class="service-tab" aria-selected="false" data-docs-tab="cancel">Batalkan</button>
+            <button type="button" role="tab" id="docs-feat-withdraw" class="service-tab" aria-selected="false" data-docs-tab="withdraw">Saldo &amp; Tarik Dana</button>
           </div>
 
-          <!-- Panel Telegram -->
-          <div id="docs-panel-tg" role="tabpanel" aria-labelledby="docs-tab-tg" hidden>
-            <div class="docs-inline-note" style="margin-bottom:14px;">
-              <strong>File Utama Pterodactyl:</strong> Simpan sebagai <code>index.js</code> di <code>/home/container</code> (pakai <code>package.json</code> tab Telegram di atas).<br>
-              <strong>Cara Pakai:</strong> Ambil token bot dari <code>@BotFather</code>, isi <code>BOT_TOKEN</code> di file <code>.env</code>, klik <strong>Start</strong> di Console Pterodactyl, lalu ketik <code>/bayar 15000</code> di bot Telegram Anda.
+          <div id="docs-panel-create" role="tabpanel" aria-labelledby="docs-feat-create">
+            <div class="docs-inline-note" style="margin-bottom:12px;">
+              <strong>Kegunaan:</strong> Membuat tagihan QRIS baru lengkap dengan nominal pas, kode unik otomatis, dan tautan halaman bayar siap kirim (<code>payUrl</code>) ke chat pembeli.
             </div>
             <div class="docs-code-head">
-              <span class="field-label">File 3: Script Bot Telegram (<code>index.js</code>)</span>
-              <button type="button" class="btn-mini" data-copy-target="docs-code-tg">Salin Script Telegram</button>
+              <span class="field-label">Potongan kode Buat Tagihan (tempel di handler perintah bayar bot Anda)</span>
+              <button type="button" class="btn-mini" data-copy-target="docs-code-create">Salin Kode</button>
             </div>
-            <pre id="docs-code-tg" class="code-block is-script"></pre>
+            <pre id="docs-code-create" class="code-block is-script"></pre>
           </div>
 
-          <!-- Panel Discord -->
-          <div id="docs-panel-dc" role="tabpanel" aria-labelledby="docs-tab-dc" hidden>
-            <div class="docs-inline-note" style="margin-bottom:14px;">
-              <strong>File Utama Pterodactyl:</strong> Simpan sebagai <code>index.js</code> di <code>/home/container</code> (pakai <code>package.json</code> tab Discord di atas).<br>
-              <strong>Cara Pakai:</strong> Aktifkan <em>Message Content Intent</em> di Discord Developer Portal, isi <code>BOT_TOKEN</code> di file <code>.env</code>, klik <strong>Start</strong> di Console Pterodactyl, lalu ketik <code>!bayar 15000</code> di server Anda.
+          <div id="docs-panel-wait" role="tabpanel" aria-labelledby="docs-feat-wait" hidden>
+            <div class="docs-inline-note" style="margin-bottom:12px;">
+              <strong>Kegunaan:</strong> Mengecek pembayaran secara otomatis setiap beberapa detik tanpa butuh domain atau server webhook. Begitu pembeli transfer, bot langsung menjalankan fungsi kirim produk Anda.
             </div>
             <div class="docs-code-head">
-              <span class="field-label">File 3: Script Bot Discord (<code>index.js</code>)</span>
-              <button type="button" class="btn-mini" data-copy-target="docs-code-dc">Salin Script Discord</button>
+              <span class="field-label">Potongan kode Auto-Cek Lunas</span>
+              <button type="button" class="btn-mini" data-copy-target="docs-code-wait">Salin Kode</button>
             </div>
-            <pre id="docs-code-dc" class="code-block is-script"></pre>
+            <pre id="docs-code-wait" class="code-block is-script"></pre>
           </div>
+
+          <div id="docs-panel-cancel" role="tabpanel" aria-labelledby="docs-feat-cancel" hidden>
+            <div class="docs-inline-note" style="margin-bottom:12px;">
+              <strong>Kegunaan:</strong> Membatalkan tagihan yang masih berstatus <em>Menunggu Bayar</em> apabila pembeli membatalkan pesanan.
+            </div>
+            <div class="docs-code-head">
+              <span class="field-label">Potongan kode Batalkan Tagihan</span>
+              <button type="button" class="btn-mini" data-copy-target="docs-code-cancel">Salin Kode</button>
+            </div>
+            <pre id="docs-code-cancel" class="code-block is-script"></pre>
+          </div>
+
+          <div id="docs-panel-withdraw" role="tabpanel" aria-labelledby="docs-feat-withdraw" hidden>
+            <div class="docs-inline-note" style="margin-bottom:12px;">
+              <strong>Kegunaan:</strong> Memeriksa saldo tersedia dan mengajukan pencairan dana ke GoPay, DANA, ShopeePay, atau OVO langsung dari perintah admin bot Anda. Penarikan dikonfirmasi tiap jam <strong>20.00 WIB</strong>.
+            </div>
+            <div class="docs-code-head">
+              <span class="field-label">Potongan kode Cek Saldo &amp; Tarik Dana</span>
+              <button type="button" class="btn-mini" data-copy-target="docs-code-withdraw">Salin Kode</button>
+            </div>
+            <pre id="docs-code-withdraw" class="code-block is-script"></pre>
+          </div>
+        </article>
+
+        <!-- Opsional: Notifikasi Otomatis (Webhook) -->
+        <article class="surface-card">
+          <span class="section-tag">Opsional · Untuk Server Berdomain</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Terima Notifikasi Pembayaran Otomatis (Webhook)</h2>
+          <p class="section-desc" style="margin-bottom:14px;">
+            Jika bot Anda sudah memiliki server publik (contoh: <code>https://bot.domainanda.com</code>), isi alamatnya di menu <strong>Dasbor &rarr; Integrasi Bot</strong> agar Zeroix langsung mengirim kabar saat transaksi <strong>Lunas</strong> atau pencairan selesai. Jika tidak punya domain, cukup pakai fungsi <code>tungguLunas()</code> di atas.
+          </p>
+          <div class="docs-code-head">
+            <span class="field-label">Contoh route penerima notifikasi di Express / server yang sudah ada</span>
+            <button type="button" class="btn-mini" data-copy-target="docs-code-webhook">Salin Kode</button>
+          </div>
+          <pre id="docs-code-webhook" class="code-block is-script"></pre>
         </article>
 
         <!-- Kamus Endpoint API -->
         <article class="surface-card">
-          <span class="section-tag">Kamus API Sederhana</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Daftar Perintah API Zeroix Gateway</h2>
+          <span class="section-tag">Referensi Ringkas</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Daftar Alamat API Zeroix Gateway</h2>
           <p class="section-desc" style="margin-bottom:14px;">
-            Semua permintaan dari bot dikirim ke Base URL di bawah ini dengan menyertakan header <code>X-API-Key: zix_bot_...</code> (atau <code>Authorization: Bearer zix_bot_...</code>).
+            Cocok juga bila bot Anda ditulis dengan bahasa lain (Python, PHP, Go). Kirim permintaan ke Base URL berikut dengan header <code>X-API-Key: zix_bot_...</code>.
           </p>
 
           <div class="copy-row" style="margin-bottom:18px;">
@@ -246,9 +260,7 @@
                 <span class="docs-method">GET</span>
                 <span class="docs-path">/gateway/me?mode=live</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Mengecek apakah API Key Bot Anda masih aktif dan apakah QRIS gateway siap dipakai. Cocok dijalankan sekali saat bot baru menyala.
-              </p>
+              <p class="feature-desc" style="margin:0;">Cek apakah API Key aktif dan koneksi pembayaran QRIS siap digunakan.</p>
             </div>
 
             <div class="docs-endpoint-card">
@@ -256,15 +268,7 @@
                 <span class="docs-method is-post">POST</span>
                 <span class="docs-path">/gateway/orders</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Membuat invoice QRIS baru dan mengembalikan teks <code>dynamicQris</code>, kode unik nominal, serta ID pelacakan <code>gatewayOrderId</code>.
-              </p>
-              <ul class="docs-param-list">
-                <li class="docs-param-item"><code>amount</code> (angka wajib): Harga produk dalam Rupiah (minimal Rp100, contoh <code>15000</code>). Biaya layanan otomatis dihitung server.</li>
-                <li class="docs-param-item"><code>reference_id</code> (teks opsional): Nomor nota/order versi toko Anda, contoh <code>BOT-WA-991</code>.</li>
-                <li class="docs-param-item"><code>description</code> (teks opsional): Nama produk agar tampil rapi di riwayat Dashboard &amp; struk pembeli.</li>
-                <li class="docs-param-item"><code>mode</code> (<code>"live"</code> atau <code>"test"</code>): Akun Reguler hanya bisa <code>"live"</code>. Akun Premium / Admin boleh memakai <code>"test"</code> untuk uji coba gratis.</li>
-              </ul>
+              <p class="feature-desc" style="margin:0;">Membuat tagihan QRIS baru (<code>amount</code>, <code>reference_id</code>, <code>description</code>, <code>mode</code>).</p>
               <pre id="docs-res-create" class="code-block is-script"></pre>
             </div>
 
@@ -273,14 +277,7 @@
                 <span class="docs-method">GET</span>
                 <span class="docs-path">/gateway/orders/{gatewayOrderId}?mode=live</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Mengecek apakah tagihan sudah dibayar oleh pembeli. Gunakan nilai <code>invoice.gatewayOrderId</code> (misal <code>ord_abc123</code>) yang didapat saat membuat order.
-              </p>
-              <ul class="docs-param-list">
-                <li class="docs-param-item"><code>PENDING</code>: Pembeli belum scan/transfer. Teruskan mengecek setiap 4 detik.</li>
-                <li class="docs-param-item"><code>PAID</code>: Dana masuk! Bot boleh langsung mengirim produk atau struk lunas ke pembeli.</li>
-                <li class="docs-param-item"><code>EXPIRED</code> / <code>CANCELLED</code>: Waktu QRIS habis atau dibatalkan, hentikan pengecekan.</li>
-              </ul>
+              <p class="feature-desc" style="margin:0;">Cek status tagihan: <code>PENDING</code> (Menunggu Bayar), <code>PAID</code> (Lunas), <code>EXPIRED</code> (Kedaluwarsa), atau <code>CANCELLED</code> (Dibatalkan).</p>
             </div>
 
             <div class="docs-endpoint-card">
@@ -288,9 +285,7 @@
                 <span class="docs-method is-post">POST</span>
                 <span class="docs-path">/gateway/orders/{gatewayOrderId}/simulate</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Menandai invoice Sandbox (<code>mode: "test"</code>) menjadi <code>PAID</code> seketika tanpa perlu transfer uang sungguhan. Khusus untuk pemilik akun <strong>Merchant Premium / Admin Utama</strong> saat mengetes bot.
-              </p>
+              <p class="feature-desc" style="margin:0;">Ubah tagihan mode uji coba (<code>test</code>) menjadi Lunas secara instan tanpa transfer uang asli. Khusus akun <strong>Merchant Premium / Admin</strong>.</p>
             </div>
 
             <div class="docs-endpoint-card">
@@ -298,9 +293,15 @@
                 <span class="docs-method is-post">POST</span>
                 <span class="docs-path">/gateway/orders/{gatewayOrderId}/cancel</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Membatalkan tagihan QRIS yang masih <code>PENDING</code> apabila pembeli mengetik perintah batal.
-              </p>
+              <p class="feature-desc" style="margin:0;">Batalkan tagihan QRIS yang masih Menunggu Bayar.</p>
+            </div>
+
+            <div class="docs-endpoint-card">
+              <div class="docs-endpoint-head">
+                <span class="docs-method">GET</span>
+                <span class="docs-path">/gateway/public/orders/{id}</span>
+              </div>
+              <p class="feature-desc" style="margin:0;">Info checkout publik tanpa login (dipakai halaman <code>pay.html?id=...</code> untuk pembeli).</p>
             </div>
 
             <div class="docs-endpoint-card">
@@ -308,9 +309,7 @@
                 <span class="docs-method">GET</span>
                 <span class="docs-path">/gateway/withdrawals</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Melihat saldo transaksi Live yang siap ditarik (<code>availableBalance</code>) dan daftar riwayat penarikan E-Wallet milik Anda.
-              </p>
+              <p class="feature-desc" style="margin:0;">Lihat saldo tersedia (<code>availableBalance</code>) dan riwayat pencairan dana.</p>
             </div>
 
             <div class="docs-endpoint-card">
@@ -318,56 +317,27 @@
                 <span class="docs-method is-post">POST</span>
                 <span class="docs-path">/gateway/withdrawals</span>
               </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Mengajukan penarikan saldo Live ke E-Wallet (minimal Rp10.000). Semua penarikan masuk antrean dan dikonfirmasi Administrator Utama setiap <strong>jam 8 malam (20.00 WIB)</strong>, sedangkan pengajuan di atas jam 8 malam dikonfirmasi pada <strong>keesokan harinya</strong>; jika Callback URL merchant aktif, server juga mengirim event webhook <code>withdrawal.completed</code> atau <code>withdrawal.rejected</code> saat selesai diproses.
-              </p>
-              <ul class="docs-param-list">
-                <li class="docs-param-item"><code>ewallet</code> (wajib): Pilih salah satu dari <code>"GOPAY"</code>, <code>"DANA"</code>, <code>"SHOPEEPAY"</code>, atau <code>"OVO"</code>.</li>
-                <li class="docs-param-item"><code>accountNumber</code> (wajib): Nomor HP E-Wallet tujuan berawalan <code>08...</code> atau <code>628...</code>.</li>
-                <li class="docs-param-item"><code>accountName</code> (wajib): Nama pemilik akun E-Wallet tujuan.</li>
-                <li class="docs-param-item"><code>amount</code> (angka wajib): Nominal penarikan dalam Rupiah (minimal <code>10000</code>, tidak boleh melebihi <code>availableBalance</code>).</li>
-                <li class="docs-param-item"><code>idempotencyKey</code> (teks opsional): Kunci unik per pengajuan agar retry saat koneksi terputus tidak membuat pengajuan penarikan ganda.</li>
-              </ul>
-            </div>
-
-            <div class="docs-endpoint-card">
-              <div class="docs-endpoint-head">
-                <span class="docs-method">GET</span>
-                <span class="docs-path">/gateway/withdrawals/{id}</span>
-              </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Mengecek status terbaru satu pengajuan penarikan (<code>PENDING</code>, <code>COMPLETED</code>, <code>REJECTED</code>, atau <code>CANCELLED</code>), termasuk nomor referensi transfer atau catatan admin.
-              </p>
-            </div>
-
-            <div class="docs-endpoint-card">
-              <div class="docs-endpoint-head">
-                <span class="docs-method is-post">POST</span>
-                <span class="docs-path">/gateway/withdrawals/{id}/cancel</span>
-              </div>
-              <p class="feature-desc" style="margin:0;">
-                <strong>Fungsinya:</strong> Membatalkan pengajuan penarikan yang masih berstatus <code>PENDING</code> dan langsung mengembalikan nominalnya ke <code>availableBalance</code> merchant.
-              </p>
+              <p class="feature-desc" style="margin:0;">Ajukan penarikan dana ke <code>GOPAY</code>, <code>DANA</code>, <code>SHOPEEPAY</code>, atau <code>OVO</code> (minimal Rp10.000). Diproses admin setiap pukul <strong>20.00 WIB</strong>.</p>
             </div>
           </div>
         </article>
 
-        <!-- Troubleshooting Panel Pterodactyl -->
+        <!-- Kendala Umum -->
         <article class="surface-card">
-          <span class="section-tag">Anti Bingung di Pterodactyl</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Kalau Muncul Error di Console Pterodactyl, Apa Artinya?</h2>
+          <span class="section-tag">Bantuan Cepat</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Solusi Jika Koneksi Bot Gagal</h2>
           <div class="docs-quick-grid" style="margin-top:14px;">
             <div class="docs-param-item">
-              <strong>Cannot use import statement outside a module</strong><br>
-              Baris <code>"type": "module"</code> belum ada di <code>package.json</code>. Salin ulang template <code>package.json</code> di atas lalu klik <strong>Restart</strong> di panel.
+              <strong>Error 401 (Tidak Diizinkan)</strong><br>
+              API Key Bot salah atau sudah pernah di-reset. Salin ulang kunci terbaru dari menu <strong>Dasbor &rarr; Integrasi Bot</strong>.
             </div>
             <div class="docs-param-item">
-              <strong>Error 401 / 403 atau fetch is not defined</strong><br>
-              <code>401</code> berarti API Key Bot salah/ter-reset. <code>403</code> berarti mode <code>test</code> dipakai akun Reguler (ubah ke <code>ZEROIX_MODE=live</code>). Jika muncul <code>fetch is not defined</code>, ganti Docker Image di menu <strong>Startup</strong> menjadi <strong>Node.js 18+ / 20+</strong>.
+              <strong>Error 403 pada Mode Uji Coba</strong><br>
+              Mode <code>test</code> hanya untuk akun Merchant Premium atau Admin. Untuk akun biasa, pastikan <code>ZEROIX_MODE=live</code>.
             </div>
             <div class="docs-param-item">
-              <strong>Exit Code 137 / QR WhatsApp Terpotong</strong><br>
-              <code>Exit Code 137</code> artinya RAM container kurang (naikkan minimal ke <code>256MB&ndash;512MB</code>). Jika QR login WhatsApp di Console terpotong pada HP, aktifkan mode desktop di browser agar layar Console lebih lebar, dan jangan pernah bagikan file <code>.env</code> ke orang lain.
+              <strong>Error <code>fetch is not defined</code></strong><br>
+              Versi Node.js pada bot Anda terlalu lama. Gunakan minimal <strong>Node.js 18 / 20 / 22</strong> agar fitur <code>fetch</code> bawaan aktif.
             </div>
           </div>
         </article>
@@ -377,10 +347,10 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-brand">Zeroix Gateway · Payment Gateway QRIS &amp; Integrasi Bot Node.js</p>
+      <p class="footer-brand">Zeroix Gateway · Panduan Integrasi Payment Gateway</p>
       <div class="footer-links">
-        <a href="dashboard.html?tab=api">Ke API Key Bot</a>
-        <a href="index.html">Kembali ke Home</a>
+        <a href="dashboard.html?tab=api">Ambil API Key Bot</a>
+        <a href="index.html">Kembali ke Beranda</a>
         <div class="footer-credits">
           <span class="footer-credit-main">Create by Pstar7</span>
           <span class="footer-credit-sub">Assisted by Antigravity</span>
