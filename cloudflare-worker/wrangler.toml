@@ -19,3 +19,7 @@ JAGOBAYAR_OPEN_SANDBOX = "false"
 # - JAGOBAYAR_KEY_TEST             (API Key Sandbox byr_test_...)
 # - JAGOBAYAR_KEY_LIVE             (API Key Live byr_live_...)
 # - JAGOBAYAR_WEBHOOK_SECRET       (Webhook Secret JagoBayar whsec_...)
+#
+# Opsional (notifikasi Telegram ke Admin saat ada pengajuan penarikan baru):
+# - ADMIN_TELEGRAM_BOT_TOKEN       (Token bot Telegram dari @BotFather)
+# - ADMIN_TELEGRAM_CHAT_ID         (Chat ID Telegram admin)

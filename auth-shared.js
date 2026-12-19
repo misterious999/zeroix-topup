@@ -12,7 +12,10 @@
     premiumFeeValue: 0,
     regularMaxPending: 5,
     invoiceExpiryMinutes: 15,
-    minNominal: 1000
+    minNominal: 1000,
+    premiumPrice7d: 15000,
+    premiumPrice30d: 50000,
+    premiumPrice90d: 120000
   });
 
   const state = {
@@ -61,6 +64,9 @@
       regularMaxPending: Math.round(clampNum(raw?.regularMaxPending, 0, 1000, DEFAULT_GATEWAY_SETTINGS.regularMaxPending)),
       invoiceExpiryMinutes: Math.round(clampNum(raw?.invoiceExpiryMinutes, 1, 1440, DEFAULT_GATEWAY_SETTINGS.invoiceExpiryMinutes)),
       minNominal: Math.round(clampNum(raw?.minNominal, 100, 1000000, DEFAULT_GATEWAY_SETTINGS.minNominal)),
+      premiumPrice7d: Math.round(clampNum(raw?.premiumPrice7d, 1000, 9000000, DEFAULT_GATEWAY_SETTINGS.premiumPrice7d)),
+      premiumPrice30d: Math.round(clampNum(raw?.premiumPrice30d, 1000, 9000000, DEFAULT_GATEWAY_SETTINGS.premiumPrice30d)),
+      premiumPrice90d: Math.round(clampNum(raw?.premiumPrice90d, 1000, 9000000, DEFAULT_GATEWAY_SETTINGS.premiumPrice90d)),
       updatedAt: raw?.updatedAt ? Number(raw.updatedAt) : null,
       updatedBy: raw?.updatedBy ? String(raw.updatedBy) : ''
     };

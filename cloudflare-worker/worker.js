@@ -249,6 +249,8 @@ function mergeSecretsBundle(rawEnv) {
   setIfMissing('JAGOBAYAR_WEBHOOK_SECRET', bundle.jagobayarWebhookSecret || bundle.webhookSecret || bundle.JAGOBAYAR_WEBHOOK_SECRET);
   setIfMissing('FIREBASE_CONFIG_JSON', bundle.firebase || bundle.firebaseConfig || bundle.FIREBASE_CONFIG_JSON);
   setIfMissing('FIREBASE_SERVICE_ACCOUNT_JSON', bundle.firebaseServiceAccount || bundle.serviceAccount || bundle.FIREBASE_SERVICE_ACCOUNT_JSON);
+  setIfMissing('ADMIN_TELEGRAM_BOT_TOKEN', bundle.adminTelegramBotToken || bundle.telegramBotToken || bundle.ADMIN_TELEGRAM_BOT_TOKEN);
+  setIfMissing('ADMIN_TELEGRAM_CHAT_ID', bundle.adminTelegramChatId || bundle.telegramChatId || bundle.ADMIN_TELEGRAM_CHAT_ID);
   return out;
 }
 
@@ -656,6 +658,64 @@ async function findExistingInvoice(env, uid, rawKey, gatewayOrderId, fallbackIdT
   return { invoiceKey: safeKey, existing: {} };
 }
 
+const DEFAULT_PREMIUM_PLAN_PRICES = Object.freeze({
+  7: 15000,
+  30: 50000,
+  90: 120000
+});
+
+async function recordCallbackLog(env, uid, entry) {
+  if (!uid || !entry) return;
+  const logId = `CB-${entry.at || Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+  await rtdbRequest(
+    env,
+    `callback_logs/${encodeURIComponent(uid)}/${encodeURIComponent(logId)}`,
+    {
+      method: 'PUT',
+      body: {
+        id: logId,
+        event: String(entry.event || 'unknown'),
+        url: String(entry.url || ''),
+        ok: Boolean(entry.ok),
+        status: Number(entry.status || 0),
+        error: String(entry.error || '').slice(0, 160),
+        latencyMs: Math.max(0, Math.round(Number(entry.latencyMs || 0))),
+        at: Number(entry.at || Date.now())
+      }
+    }
+  ).catch(() => null);
+}
+
+async function deliverCallbackWithLog(env, uid, url, eventName, payload) {
+  const startedAt = Date.now();
+  let ok = false;
+  let status = 0;
+  let error = '';
+  try {
+    const fetchInit = {
+      method: 'POST',
+      redirect: 'manual',
+      headers: { 'Content-Type': 'application/json', 'X-Zeroix-Event': eventName },
+      body: JSON.stringify({ event: eventName, ...payload })
+    };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      fetchInit.signal = AbortSignal.timeout(5000);
+    }
+    const res = await fetch(url, fetchInit);
+    status = Number(res.status || 0);
+    ok = res.ok;
+    if (!ok) {
+      error = `HTTP ${status}`;
+    }
+  } catch (err) {
+    error = String(err?.message || 'Gagal menghubungi URL callback').slice(0, 140);
+  }
+  const latencyMs = Math.max(0, Date.now() - startedAt);
+  const logEntry = { event: eventName, url, ok, status, error, latencyMs, at: startedAt };
+  await recordCallbackLog(env, uid, logEntry);
+  return logEntry;
+}
+
 async function forwardMerchantCallback(env, uid, eventName, payload, ctx) {
   if (!uid) return;
   const profileRes = await rtdbRequest(env, `merchant_bot_profiles/${encodeURIComponent(uid)}`);
@@ -663,19 +723,112 @@ async function forwardMerchantCallback(env, uid, eventName, payload, ctx) {
   if (!rawUrl) return;
   const check = validateSafeCallbackUrl(rawUrl);
   if (!check.ok || !check.url) return;
-  const fetchInit = {
-    method: 'POST',
-    redirect: 'manual',
-    headers: { 'Content-Type': 'application/json', 'X-Zeroix-Event': eventName },
-    body: JSON.stringify({ event: eventName, ...payload })
-  };
-  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
-    fetchInit.signal = AbortSignal.timeout(5000);
-  }
-  const forwardPromise = fetch(check.url, fetchInit).catch(() => {});
+  const forwardPromise = deliverCallbackWithLog(env, uid, check.url, eventName, payload);
   if (ctx && typeof ctx.waitUntil === 'function') {
     ctx.waitUntil(forwardPromise);
   }
+}
+
+async function sendAdminTelegramAlert(env, messageText, ctx) {
+  const token = stripOuterQuotes(env.ADMIN_TELEGRAM_BOT_TOKEN || '');
+  const chatId = stripOuterQuotes(env.ADMIN_TELEGRAM_CHAT_ID || '');
+  if (!token || !chatId || !messageText) return false;
+  const task = fetch(`https://api.telegram.org/bot${encodeURIComponent(token)}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: chatId,
+      text: String(messageText).slice(0, 3800)
+    })
+  }).catch(() => null);
+  if (ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil(task);
+  }
+  return true;
+}
+
+async function getPremiumPlanCatalog(env, fallbackIdToken = '') {
+  const res = await rtdbRequest(env, 'gateway_settings', {}, fallbackIdToken);
+  const s = (res.ok && res.data && typeof res.data === 'object') ? res.data : {};
+  const clampPrice = (val, def) => {
+    const n = Math.round(Number(val));
+    return Number.isFinite(n) && n >= 1000 && n <= 9000000 ? n : def;
+  };
+  return [
+    { days: 7, label: 'Paket 7 Hari', price: clampPrice(s.premiumPrice7d, DEFAULT_PREMIUM_PLAN_PRICES[7]) },
+    { days: 30, label: 'Paket 30 Hari', price: clampPrice(s.premiumPrice30d, DEFAULT_PREMIUM_PLAN_PRICES[30]) },
+    { days: 90, label: 'Paket 90 Hari', price: clampPrice(s.premiumPrice90d, DEFAULT_PREMIUM_PLAN_PRICES[90]) }
+  ];
+}
+
+async function activatePremiumOrderIfPaid(env, gatewayOrderId, orderData, fallbackToken = '') {
+  const safeOrderId = sanitizeRtdbKey(gatewayOrderId || orderData?.id || '');
+  if (!safeOrderId) return null;
+  const premRes = await rtdbRequest(env, `premium_orders/${encodeURIComponent(safeOrderId)}`, {}, fallbackToken);
+  if (!premRes.ok || !premRes.data || typeof premRes.data !== 'object') return null;
+
+  const rec = premRes.data;
+  const status = mapJagoStatusToZeroix(orderData?.status || rec.status);
+  if (status !== 'PAID') {
+    if (status !== rec.status) {
+      await rtdbRequest(env, `premium_orders/${encodeURIComponent(safeOrderId)}`, {
+        method: 'PUT',
+        body: { ...rec, status, updatedAt: Date.now() }
+      }, fallbackToken).catch(() => null);
+    }
+    return { ...rec, status };
+  }
+
+  if (rec.activatedAt) {
+    return rec;
+  }
+
+  const email = String(rec.email || orderData?.metadata?.merchantEmail || '').trim().toLowerCase();
+  const planDays = Math.max(1, Math.min(365, parseInt(rec.planDays || orderData?.metadata?.planDays || 30, 10) || 30));
+  if (!email) return rec;
+
+  const emailKey = emailToKey(email);
+  const existingPremRes = await rtdbRequest(env, `premium_users/${encodeURIComponent(emailKey)}`, {}, fallbackToken);
+  const existingPrem = (existingPremRes.ok && existingPremRes.data) ? existingPremRes.data : {};
+  const now = Date.now();
+  const baseStart = existingPrem.expiresAt && Number(existingPrem.expiresAt) > now
+    ? Number(existingPrem.expiresAt)
+    : now;
+  const newExpiresAt = baseStart + (planDays * 86400000);
+
+  const premSave = await rtdbRequest(env, `premium_users/${encodeURIComponent(emailKey)}`, {
+    method: 'PUT',
+    body: {
+      key: emailKey,
+      email,
+      uid: rec.uid || '',
+      role: 'premium',
+      days: planDays,
+      note: `Auto-upgrade QRIS (${planDays} Hari · ${safeOrderId})`,
+      addedAt: existingPrem.addedAt || now,
+      updatedAt: now,
+      expiresAt: newExpiresAt,
+      addedBy: 'qris-auto-upgrade'
+    }
+  }, fallbackToken);
+
+  if (!premSave.ok) {
+    return { ...rec, status: 'PAID', activationError: `HTTP ${premSave.status}` };
+  }
+
+  const finalized = {
+    ...rec,
+    status: 'PAID',
+    paidAt: orderData?.paid_at ? (Date.parse(orderData.paid_at) || now) : now,
+    activatedAt: now,
+    grantedExpiresAt: newExpiresAt,
+    updatedAt: now
+  };
+  await rtdbRequest(env, `premium_orders/${encodeURIComponent(safeOrderId)}`, {
+    method: 'PUT',
+    body: finalized
+  }, fallbackToken).catch(() => null);
+  return finalized;
 }
 
 async function isCallerPremiumOrAdmin(caller, env) {
@@ -1064,6 +1217,16 @@ async function handleJagoBayarWebhook(request, env, corsHeaders, ctx) {
     }
   }
 
+  if (uid && data.metadata?.type === 'premium_upgrade') {
+    const normalizedInput = event === 'order.paid' && !data.status ? { ...data, status: 'paid' } : data;
+    await activatePremiumOrderIfPaid(env, data.id, normalizedInput);
+    await rtdbRequest(env, `qris_webhook_events/${encodeURIComponent(eventKey)}`, {
+      method: 'PUT',
+      body: { event, orderId: data.id, type: 'premium_upgrade', at: Date.now() }
+    });
+    return jsonResponse({ ok: true, event, orderId: data.id, type: 'premium_upgrade' }, 200, corsHeaders);
+  }
+
   if (uid && rawInvoiceKey) {
     const { invoiceKey, existing } = await findExistingInvoice(env, uid, rawInvoiceKey, data.id);
     const normalizedInput = event === 'order.paid' && !data.status ? { ...data, status: 'paid' } : data;
@@ -1435,7 +1598,30 @@ async function saveWithdrawalViaChildNode(env, caller, record, idempotencyKey, c
     pendingWithdrawTotal: acceptedPendingTotal,
     availableBalance: Math.max(0, budget - acceptedPendingTotal)
   };
+  await notifyAdminNewWithdrawal(env, childRecord);
   return jsonResponse({ ok: true, withdrawal: childRecord, summary: correctedSummary }, 201, corsHeaders);
+}
+
+async function notifyAdminNewWithdrawal(env, record, ctx) {
+  if (!record) return;
+  const wibTime = new Date(record.createdAt || Date.now()).toLocaleString('id-ID', {
+    timeZone: 'Asia/Jakarta',
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+  const msg = [
+    '💸 Pengajuan Penarikan Baru (Zeroix Gateway)',
+    `ID: ${record.id}`,
+    `Member: ${record.email || record.uid}`,
+    `E-Wallet: ${record.ewallet} · ${record.accountNumber} (${record.accountName})`,
+    `Nominal: Rp${Number(record.amount || 0).toLocaleString('id-ID')}`,
+    `Waktu: ${wibTime} WIB`,
+    'Konfirmasi jadwal jam 20.00 WIB di Panel Admin.'
+  ].join('\n');
+  await sendAdminTelegramAlert(env, msg, ctx);
 }
 
 function parseWithdrawalPayload(body, request) {
@@ -1463,7 +1649,7 @@ function parseWithdrawalPayload(body, request) {
   return { ewallet, rawPhone, accountName, amount, idempotencyKey };
 }
 
-async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders) {
+async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders, ctx) {
   const parsed = parseWithdrawalPayload(await readJsonObject(request), request);
   if (parsed.error) {
     return jsonResponse({ ok: false, error: parsed.error }, 400, corsHeaders);
@@ -1535,6 +1721,7 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders)
       pendingWithdrawTotal: ledger.summary.pendingWithdrawTotal + amount,
       availableBalance: Math.max(0, ledger.summary.availableBalance - amount)
     };
+    await notifyAdminNewWithdrawal(env, record, ctx);
     return jsonResponse({ ok: true, withdrawal: record, summary: nextSummary }, 201, corsHeaders);
   }
 
@@ -1544,14 +1731,99 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders)
   }, 409, corsHeaders);
 }
 
-async function handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders) {
+async function handleMerchantEwalletDestinations(request, subPath, caller, env, corsHeaders) {
+  const basePath = `merchant_ewallets/${encodeURIComponent(caller.uid)}`;
+
+  if (request.method === 'GET' && subPath === '/withdrawals/destinations') {
+    const res = await rtdbRequest(env, basePath, {}, caller.idToken);
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: `Gagal memuat daftar E-Wallet tersimpan (HTTP ${res.status}).` }, 502, corsHeaders);
+    }
+    const rawMap = (res.data && typeof res.data === 'object') ? res.data : {};
+    const destinations = Object.entries(rawMap)
+      .map(([key, item]) => (item && typeof item === 'object' ? { ...item, id: item.id || key } : null))
+      .filter((item) => item && item.ewallet && item.accountNumber)
+      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    return jsonResponse({ ok: true, destinations }, 200, corsHeaders);
+  }
+
+  if (request.method === 'POST' && subPath === '/withdrawals/destinations') {
+    const body = await readJsonObject(request);
+    const ewallet = normalizeEwalletCode(body.ewallet);
+    if (!ewallet || !SUPPORTED_EWALLETS.includes(ewallet)) {
+      return jsonResponse({ ok: false, error: 'Pilih E-Wallet valid: GoPay, DANA, ShopeePay, atau OVO.' }, 400, corsHeaders);
+    }
+    const accountNumber = validateEwalletPhone(body.accountNumber || body.phone);
+    if (!accountNumber) {
+      return jsonResponse({ ok: false, error: 'Nomor HP E-Wallet tidak valid (contoh: 081234567890).' }, 400, corsHeaders);
+    }
+    const accountName = String(body.accountName || '').trim();
+    if (accountName.length < 2 || accountName.length > 60) {
+      return jsonResponse({ ok: false, error: 'Nama pemilik akun E-Wallet harus 2 sampai 60 karakter.' }, 400, corsHeaders);
+    }
+
+    const existingRes = await rtdbRequest(env, basePath, {}, caller.idToken);
+    const rawMap = (existingRes.ok && existingRes.data && typeof existingRes.data === 'object') ? existingRes.data : {};
+    const destId = sanitizeRtdbKey(`EW_${ewallet}_${accountNumber}`);
+    const existingList = Object.keys(rawMap);
+    if (!rawMap[destId] && existingList.length >= 10) {
+      return jsonResponse({ ok: false, error: 'Maksimal 10 rekening E-Wallet tersimpan per akun.' }, 400, corsHeaders);
+    }
+
+    const record = {
+      id: destId,
+      ewallet,
+      accountNumber,
+      accountName,
+      createdAt: rawMap[destId]?.createdAt || Date.now(),
+      updatedAt: Date.now()
+    };
+    const saveRes = await rtdbRequest(
+      env,
+      `${basePath}/${encodeURIComponent(destId)}`,
+      { method: 'PUT', body: record },
+      caller.idToken
+    );
+    if (!saveRes.ok) {
+      return jsonResponse({ ok: false, error: 'Gagal menyimpan rekening E-Wallet favorit.' }, 502, corsHeaders);
+    }
+    return jsonResponse({ ok: true, destination: record }, 201, corsHeaders);
+  }
+
+  const delMatch = subPath.match(/^\/withdrawals\/destinations\/([^/]+)$/);
+  if (request.method === 'DELETE' && delMatch) {
+    const destId = safeDecodeUriSegment(delMatch[1]);
+    if (!isValidRtdbSegment(destId)) {
+      return jsonResponse({ ok: false, error: 'ID rekening E-Wallet tidak valid.' }, 400, corsHeaders);
+    }
+    const delRes = await rtdbRequest(
+      env,
+      `${basePath}/${encodeURIComponent(destId)}`,
+      { method: 'DELETE' },
+      caller.idToken
+    );
+    if (!delRes.ok) {
+      return jsonResponse({ ok: false, error: 'Gagal menghapus rekening E-Wallet tersimpan.' }, 502, corsHeaders);
+    }
+    return jsonResponse({ ok: true, deletedId: destId }, 200, corsHeaders);
+  }
+
+  return null;
+}
+
+async function handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders, ctx) {
+  if (subPath === '/withdrawals/destinations' || subPath.startsWith('/withdrawals/destinations/')) {
+    const destRes = await handleMerchantEwalletDestinations(request, subPath, caller, env, corsHeaders);
+    if (destRes) return destRes;
+  }
+
   if (request.method === 'GET' && subPath === '/withdrawals') {
     const { summary, withdrawals, warning } = await computeMerchantBalanceAndWithdrawals(caller.uid, env, caller.idToken);
     return jsonResponse({ ok: true, summary, withdrawals, ...(warning ? { warning } : {}) }, 200, corsHeaders);
   }
 
   if (request.method === 'POST' && subPath === '/withdrawals') {
-    return await handleCreateMerchantWithdrawal(request, caller, env, corsHeaders);
+    return await handleCreateMerchantWithdrawal(request, caller, env, corsHeaders, ctx);
   }
 
   const wdCancelMatch = subPath.match(/^\/withdrawals\/([^/]+)\/cancel$/);
@@ -1614,6 +1886,222 @@ async function handleMerchantWithdrawals(request, subPath, caller, env, corsHead
   return null;
 }
 
+async function handlePublicOrderLookup(orderIdRaw, env, corsHeaders, ctx) {
+  const safeId = sanitizeRtdbKey(safeDecodeUriSegment(orderIdRaw));
+  if (!safeId) {
+    return jsonResponse({ ok: false, error: 'ID pembayaran tidak valid.' }, 400, corsHeaders);
+  }
+  const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(safeId)}`);
+  if (!idxRes.ok && idxRes.status >= 500) {
+    return jsonResponse({ ok: false, error: 'Gagal mengakses indeks pembayaran.' }, 502, corsHeaders);
+  }
+  const uid = String(idxRes?.data?.uid || '').trim();
+  const invoiceKey = String(idxRes?.data?.invoiceKey || '').trim();
+  if (!uid || !invoiceKey) {
+    return jsonResponse({ ok: false, error: 'Link pembayaran tidak ditemukan atau sudah kedaluwarsa.' }, 404, corsHeaders);
+  }
+
+  const invRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`);
+  if (!invRes.ok || !invRes.data || typeof invRes.data !== 'object') {
+    return jsonResponse({ ok: false, error: 'Data invoice tidak ditemukan.' }, 404, corsHeaders);
+  }
+
+  let inv = invRes.data;
+  const remoteId = inv.gatewayOrderId || '';
+  if (inv.status === 'PENDING' && remoteId) {
+    const apiKey = String(inv.mode === 'test' ? env.JAGOBAYAR_KEY_TEST : env.JAGOBAYAR_KEY_LIVE || '').trim();
+    if (apiKey) {
+      try {
+        const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(remoteId)}`, {
+          method: 'GET',
+          headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+        });
+        const jJson = await jRes.json().catch(() => null);
+        if (jRes.ok && jJson?.data) {
+          const prevStatus = inv.status;
+          inv = normalizeJagoOrderToInvoice(jJson.data, inv);
+          await rtdbRequest(env, `qris_invoices/${encodeURIComponent(uid)}/${encodeURIComponent(invoiceKey)}`, {
+            method: 'PUT',
+            body: inv
+          }).catch(() => null);
+          if (inv.status === 'PAID') {
+            await recordLiveEarningIfPaid(env, uid, inv);
+            if (prevStatus !== 'PAID') {
+              await forwardMerchantCallback(env, uid, 'invoice.paid', {
+                invoiceId: inv.id,
+                gatewayOrderId: inv.gatewayOrderId,
+                totalAmount: inv.totalAmount,
+                status: 'PAID',
+                paidAt: inv.paidAt
+              }, ctx);
+            }
+          }
+        }
+      } catch {
+        // Return cached snapshot if upstream refresh momentarily fails
+      }
+    }
+  }
+
+  const now = Date.now();
+  const effectiveStatus = (inv.status === 'PENDING' && inv.expiresAt && Number(inv.expiresAt) <= now)
+    ? 'EXPIRED'
+    : inv.status;
+
+  return jsonResponse({
+    ok: true,
+    payment: {
+      id: inv.id,
+      gatewayOrderId: inv.gatewayOrderId || '',
+      orderRef: inv.orderRef || 'Pembayaran Zeroix QRIS',
+      channel: inv.channel || 'Zeroix QRIS',
+      baseAmount: Number(inv.baseAmount || 0),
+      fee: Number(inv.fee || 0),
+      uniqueCode: Number(inv.uniqueCode || 0),
+      totalAmount: Number(inv.totalAmount || 0),
+      dynamicQris: effectiveStatus === 'PENDING' ? String(inv.dynamicQris || '') : '',
+      status: effectiveStatus,
+      mode: inv.mode === 'test' ? 'test' : 'live',
+      createdAt: inv.createdAt || null,
+      expiresAt: inv.expiresAt || null,
+      paidAt: inv.paidAt || null
+    }
+  }, 200, corsHeaders);
+}
+
+async function handleAdminOverview(request, env, corsHeaders) {
+  const googleCaller = await verifyFirebaseCaller(request, env);
+  if (googleCaller.email !== ADMIN_EMAIL) {
+    return jsonResponse({ ok: false, error: 'Akses ditolak. Khusus Administrator Utama.' }, 403, corsHeaders);
+  }
+
+  const [usersRes, premRes, wdRes, earnRes, invRes] = await Promise.all([
+    rtdbRequest(env, 'users', {}, googleCaller.idToken),
+    rtdbRequest(env, 'premium_users', {}, googleCaller.idToken),
+    rtdbRequest(env, 'withdrawals', {}, googleCaller.idToken),
+    rtdbRequest(env, 'merchant_live_earnings', {}, googleCaller.idToken),
+    rtdbRequest(env, 'qris_invoices', {}, googleCaller.idToken)
+  ]);
+
+  if (!usersRes.ok && usersRes.status >= 500) {
+    return jsonResponse({ ok: false, error: 'Gagal membaca data member dari database.' }, 502, corsHeaders);
+  }
+
+  const now = Date.now();
+  const todayKey = getWibDateParts(now).dayKey;
+  const premByEmail = new Map();
+  const premRoot = (premRes.ok && premRes.data && typeof premRes.data === 'object') ? premRes.data : {};
+  Object.values(premRoot).forEach((rec) => {
+    if (!rec || !rec.email) return;
+    const em = String(rec.email).trim().toLowerCase();
+    premByEmail.set(em, rec);
+  });
+
+  const usersRoot = (usersRes.ok && usersRes.data && typeof usersRes.data === 'object') ? usersRes.data : {};
+  const members = Object.entries(usersRoot)
+    .map(([uidKey, u]) => {
+      if (!u || typeof u !== 'object') return null;
+      const email = String(u.email || '').trim().toLowerCase();
+      const premRec = email ? premByEmail.get(email) : null;
+      const premExp = premRec?.expiresAt ? Number(premRec.expiresAt) : null;
+      const isActivePrem = Boolean(premRec && (!premExp || premExp > now));
+      const effectiveRole = email === ADMIN_EMAIL
+        ? 'admin'
+        : isActivePrem
+          ? 'premium'
+          : 'member';
+      return {
+        uid: String(u.uid || uidKey),
+        name: String(u.name || 'Merchant Zeroix'),
+        email,
+        effectiveRole,
+        premiumExpiresAt: isActivePrem ? premExp : null,
+        lastLoginAt: Number(u.lastLoginAt || 0) || null
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => Number(b.lastLoginAt || 0) - Number(a.lastLoginAt || 0));
+
+  let pendingWithdrawalsCount = 0;
+  let pendingWithdrawalsAmount = 0;
+  const wdRoot = (wdRes.ok && wdRes.data && typeof wdRes.data === 'object') ? wdRes.data : {};
+  Object.values(wdRoot).forEach((userMap) => {
+    if (!userMap || typeof userMap !== 'object') return;
+    Object.values(userMap).forEach((w) => {
+      if (w && w.status === 'PENDING') {
+        pendingWithdrawalsCount += 1;
+        pendingWithdrawalsAmount += Math.max(0, Number(w.amount || 0));
+      }
+    });
+  });
+
+  const dedupeLive = new Map();
+  let totalPlatformFees = 0;
+  const invRoot = (invRes.ok && invRes.data && typeof invRes.data === 'object') ? invRes.data : {};
+  Object.entries(invRoot).forEach(([uidKey, invMap]) => {
+    if (!invMap || typeof invMap !== 'object') return;
+    Object.entries(invMap).forEach(([invKey, inv]) => {
+      if (!inv || String(inv.status || '').trim().toUpperCase() !== 'PAID') return;
+      if (String(inv.mode || '').trim().toLowerCase() === 'test') return;
+      const amt = resolveInvoiceNetAmount(inv);
+      const fee = Math.max(0, Number(inv.fee || 0));
+      const paidAt = Number(inv.paidAt || inv.updatedAt || inv.createdAt || 0) || 0;
+      dedupeLive.set(`${uidKey}:${inv.id || invKey}`, { amt, fee, paidAt });
+    });
+  });
+
+  const earnRoot = (earnRes.ok && earnRes.data && typeof earnRes.data === 'object') ? earnRes.data : {};
+  Object.entries(earnRoot).forEach(([uidKey, eMap]) => {
+    if (!eMap || typeof eMap !== 'object') return;
+    Object.entries(eMap).forEach(([eKey, entry]) => {
+      if (!entry || String(entry.mode || 'live').toLowerCase() === 'test') return;
+      const composite = `${uidKey}:${entry.id || eKey}`;
+      if (!dedupeLive.has(composite)) {
+        dedupeLive.set(composite, {
+          amt: Math.max(0, Number(entry.baseAmount || 0)),
+          fee: 0,
+          paidAt: Number(entry.paidAt || 0) || 0
+        });
+      }
+    });
+  });
+
+  let totalLiveVolume = 0;
+  let todayWibVolume = 0;
+  let totalLiveTransactions = 0;
+  dedupeLive.forEach((entry) => {
+    totalLiveVolume += entry.amt;
+    totalPlatformFees += entry.fee;
+    totalLiveTransactions += 1;
+    if (entry.paidAt && getWibDateParts(entry.paidAt).dayKey === todayKey) {
+      todayWibVolume += entry.amt;
+    }
+  });
+
+  let activePremiumCount = 0;
+  premByEmail.forEach((rec) => {
+    const exp = rec.expiresAt ? Number(rec.expiresAt) : null;
+    if (!exp || exp > now) activePremiumCount += 1;
+  });
+
+  return jsonResponse({
+    ok: true,
+    summary: {
+      totalMembers: members.length,
+      activePremiumCount,
+      todayWibVolume,
+      totalLiveVolume,
+      totalPlatformFees,
+      totalLiveTransactions,
+      pendingWithdrawalsCount,
+      pendingWithdrawalsAmount,
+      todayWibDate: todayKey,
+      adminTelegramAlert: Boolean(stripOuterQuotes(env.ADMIN_TELEGRAM_BOT_TOKEN) && stripOuterQuotes(env.ADMIN_TELEGRAM_CHAT_ID))
+    },
+    members
+  }, 200, corsHeaders);
+}
+
 export default {
   async fetch(request, rawEnv, ctx) {
     const env = mergeSecretsBundle(rawEnv);
@@ -1639,7 +2127,8 @@ export default {
             botApiKeyReady: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
             jagobayarTest: Boolean(env.JAGOBAYAR_KEY_TEST),
             jagobayarLive: Boolean(env.JAGOBAYAR_KEY_LIVE),
-            jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET)
+            jagobayarWebhook: Boolean(env.JAGOBAYAR_WEBHOOK_SECRET),
+            adminTelegramAlert: Boolean(stripOuterQuotes(env.ADMIN_TELEGRAM_BOT_TOKEN) && stripOuterQuotes(env.ADMIN_TELEGRAM_CHAT_ID))
           }
         }, 200, corsHeaders);
       }
@@ -1670,12 +2159,140 @@ export default {
         return await handleJagoBayarWebhook(request, env, corsHeaders, ctx);
       }
 
+      // 3b. Public Checkout / Payment Link Lookup (tanpa login merchant, hanya field aman)
+      const publicOrderMatch = pathname.match(/^\/(?:gateway|jagobayar)\/public\/orders\/([^/]+)$/);
+      if (request.method === 'GET' && publicOrderMatch) {
+        return await handlePublicOrderLookup(publicOrderMatch[1], env, corsHeaders, ctx);
+      }
+
       // 4. Authenticated Merchant & Node.js Bot Routes (Google Firebase Token ATAU X-API-Key Bot)
       if (pathname.startsWith('/gateway/') || pathname.startsWith('/jagobayar/')) {
         const subPath = pathname.replace(/^\/(gateway|jagobayar)/, '');
 
+        // Paket & Auto-Upgrade Premium via QRIS (wajib Login Google)
+        if (subPath === '/premium/plans' || subPath === '/premium/upgrade' || /^\/premium\/upgrade\/[^/]+$/.test(subPath)) {
+          const googleCaller = await verifyFirebaseCaller(request, env);
+
+          if (request.method === 'GET' && subPath === '/premium/plans') {
+            const plans = await getPremiumPlanCatalog(env, googleCaller.idToken);
+            return jsonResponse({ ok: true, plans }, 200, corsHeaders);
+          }
+
+          if (request.method === 'POST' && subPath === '/premium/upgrade') {
+            const body = await readJsonObject(request);
+            const days = parseInt(body.days, 10);
+            const plans = await getPremiumPlanCatalog(env, googleCaller.idToken);
+            const selectedPlan = plans.find((p) => p.days === days);
+            if (!selectedPlan) {
+              return jsonResponse({ ok: false, error: 'Pilih paket Premium valid: 7, 30, atau 90 hari.' }, 400, corsHeaders);
+            }
+            const apiKey = String(env.JAGOBAYAR_KEY_LIVE || '').trim();
+            if (!apiKey) {
+              return jsonResponse({ ok: false, error: 'Gateway Key Live belum dipasang untuk pembayaran Premium.' }, 503, corsHeaders);
+            }
+
+            const now = Date.now();
+            const refId = `ZIXPREM-${days}D-${String(now).slice(-8)}`;
+            const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders`, {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+                'Content-Type': 'application/json',
+                Accept: 'application/json'
+              },
+              body: JSON.stringify({
+                amount: selectedPlan.price,
+                reference_id: refId,
+                description: `Upgrade Merchant Premium ${days} Hari (${googleCaller.email})`,
+                customer_name: googleCaller.email.slice(0, 80),
+                unique_code: true,
+                expires_in: 30,
+                metadata: {
+                  type: 'premium_upgrade',
+                  merchantUid: googleCaller.uid,
+                  merchantEmail: googleCaller.email,
+                  planDays: days
+                }
+              })
+            });
+            const jJson = await jRes.json().catch(() => ({}));
+            if (!jRes.ok || !jJson?.data) {
+              return jsonResponse({ ok: false, error: jJson?.error || `Gagal membuat QRIS Premium (HTTP ${jRes.status}).` }, jRes.status || 502, corsHeaders);
+            }
+
+            const gwOrder = jJson.data;
+            const safeOrderId = sanitizeRtdbKey(gwOrder.id || refId);
+            const orderRecord = {
+              orderId: safeOrderId,
+              gatewayOrderId: String(gwOrder.id || safeOrderId),
+              referenceId: refId,
+              uid: googleCaller.uid,
+              email: googleCaller.email,
+              planDays: days,
+              price: selectedPlan.price,
+              totalAmount: Number(gwOrder.total ?? selectedPlan.price),
+              uniqueCode: Number(gwOrder.unique_code ?? 0),
+              dynamicQris: String(gwOrder.qris_string || ''),
+              status: mapJagoStatusToZeroix(gwOrder.status),
+              createdAt: now,
+              expiresAt: gwOrder.expires_at ? Date.parse(gwOrder.expires_at) : (now + 30 * 60 * 1000),
+              activatedAt: null,
+              grantedExpiresAt: null
+            };
+            const savePremOrder = await rtdbRequest(env, `premium_orders/${encodeURIComponent(safeOrderId)}`, {
+              method: 'PUT',
+              body: orderRecord
+            }, googleCaller.idToken);
+            if (!savePremOrder.ok) {
+              return jsonResponse({ ok: false, error: 'Gagal menyimpan order upgrade Premium ke database.' }, 502, corsHeaders);
+            }
+            if (orderRecord.status === 'PAID') {
+              await activatePremiumOrderIfPaid(env, safeOrderId, gwOrder, googleCaller.idToken);
+            }
+            return jsonResponse({ ok: true, order: orderRecord }, 201, corsHeaders);
+          }
+
+          const premCheckMatch = subPath.match(/^\/premium\/upgrade\/([^/]+)$/);
+          if (request.method === 'GET' && premCheckMatch) {
+            const safeOrderId = sanitizeRtdbKey(safeDecodeUriSegment(premCheckMatch[1]));
+            if (!safeOrderId) {
+              return jsonResponse({ ok: false, error: 'ID order Premium tidak valid.' }, 400, corsHeaders);
+            }
+            const curRes = await rtdbRequest(env, `premium_orders/${encodeURIComponent(safeOrderId)}`, {}, googleCaller.idToken);
+            if (!curRes.ok || !curRes.data) {
+              return jsonResponse({ ok: false, error: 'Order upgrade Premium tidak ditemukan.' }, 404, corsHeaders);
+            }
+            let rec = curRes.data;
+            if (rec.uid && rec.uid !== googleCaller.uid && googleCaller.email !== ADMIN_EMAIL) {
+              return jsonResponse({ ok: false, error: 'Akses ditolak.' }, 403, corsHeaders);
+            }
+            const apiKey = String(env.JAGOBAYAR_KEY_LIVE || '').trim();
+            if (rec.status !== 'PAID' && apiKey && rec.gatewayOrderId) {
+              try {
+                const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(rec.gatewayOrderId)}`, {
+                  method: 'GET',
+                  headers: { Authorization: `Bearer ${apiKey}`, Accept: 'application/json' }
+                });
+                const jJson = await jRes.json().catch(() => null);
+                if (jRes.ok && jJson?.data) {
+                  const updated = await activatePremiumOrderIfPaid(env, safeOrderId, jJson.data, googleCaller.idToken);
+                  if (updated) rec = updated;
+                }
+              } catch {
+                // Keep cached status on transient fetch error
+              }
+            }
+            return jsonResponse({ ok: true, order: rec, activated: Boolean(rec.activatedAt) }, 200, corsHeaders);
+          }
+        }
+
         // Manajemen API Key Bot Node.js (wajib Login Google agar bot tidak bisa reset key sendiri)
-        if (subPath === '/bot-key' || subPath === '/bot-key/callback') {
+        if (
+          subPath === '/bot-key' ||
+          subPath === '/bot-key/callback' ||
+          subPath === '/bot-key/callback/test' ||
+          subPath === '/bot-key/callback/logs'
+        ) {
           const googleCaller = await verifyFirebaseCaller(request, env);
           const profilePath = `merchant_bot_profiles/${encodeURIComponent(googleCaller.uid)}`;
 
@@ -1777,6 +2394,42 @@ export default {
             return jsonResponse({ ok: true, callbackUrl }, 200, corsHeaders);
           }
 
+          if (request.method === 'POST' && subPath === '/bot-key/callback/test') {
+            const body = await readJsonObject(request);
+            let targetUrl = String(body.callbackUrl || '').trim();
+            if (!targetUrl) {
+              const profRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+              targetUrl = String(profRes?.data?.callbackUrl || '').trim();
+            }
+            if (!targetUrl) {
+              return jsonResponse({ ok: false, error: 'Isi dan simpan URL Callback Bot terlebih dahulu.' }, 400, corsHeaders);
+            }
+            const cbCheck = validateSafeCallbackUrl(targetUrl);
+            if (!cbCheck.ok || !cbCheck.url) {
+              return jsonResponse({ ok: false, error: cbCheck.error || 'URL callback tidak valid.' }, 400, corsHeaders);
+            }
+            const delivery = await deliverCallbackWithLog(env, googleCaller.uid, cbCheck.url, 'callback.test', {
+              test: true,
+              uid: googleCaller.uid,
+              message: 'Ping tes callback dari Dashboard Zeroix Gateway',
+              sentAt: Date.now()
+            });
+            return jsonResponse({ ok: true, delivery }, 200, corsHeaders);
+          }
+
+          if (request.method === 'GET' && subPath === '/bot-key/callback/logs') {
+            const logsRes = await rtdbRequest(env, `callback_logs/${encodeURIComponent(googleCaller.uid)}`, {}, googleCaller.idToken);
+            if (!logsRes.ok) {
+              return jsonResponse({ ok: false, error: 'Gagal memuat riwayat callback bot.' }, 502, corsHeaders);
+            }
+            const rawMap = (logsRes.data && typeof logsRes.data === 'object') ? logsRes.data : {};
+            const logs = Object.values(rawMap)
+              .filter((x) => x && x.id)
+              .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))
+              .slice(0, 15);
+            return jsonResponse({ ok: true, logs }, 200, corsHeaders);
+          }
+
           if (request.method === 'DELETE' && subPath === '/bot-key') {
             const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
             const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
@@ -1803,6 +2456,11 @@ export default {
           }
         }
 
+        // Administrator Utama: ringkasan platform & daftar member
+        if (request.method === 'GET' && subPath === '/admin/overview') {
+          return await handleAdminOverview(request, env, corsHeaders);
+        }
+
         // Administrator Utama: daftar & proses penarikan saldo merchant
         if (subPath === '/admin/withdrawals' || /^\/admin\/withdrawals\/[^/]+\/[^/]+$/.test(subPath)) {
           return await handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx);
@@ -1822,7 +2480,7 @@ export default {
 
         // Penarikan Saldo E-Wallet (GoPay / DANA / ShopeePay / OVO) - Merchant & Bot
         if (subPath === '/withdrawals' || subPath.startsWith('/withdrawals/')) {
-          const wdResponse = await handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders);
+          const wdResponse = await handleMerchantWithdrawals(request, subPath, caller, env, corsHeaders, ctx);
           if (wdResponse) return wdResponse;
         }
 
@@ -1932,6 +2590,12 @@ export default {
               method: 'PUT',
               body: { uid: caller.uid, invoiceKey }
             }, caller.idToken),
+            invoiceKey !== safeOrderId
+              ? rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(invoiceKey)}`, {
+                  method: 'PUT',
+                  body: { uid: caller.uid, invoiceKey }
+                }, caller.idToken)
+              : Promise.resolve(null),
             recordLiveEarningIfPaid(env, caller.uid, invoice, caller.idToken)
           ]);
 

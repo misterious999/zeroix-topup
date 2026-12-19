@@ -126,9 +126,40 @@
           <div class="section-head">
             <h1 class="section-title">Kontrol Admin Utama &amp; Tagihan Invoice</h1>
             <p class="section-desc">
-              Kelola akun <strong>Merchant Premium</strong> beserta timer masa aktifnya, dan atur biaya serta batas tagihan per invoice secara custom untuk seluruh pengguna.
+              Kelola akun <strong>Merchant Premium</strong>, broadcast notifikasi member, daftar seluruh member, serta biaya &amp; antrean penarikan untuk semua pengguna.
             </p>
           </div>
+
+          <section class="stats-kpi-grid" style="margin-bottom:24px;" aria-label="Ringkasan Platform Zeroix Gateway">
+            <div class="saldo-strip-card is-incoming">
+              <div>
+                <span class="wallet-stat-label">Total Member Terdaftar</span>
+                <strong id="adm-kpi-members" class="wallet-stat-value">0</strong>
+              </div>
+              <p id="adm-kpi-prem-sub" class="saldo-strip-note">0 Merchant Premium aktif</p>
+            </div>
+            <div class="saldo-strip-card is-ready">
+              <div>
+                <span class="wallet-stat-label">Omzet Live Hari Ini (WIB)</span>
+                <strong id="adm-kpi-today-vol" class="wallet-stat-value">Rp0</strong>
+              </div>
+              <p id="adm-kpi-total-vol" class="saldo-strip-note">Total kumulatif: Rp0</p>
+            </div>
+            <div class="saldo-strip-card">
+              <div>
+                <span class="wallet-stat-label">Total Fee Platform</span>
+                <strong id="adm-kpi-fees" class="wallet-stat-value">Rp0</strong>
+              </div>
+              <p id="adm-kpi-tx-sub" class="saldo-strip-note">0 transaksi Live PAID</p>
+            </div>
+            <div class="saldo-strip-card">
+              <div>
+                <span class="wallet-stat-label">Antrean Tarikan Pending</span>
+                <strong id="adm-kpi-wd-pending" class="wallet-stat-value">0 pengajuan</strong>
+              </div>
+              <p id="adm-kpi-tg-sub" class="saldo-strip-note">Notif Telegram: -</p>
+            </div>
+          </section>
 
           <div class="admin-grid">
             <form id="add-premium-form" class="surface-card admin-form-card" novalidate>
@@ -376,6 +407,22 @@
               <input type="number" id="cfg-min-nominal" class="text-input" min="100" max="1000000" step="100" value="1000" required>
             </div>
 
+            <div class="form-row-two">
+              <div class="field-group">
+                <label for="cfg-prem-price-7" class="field-label">Harga Upgrade Premium 7 Hari (Rp)</label>
+                <input type="number" id="cfg-prem-price-7" class="text-input" min="1000" max="9000000" step="500" value="15000" required>
+              </div>
+              <div class="field-group">
+                <label for="cfg-prem-price-30" class="field-label">Harga Upgrade Premium 30 Hari (Rp)</label>
+                <input type="number" id="cfg-prem-price-30" class="text-input" min="1000" max="9000000" step="500" value="50000" required>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label for="cfg-prem-price-90" class="field-label">Harga Upgrade Premium 90 Hari (Rp)</label>
+              <input type="number" id="cfg-prem-price-90" class="text-input" min="1000" max="9000000" step="500" value="120000" required>
+            </div>
+
             <div class="receipt-box">
               <span class="field-label">Simulasi Tagihan (Contoh Pokok Rp50.000):</span>
               <p id="billing-preview-text" class="expiry-preview" style="margin-top:6px;color:var(--ink-primary);"></p>
@@ -428,6 +475,45 @@
             </div>
 
             <ul id="admin-wd-list" class="admin-list" hidden></ul>
+          </section>
+
+          <section class="surface-card" style="margin-top:28px;" aria-label="Daftar Seluruh Member Terdaftar">
+            <div class="admin-list-head">
+              <div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <h2 class="review-card-heading">Daftar Member Terdaftar</h2>
+                  <span id="admin-members-count-pill" class="admin-count-pill">0 member</span>
+                </div>
+                <p class="section-desc" style="margin:4px 0 0;">
+                  Semua akun Google yang pernah login ke Zeroix Gateway. Klik tombol <strong>Pilih Premium</strong> untuk langsung mengisi formulir aktivasi role Premium.
+                </p>
+              </div>
+              <button type="button" id="refresh-admin-members-btn" class="btn-mini">Muat Ulang Member</button>
+            </div>
+
+            <div class="field-group" style="margin-bottom:14px;">
+              <label for="admin-member-search" class="sr-only">Cari nama atau Gmail member</label>
+              <input
+                type="search"
+                id="admin-member-search"
+                class="text-input"
+                placeholder="Cari nama, Gmail, atau role (premium / member)..."
+                autocomplete="off"
+              >
+            </div>
+
+            <div id="admin-members-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
+
+            <div id="admin-members-loading" class="review-state-box">
+              Memuat daftar member terdaftar dari Zeroix Gateway...
+            </div>
+
+            <div id="admin-members-empty" class="review-state-box" hidden>
+              <p class="empty-state-title">Belum ada data member tercatat</p>
+              <p class="empty-state-desc">Member akan muncul otomatis setelah login Google pertama kali.</p>
+            </div>
+
+            <ul id="admin-members-list" class="admin-list" hidden></ul>
           </section>
         </div>
       </section>

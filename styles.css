@@ -3488,3 +3488,274 @@ input:disabled {
     width: auto;
   }
 }
+
+/* Public Payment Checkout Page (pay.html) */
+.pay-page-main {
+  padding: 28px 0 44px;
+}
+
+.pay-page-wrap {
+  max-width: 560px;
+}
+
+.pay-card {
+  padding: 22px;
+}
+
+.pay-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.pay-order-title {
+  margin: 0 0 4px;
+  font-size: 1.38rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.pay-invoice-sub {
+  margin: 0 0 16px;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  word-break: break-all;
+}
+
+.pay-amount-box {
+  padding: 14px 16px;
+  border-radius: 16px;
+  border: 2.5px solid var(--ink-primary);
+  background: #FAF8FF;
+  margin-bottom: 16px;
+}
+
+.pay-amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.pay-total-val {
+  font-size: 1.75rem;
+  font-weight: 800;
+  color: var(--color-indigo);
+}
+
+.pay-breakdown-note {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.pay-qr-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 16px;
+  border: 2px solid var(--ink-primary);
+  background: #FFFFFF;
+}
+
+.pay-qr-canvas-wrap {
+  padding: 10px;
+  border-radius: 14px;
+  border: 2px solid var(--ink-primary);
+  background: #FFFFFF;
+}
+
+.pay-scan-hint {
+  margin: 0;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ink-primary);
+}
+
+.pay-qr-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+  justify-content: center;
+}
+
+.pay-result-box {
+  padding: 18px;
+  border-radius: 16px;
+  border: 2.5px solid var(--ink-primary);
+  text-align: center;
+}
+
+.pay-result-box.is-paid {
+  background: #E7FCF4;
+}
+
+.pay-result-box.is-expired {
+  background: #FFF0E8;
+}
+
+.pay-result-title {
+  margin: 0 0 6px;
+  font-size: 1.08rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.pay-result-desc {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--ink-primary);
+}
+
+.pay-footer-actions {
+  margin-top: 14px;
+}
+
+/* Saved E-Wallet Chips, Callback Logs & Premium Upgrade Cards */
+.zx-saved-ewallet-wrap {
+  padding: 12px;
+  border-radius: 14px;
+  border: 2px solid var(--ink-primary);
+  background: #FAF9FE;
+  margin-bottom: 14px;
+}
+
+.zx-saved-ewallet-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.zx-saved-ewallet-chip {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--ink-primary);
+  background: #FFFFFF;
+  box-shadow: 0 2px 0 var(--ink-primary);
+  overflow: hidden;
+}
+
+.zx-saved-ewallet-fill {
+  padding: 6px 10px;
+  border: none;
+  background: transparent;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+}
+
+.zx-saved-ewallet-fill:hover {
+  background: #F6CF4E;
+}
+
+.zx-saved-ewallet-del {
+  padding: 6px 9px;
+  border: none;
+  border-left: 1.5px solid var(--ink-primary);
+  background: #FFF0E8;
+  font-size: 0.75rem;
+  font-weight: 800;
+  color: #8F2508;
+  cursor: pointer;
+}
+
+.zx-cb-logs-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+}
+
+.zx-cb-log-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid var(--ink-primary);
+  background: #FAF9FE;
+}
+
+.zx-cb-log-item .review-item-date {
+  margin-left: auto;
+}
+
+.zx-cb-log-empty {
+  padding: 12px;
+  border-radius: 10px;
+  border: 1.5px dashed rgba(22, 18, 59, 0.3);
+  font-size: 0.82rem;
+  color: var(--ink-muted);
+  text-align: center;
+}
+
+.zx-prem-plan-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.zx-prem-plan-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 12px 8px;
+  border-radius: 14px;
+  border: 2px solid var(--ink-primary);
+  background: #FFFFFF;
+  box-shadow: 0 3px 0 var(--ink-primary);
+  cursor: pointer;
+}
+
+.zx-prem-plan-card.is-selected {
+  background: #F6CF4E;
+}
+
+.zx-prem-plan-name {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.zx-prem-plan-price {
+  font-size: 0.96rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+@media (max-width: 520px) {
+  .zx-prem-plan-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media print {
+  .site-header,
+  .site-footer,
+  .zx-bc-banner,
+  .modal-close-btn,
+  .modal-footer,
+  .pay-qr-actions,
+  .pay-footer-actions,
+  #pay-print-receipt-btn {
+    display: none !important;
+  }
+}

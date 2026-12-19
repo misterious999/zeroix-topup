@@ -44,6 +44,9 @@
   const cfgRegularMaxPending = document.getElementById('cfg-regular-max-pending');
   const cfgExpiryMinutes = document.getElementById('cfg-expiry-minutes');
   const cfgMinNominal = document.getElementById('cfg-min-nominal');
+  const cfgPremPrice7 = document.getElementById('cfg-prem-price-7');
+  const cfgPremPrice30 = document.getElementById('cfg-prem-price-30');
+  const cfgPremPrice90 = document.getElementById('cfg-prem-price-90');
   const billingPreviewText = document.getElementById('billing-preview-text');
   const billingFeedback = document.getElementById('billing-form-feedback');
   const saveBillingBtn = document.getElementById('save-billing-btn');
@@ -73,10 +76,27 @@
   const broadcastEmpty = document.getElementById('broadcast-empty');
   const broadcastList = document.getElementById('broadcast-list');
 
+  const admKpiMembers = document.getElementById('adm-kpi-members');
+  const admKpiPremSub = document.getElementById('adm-kpi-prem-sub');
+  const admKpiTodayVol = document.getElementById('adm-kpi-today-vol');
+  const admKpiTotalVol = document.getElementById('adm-kpi-total-vol');
+  const admKpiFees = document.getElementById('adm-kpi-fees');
+  const admKpiTxSub = document.getElementById('adm-kpi-tx-sub');
+  const admKpiWdPending = document.getElementById('adm-kpi-wd-pending');
+  const admKpiTgSub = document.getElementById('adm-kpi-tg-sub');
+  const adminMembersCountPill = document.getElementById('admin-members-count-pill');
+  const refreshAdminMembersBtn = document.getElementById('refresh-admin-members-btn');
+  const adminMemberSearch = document.getElementById('admin-member-search');
+  const adminMembersFeedback = document.getElementById('admin-members-feedback');
+  const adminMembersLoading = document.getElementById('admin-members-loading');
+  const adminMembersEmpty = document.getElementById('admin-members-empty');
+  const adminMembersList = document.getElementById('admin-members-list');
+
   let currentAdminUser = null;
   let cachedRecords = [];
   let cachedWithdrawals = [];
   let cachedBroadcasts = [];
+  let cachedMembers = [];
   let wdFilter = 'all';
   let isMutating = false;
   let isBroadcastMutating = false;
@@ -153,7 +173,10 @@
       premiumFeeValue: cfgPremiumFeeValue?.value,
       regularMaxPending: cfgRegularMaxPending?.value,
       invoiceExpiryMinutes: cfgExpiryMinutes?.value,
-      minNominal: cfgMinNominal?.value
+      minNominal: cfgMinNominal?.value,
+      premiumPrice7d: cfgPremPrice7?.value,
+      premiumPrice30d: cfgPremPrice30?.value,
+      premiumPrice90d: cfgPremPrice90?.value
     });
   }
 
@@ -181,13 +204,17 @@
     if (cfgRegularMaxPending) cfgRegularMaxPending.value = String(s.regularMaxPending);
     if (cfgExpiryMinutes) cfgExpiryMinutes.value = String(s.invoiceExpiryMinutes);
     if (cfgMinNominal) cfgMinNominal.value = String(s.minNominal);
+    if (cfgPremPrice7) cfgPremPrice7.value = String(s.premiumPrice7d);
+    if (cfgPremPrice30) cfgPremPrice30.value = String(s.premiumPrice30d);
+    if (cfgPremPrice90) cfgPremPrice90.value = String(s.premiumPrice90d);
     updateBillingPreview();
   }
 
   [
     cfgRegularFeeType, cfgRegularFeeValue,
     cfgPremiumFeeType, cfgPremiumFeeValue,
-    cfgRegularMaxPending, cfgExpiryMinutes, cfgMinNominal
+    cfgRegularMaxPending, cfgExpiryMinutes, cfgMinNominal,
+    cfgPremPrice7, cfgPremPrice30, cfgPremPrice90
   ].forEach((el) => {
     el?.addEventListener('input', updateBillingPreview);
     el?.addEventListener('change', updateBillingPreview);
@@ -1021,6 +1048,156 @@
     refreshBroadcastBtn.addEventListener('click', loadAdminBroadcasts);
   }
 
+  /* Ringkasan Platform & Daftar Member */
+  function showAdminMembersFeedback(message, type) {
+    if (!adminMembersFeedback) return;
+    adminMembersFeedback.textContent = message;
+    adminMembersFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    adminMembersFeedback.hidden = false;
+  }
+
+  function renderAdminOverviewSummary(summary) {
+    const s = summary || {};
+    const fmtRp = (v) => 'Rp' + Math.round(Number(v || 0)).toLocaleString('id-ID');
+    if (admKpiMembers) admKpiMembers.textContent = String(Number(s.totalMembers || 0));
+    if (admKpiPremSub) admKpiPremSub.textContent = `${Number(s.activePremiumCount || 0)} Merchant Premium aktif`;
+    if (admKpiTodayVol) admKpiTodayVol.textContent = fmtRp(s.todayWibVolume || 0);
+    if (admKpiTotalVol) admKpiTotalVol.textContent = `Total kumulatif: ${fmtRp(s.totalLiveVolume || 0)}`;
+    if (admKpiFees) admKpiFees.textContent = fmtRp(s.totalPlatformFees || 0);
+    if (admKpiTxSub) admKpiTxSub.textContent = `${Number(s.totalLiveTransactions || 0)} transaksi Live PAID`;
+    if (admKpiWdPending) {
+      admKpiWdPending.textContent = `${Number(s.pendingWithdrawalsCount || 0)} (${fmtRp(s.pendingWithdrawalsAmount || 0)})`;
+    }
+    if (admKpiTgSub) {
+      admKpiTgSub.textContent = s.adminTelegramAlert
+        ? 'Notif Telegram Admin: Aktif'
+        : 'Notif Telegram Admin: Opsional (belum disetel)';
+    }
+  }
+
+  function renderAdminMembersList() {
+    if (!adminMembersList || !adminMembersEmpty || !adminMembersLoading) return;
+    adminMembersLoading.hidden = true;
+    const query = (adminMemberSearch?.value || '').trim().toLowerCase();
+    const filtered = cachedMembers.filter((m) => {
+      if (!query) return true;
+      return (
+        String(m.name || '').toLowerCase().includes(query) ||
+        String(m.email || '').toLowerCase().includes(query) ||
+        String(m.effectiveRole || '').toLowerCase().includes(query)
+      );
+    });
+
+    if (adminMembersCountPill) {
+      adminMembersCountPill.textContent = `${filtered.length} member`;
+    }
+
+    adminMembersList.replaceChildren();
+    if (filtered.length === 0) {
+      adminMembersList.hidden = true;
+      adminMembersEmpty.hidden = false;
+      return;
+    }
+
+    adminMembersEmpty.hidden = true;
+    adminMembersList.hidden = false;
+
+    filtered.forEach((m) => {
+      const li = document.createElement('li');
+      li.className = 'admin-item';
+
+      const info = document.createElement('div');
+      info.className = 'admin-item-info';
+
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;';
+
+      const nameEl = document.createElement('p');
+      nameEl.className = 'admin-item-email';
+      nameEl.style.margin = '0';
+      nameEl.textContent = m.name || m.email || m.uid;
+
+      const roleBadge = document.createElement('span');
+      const roleClass = m.effectiveRole === 'admin' ? 'is-admin' : m.effectiveRole === 'premium' ? 'is-premium' : '';
+      roleBadge.className = `role-badge role-badge-inline ${roleClass}`;
+      roleBadge.textContent = m.effectiveRole === 'admin'
+        ? 'ADMIN'
+        : m.effectiveRole === 'premium'
+          ? 'PREMIUM'
+          : 'MEMBER';
+
+      head.append(nameEl, roleBadge);
+
+      const emailEl = document.createElement('p');
+      emailEl.className = 'admin-item-note';
+      emailEl.textContent = m.email || '-';
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'admin-item-meta';
+      const lastLoginText = m.lastLoginAt ? `Login terakhir: ${formatWibDateTime(m.lastLoginAt)}` : 'Login terakhir: -';
+      const premText = m.premiumExpiresAt ? ` · Premium s/d ${formatWibDateTime(m.premiumExpiresAt)}` : '';
+      metaEl.textContent = `${lastLoginText}${premText}`;
+
+      info.append(head, emailEl, metaEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'admin-item-actions';
+
+      if (m.email && m.effectiveRole !== 'admin') {
+        const pickBtn = document.createElement('button');
+        pickBtn.type = 'button';
+        pickBtn.className = 'btn-mini';
+        pickBtn.textContent = m.effectiveRole === 'premium' ? 'Perpanjang Premium' : 'Pilih Premium';
+        pickBtn.addEventListener('click', () => {
+          if (premiumEmailInput) {
+            premiumEmailInput.value = m.email;
+            premiumEmailInput.focus();
+          }
+          addPremiumForm?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+        actions.appendChild(pickBtn);
+      }
+
+      li.append(info, actions);
+      adminMembersList.appendChild(li);
+    });
+  }
+
+  async function loadAdminOverview() {
+    if (!currentAdminUser) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      if (adminMembersLoading) adminMembersLoading.hidden = true;
+      if (adminMembersEmpty) adminMembersEmpty.hidden = false;
+      return;
+    }
+    if (adminMembersLoading) adminMembersLoading.hidden = false;
+    if (adminMembersFeedback) adminMembersFeedback.hidden = true;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/overview`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        throw new Error(data.error || `HTTP ${res.status}`);
+      }
+      renderAdminOverviewSummary(data.summary);
+      cachedMembers = Array.isArray(data.members) ? data.members : [];
+      renderAdminMembersList();
+    } catch (err) {
+      if (adminMembersLoading) adminMembersLoading.hidden = true;
+      showAdminMembersFeedback(err?.message || 'Gagal memuat ringkasan platform & daftar member.', 'error');
+    }
+  }
+
+  if (adminMemberSearch) {
+    adminMemberSearch.addEventListener('input', renderAdminMembersList);
+  }
+  if (refreshAdminMembersBtn) {
+    refreshAdminMembersBtn.addEventListener('click', loadAdminOverview);
+  }
+
   if (broadcastForm) {
     broadcastForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1150,6 +1327,7 @@
       }, 1000);
     }
     if (firstUnlock) {
+      loadAdminOverview();
       loadPremiumAccounts();
       loadAdminBroadcasts();
       loadBillingSettingsForm();

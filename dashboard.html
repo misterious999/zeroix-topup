@@ -133,7 +133,12 @@
                 Biaya gateway simulasi Rp1.000 per invoice (maksimal 5 invoice PENDING). Merchant Premium mendapat biaya Rp0 dan kuota tanpa batas.
               </p>
             </div>
-            <span id="premium-countdown-badge" class="timer-pill" hidden></span>
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <span id="premium-countdown-badge" class="timer-pill" hidden></span>
+              <button type="button" id="open-premium-upgrade-btn" class="btn-mini" style="background:#F6CF4E;" hidden>
+                Upgrade / Perpanjang Premium
+              </button>
+            </div>
           </div>
 
           <section class="dashboard-saldo-strip" aria-label="Total Pendapatan Hari Ini dan Saldo Penarikan">
@@ -267,6 +272,13 @@
                   </p>
                 </div>
 
+                <div id="wd-saved-wrap" class="zx-saved-ewallet-wrap" hidden>
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                    <span class="field-label" style="margin:0;">Rekening E-Wallet Favorit (Klik untuk isi cepat)</span>
+                  </div>
+                  <div id="wd-saved-list" class="zx-saved-ewallet-list"></div>
+                </div>
+
                 <form id="withdraw-form" novalidate>
                   <div class="form-row-two">
                     <div class="field-group">
@@ -298,10 +310,18 @@
                     </div>
                   </div>
 
+                  <div class="field-group" style="margin-top:10px;">
+                    <label class="checkbox-row" for="wd-save-dest-check">
+                      <input type="checkbox" id="wd-save-dest-check" checked>
+                      <span>Simpan tujuan E-Wallet ini ke daftar favorit</span>
+                    </label>
+                  </div>
+
                   <div id="withdraw-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
 
-                  <div style="margin-top:14px;">
-                    <button type="submit" id="wd-submit-btn" class="btn btn-primary btn-full">Ajukan Penarikan E-Wallet</button>
+                  <div style="margin-top:14px;display:flex;flex-wrap:wrap;gap:10px;">
+                    <button type="submit" id="wd-submit-btn" class="btn btn-primary" style="flex:1 1 220px;">Ajukan Penarikan E-Wallet</button>
+                    <button type="button" id="wd-save-only-btn" class="btn btn-secondary">Simpan ke Favorit</button>
                   </div>
                 </form>
 
@@ -372,8 +392,19 @@
                   <div class="copy-row">
                     <input type="url" id="merchant-callback-input" class="text-input" placeholder="https://bot-anda.domain.com/zeroix-callback">
                     <button type="button" id="save-callback-btn" class="btn-mini">Simpan URL</button>
+                    <button type="button" id="test-callback-btn" class="btn-mini" style="background:#F6CF4E;">Tes Callback</button>
                   </div>
                   <p id="callback-status" class="promo-hint">Opsional untuk server berdomain publik. Bot di VPS/Termux lokal tanpa domain tetap bisa cek status lunas langsung via polling API Key.</p>
+                </div>
+
+                <div class="field-group" style="margin-bottom:14px;">
+                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                    <span class="field-label">Riwayat Pengiriman Callback Terakhir</span>
+                    <button type="button" id="refresh-callback-logs-btn" class="btn-mini">Muat Ulang Log</button>
+                  </div>
+                  <ul id="callback-logs-list" class="zx-cb-logs-list">
+                    <li class="zx-cb-log-empty">Belum ada riwayat pengiriman callback.</li>
+                  </ul>
                 </div>
 
                 <div class="field-group" style="margin-bottom:16px;">
@@ -423,7 +454,10 @@
                   <p class="history-title" id="latest-qris-amount">Rp0</p>
                   <p class="history-sub" id="latest-qris-ref">INV-</p>
                 </div>
-                <button type="button" id="open-latest-qris-btn" class="btn btn-secondary btn-full">Lihat Detail &amp; String QRIS</button>
+                <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
+                  <button type="button" id="open-latest-qris-btn" class="btn btn-secondary btn-full">Lihat Detail &amp; String QRIS</button>
+                  <button type="button" id="copy-latest-paylink-btn" class="btn btn-primary btn-full">Salin Link Pembayaran Publik</button>
+                </div>
               </div>
             </aside>
           </div>
@@ -441,6 +475,7 @@
               <div class="history-tools">
                 <label for="invoice-search" class="sr-only">Cari kode invoice atau nominal</label>
                 <input type="search" id="invoice-search" class="text-input" style="max-width:220px;" placeholder="Cari INV-... atau nominal" autocomplete="off">
+                <button type="button" id="export-invoices-csv-btn" class="btn-mini" style="background:#D7F9EE;">Export CSV</button>
                 <button type="button" id="clear-invoices-btn" class="btn-mini">Bersihkan Invoice</button>
               </div>
             </div>
@@ -492,6 +527,60 @@
       <div class="modal-body" id="invoice-modal-body"></div>
       <div class="modal-footer">
         <button type="button" class="btn btn-primary" data-close-modal="invoice-modal">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Upgrade Merchant Premium Otomatis via QRIS -->
+  <div id="premium-upgrade-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="prem-modal-title" hidden>
+    <div class="modal-panel">
+      <div class="modal-header">
+        <h3 id="prem-modal-title" class="modal-title">Upgrade Merchant Premium (QRIS Otomatis)</h3>
+        <button type="button" class="modal-close-btn" data-close-modal="premium-upgrade-modal" aria-label="Tutup modal upgrade premium">
+          <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M5 5L15 15M15 5L5 15" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+      <div class="modal-body">
+        <p class="section-desc" style="margin:0 0 12px;">
+          Pilih paket durasi untuk menikmati biaya layanan Rp0, kuota PENDING tanpa batas, dan akses Mode Sandbox Test. Status aktif otomatis begitu QRIS lunas.
+        </p>
+
+        <div id="prem-plan-grid" class="zx-prem-plan-grid">
+          <button type="button" class="zx-prem-plan-card is-selected" data-prem-days="7">
+            <span class="zx-prem-plan-name">7 Hari</span>
+            <strong id="prem-price-7" class="zx-prem-plan-price">Rp15.000</strong>
+          </button>
+          <button type="button" class="zx-prem-plan-card" data-prem-days="30">
+            <span class="zx-prem-plan-name">30 Hari</span>
+            <strong id="prem-price-30" class="zx-prem-plan-price">Rp50.000</strong>
+          </button>
+          <button type="button" class="zx-prem-plan-card" data-prem-days="90">
+            <span class="zx-prem-plan-name">90 Hari</span>
+            <strong id="prem-price-90" class="zx-prem-plan-price">Rp120.000</strong>
+          </button>
+        </div>
+
+        <button type="button" id="prem-create-order-btn" class="btn btn-primary btn-full" style="margin-top:12px;">
+          Buat Tagihan QRIS Upgrade
+        </button>
+
+        <div id="prem-upgrade-feedback" class="form-feedback" role="alert" aria-live="polite" style="margin-top:10px;" hidden></div>
+
+        <div id="prem-qr-result" class="qris-preview-box" style="margin-top:14px;" hidden>
+          <span id="prem-order-status-badge" class="status-badge is-pending">PENDING</span>
+          <div id="prem-qr-canvas-wrap" class="qris-canvas-wrap"></div>
+          <p id="prem-order-amount" class="history-title">Rp0</p>
+          <p id="prem-order-ref" class="history-sub">ZIXPREM-</p>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;width:100%;">
+            <button type="button" id="prem-check-status-btn" class="btn btn-primary" style="flex:1 1 160px;">Cek Status Pembayaran</button>
+            <button type="button" id="prem-copy-qris-btn" class="btn btn-secondary">Salin String QRIS</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-secondary" data-close-modal="premium-upgrade-modal">Tutup</button>
       </div>
     </div>
   </div>

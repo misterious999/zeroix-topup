@@ -93,10 +93,36 @@
   const copyBotEnvBtn = document.getElementById('copy-bot-env-btn');
   const merchantCallbackInput = document.getElementById('merchant-callback-input');
   const saveCallbackBtn = document.getElementById('save-callback-btn');
+  const testCallbackBtn = document.getElementById('test-callback-btn');
   const callbackStatus = document.getElementById('callback-status');
+  const refreshCallbackLogsBtn = document.getElementById('refresh-callback-logs-btn');
+  const callbackLogsList = document.getElementById('callback-logs-list');
   const merchantWebhookSample = document.getElementById('merchant-webhook-sample');
 
+  const copyLatestPaylinkBtn = document.getElementById('copy-latest-paylink-btn');
+  const wdSavedWrap = document.getElementById('wd-saved-wrap');
+  const wdSavedList = document.getElementById('wd-saved-list');
+  const wdSaveDestCheck = document.getElementById('wd-save-dest-check');
+  const wdSaveOnlyBtn = document.getElementById('wd-save-only-btn');
+
+  const openPremiumUpgradeBtn = document.getElementById('open-premium-upgrade-btn');
+  const premiumUpgradeModal = document.getElementById('premium-upgrade-modal');
+  const premPlanCards = document.querySelectorAll('.zx-prem-plan-card[data-prem-days]');
+  const premPrice7El = document.getElementById('prem-price-7');
+  const premPrice30El = document.getElementById('prem-price-30');
+  const premPrice90El = document.getElementById('prem-price-90');
+  const premCreateOrderBtn = document.getElementById('prem-create-order-btn');
+  const premUpgradeFeedback = document.getElementById('prem-upgrade-feedback');
+  const premQrResult = document.getElementById('prem-qr-result');
+  const premOrderStatusBadge = document.getElementById('prem-order-status-badge');
+  const premQrCanvasWrap = document.getElementById('prem-qr-canvas-wrap');
+  const premOrderAmountEl = document.getElementById('prem-order-amount');
+  const premOrderRefEl = document.getElementById('prem-order-ref');
+  const premCheckStatusBtn = document.getElementById('prem-check-status-btn');
+  const premCopyQrisBtn = document.getElementById('prem-copy-qris-btn');
+
   const invoiceSearch = document.getElementById('invoice-search');
+  const exportInvoicesCsvBtn = document.getElementById('export-invoices-csv-btn');
   const clearInvoicesBtn = document.getElementById('clear-invoices-btn');
   const invoiceFilterBtns = document.querySelectorAll('.inv-filter[data-inv-filter]');
   const invoicesEmpty = document.getElementById('invoices-empty');
@@ -126,7 +152,11 @@
     lastWithdrawalSummary: null,
     lastWibDayKey: '',
     pendingWdIdempotencyKey: null,
-    lastFocusSyncAt: 0
+    lastFocusSyncAt: 0,
+    savedEwallets: [],
+    selectedPremDays: 7,
+    activePremOrder: null,
+    premPollTimer: null
   };
 
   const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -722,6 +752,24 @@
     });
   }
 
+  function buildPublicPayUrl(inv) {
+    if (!inv) return '';
+    const targetId = inv.gatewayOrderId || inv.id || '';
+    if (!targetId) return '';
+    const baseOrigin = window.location.origin && window.location.origin !== 'null'
+      ? window.location.origin
+      : 'https://zeroix-topup.vercel.app';
+    return `${baseOrigin}/pay.html?id=${encodeURIComponent(targetId)}`;
+  }
+
+  if (copyLatestPaylinkBtn) {
+    copyLatestPaylinkBtn.addEventListener('click', () => {
+      const inv = loadInvoices().find((i) => i.id === state.latestInvoiceId);
+      const url = buildPublicPayUrl(inv);
+      if (url) copyTextToClipboard(url, copyLatestPaylinkBtn);
+    });
+  }
+
   /* Copy & API Key Helpers */
   async function copyTextToClipboard(text, buttonEl) {
     try {
@@ -826,6 +874,83 @@
     });
   }
 
+  function renderCallbackLogs(logs) {
+    if (!callbackLogsList) return;
+    callbackLogsList.replaceChildren();
+    if (!Array.isArray(logs) || logs.length === 0) {
+      const emptyLi = document.createElement('li');
+      emptyLi.className = 'zx-cb-log-empty';
+      emptyLi.textContent = 'Belum ada riwayat pengiriman callback.';
+      callbackLogsList.appendChild(emptyLi);
+      return;
+    }
+    logs.forEach((log) => {
+      const li = document.createElement('li');
+      li.className = 'zx-cb-log-item';
+
+      const statusBadge = document.createElement('span');
+      statusBadge.className = `status-badge ${log.ok ? 'is-paid' : 'is-expired'}`;
+      statusBadge.textContent = log.ok ? `HTTP ${log.status || 200}` : (log.error || `HTTP ${log.status || 0}`);
+
+      const eventSpan = document.createElement('strong');
+      eventSpan.style.fontSize = '0.82rem';
+      eventSpan.textContent = log.event || 'callback';
+
+      const metaSpan = document.createElement('span');
+      metaSpan.className = 'review-item-date';
+      const wibStr = log.at
+        ? `${new Date(log.at).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit', day: '2-digit', month: 'short' })} WIB`
+        : '-';
+      metaSpan.textContent = `${wibStr} · ${Number(log.latencyMs || 0)} ms`;
+
+      li.append(statusBadge, eventSpan, metaSpan);
+      callbackLogsList.appendChild(li);
+    });
+  }
+
+  async function loadCallbackLogs() {
+    if (!state.user || !callbackLogsList) return;
+    try {
+      const res = await callWorkerApi('/gateway/bot-key/callback/logs');
+      renderCallbackLogs(res.logs || []);
+    } catch {
+      renderCallbackLogs([]);
+    }
+  }
+
+  if (refreshCallbackLogsBtn) {
+    refreshCallbackLogsBtn.addEventListener('click', loadCallbackLogs);
+  }
+
+  if (testCallbackBtn && merchantCallbackInput && callbackStatus) {
+    testCallbackBtn.addEventListener('click', async () => {
+      const urlVal = merchantCallbackInput.value.trim();
+      if (!urlVal) {
+        callbackStatus.textContent = 'Masukkan URL Callback terlebih dahulu sebelum melakukan tes.';
+        merchantCallbackInput.focus();
+        return;
+      }
+      testCallbackBtn.disabled = true;
+      testCallbackBtn.textContent = 'Mengirim Tes...';
+      try {
+        const res = await callWorkerApi('/gateway/bot-key/callback/test', {
+          method: 'POST',
+          body: { callbackUrl: urlVal }
+        });
+        const d = res.delivery || {};
+        callbackStatus.textContent = d.ok
+          ? `Tes callback berhasil (${d.status} OK, ${d.latencyMs} ms) ke ${d.url}`
+          : `Tes callback gagal (${d.error || 'tidak ada respons'}, ${d.latencyMs || 0} ms) ke ${d.url || urlVal}`;
+        await loadCallbackLogs();
+      } catch (err) {
+        callbackStatus.textContent = err?.message || 'Gagal menjalankan tes callback.';
+      } finally {
+        testCallbackBtn.disabled = false;
+        testCallbackBtn.textContent = 'Tes Callback';
+      }
+    });
+  }
+
   /* Invoice Table Rendering */
   function renderInvoices() {
     if (!invoicesList || !invoicesEmpty) return;
@@ -909,6 +1034,16 @@
       viewBtn.textContent = inv.status === 'PAID' ? 'Lihat Struk' : 'Lihat QRIS';
       viewBtn.addEventListener('click', () => openInvoiceModal(inv, viewBtn));
       actions.appendChild(viewBtn);
+
+      const payUrl = buildPublicPayUrl(inv);
+      if (payUrl && inv.status === 'PENDING') {
+        const payLinkBtn = document.createElement('button');
+        payLinkBtn.type = 'button';
+        payLinkBtn.className = 'btn-mini';
+        payLinkBtn.textContent = 'Link Bayar';
+        payLinkBtn.addEventListener('click', () => copyTextToClipboard(payUrl, payLinkBtn));
+        actions.appendChild(payLinkBtn);
+      }
 
       const remoteOrderId = inv.gatewayOrderId || inv.jagoOrderId;
       if (inv.status === 'PENDING' && remoteOrderId) {
@@ -1003,6 +1138,56 @@
   });
 
   if (invoiceSearch) invoiceSearch.addEventListener('input', renderInvoices);
+
+  function escapeCsvCell(val) {
+    const str = String(val ?? '').replace(/\r?\n/g, ' ');
+    if (/[",]/.test(str)) {
+      return `"${str.replace(/"/g, '""')}"`;
+    }
+    return str;
+  }
+
+  if (exportInvoicesCsvBtn) {
+    exportInvoicesCsvBtn.addEventListener('click', () => {
+      const query = (invoiceSearch?.value || '').trim().toLowerCase();
+      const all = loadInvoices();
+      const filtered = all.filter((inv) => {
+        const matchesStatus = state.invFilter === 'all' || inv.status === state.invFilter;
+        const matchesQuery = !query ||
+          String(inv.id).toLowerCase().includes(query) ||
+          String(inv.orderRef).toLowerCase().includes(query) ||
+          String(inv.totalAmount).includes(query);
+        return matchesStatus && matchesQuery;
+      });
+      if (filtered.length === 0) {
+        showBoxFeedback(invoiceFeedback, 'Tidak ada invoice yang cocok untuk di-export ke CSV.', 'error');
+        return;
+      }
+      const header = ['ID Invoice', 'Order ID', 'Referensi', 'Mode', 'Status', 'Pokok (Rp)', 'Biaya (Rp)', 'Kode Unik', 'Total (Rp)', 'Dibuat (WIB)', 'Lunas (WIB)'];
+      const fmtWib = (ts) => ts ? `${new Date(ts).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' })} WIB` : '-';
+      const rows = filtered.map((inv) => [
+        inv.id,
+        inv.gatewayOrderId || '',
+        inv.orderRef || '',
+        inv.mode === 'test' ? 'SANDBOX' : 'LIVE',
+        inv.status || 'PENDING',
+        Number(inv.baseAmount || 0),
+        Number(inv.fee || 0),
+        Number(inv.uniqueCode || 0),
+        Number(inv.totalAmount || 0),
+        fmtWib(inv.createdAt),
+        fmtWib(inv.paidAt)
+      ].map(escapeCsvCell).join(','));
+      const csvContent = '\uFEFF' + [header.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `zeroix-invoices-${getWibDateInfo().dayKey}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    });
+  }
 
   if (clearInvoicesBtn) {
     clearInvoicesBtn.addEventListener('click', () => {
@@ -1106,6 +1291,30 @@
       copyBtn.addEventListener('click', () => copyTextToClipboard(inv.dynamicQris, copyBtn));
 
       invoiceModalBody.append(payloadLabel, payloadCode, copyBtn);
+
+      const publicUrl = buildPublicPayUrl(inv);
+      if (publicUrl) {
+        const payRow = document.createElement('div');
+        payRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
+
+        const copyPayBtn = document.createElement('button');
+        copyPayBtn.type = 'button';
+        copyPayBtn.className = 'btn btn-primary';
+        copyPayBtn.style.flex = '1 1 180px';
+        copyPayBtn.textContent = 'Salin Link Bayar Publik';
+        copyPayBtn.addEventListener('click', () => copyTextToClipboard(publicUrl, copyPayBtn));
+
+        const openPayLink = document.createElement('a');
+        openPayLink.href = publicUrl;
+        openPayLink.target = '_blank';
+        openPayLink.rel = 'noopener noreferrer';
+        openPayLink.className = 'btn btn-secondary';
+        openPayLink.textContent = 'Buka Halaman Bayar';
+
+        payRow.append(copyPayBtn, openPayLink);
+        invoiceModalBody.append(payRow);
+      }
+
       openModal(invoiceModal, triggerEl);
       await renderQrCodeInto(qrWrap, inv.dynamicQris);
       return;
@@ -1122,13 +1331,24 @@
       const receiptText = buildReceiptSummaryText(inv);
       receiptCode.textContent = receiptText;
 
+      const receiptActions = document.createElement('div');
+      receiptActions.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
+
       const copyRcptBtn = document.createElement('button');
       copyRcptBtn.type = 'button';
-      copyRcptBtn.className = 'btn btn-secondary btn-full';
+      copyRcptBtn.className = 'btn btn-secondary';
+      copyRcptBtn.style.flex = '1 1 160px';
       copyRcptBtn.textContent = 'Salin Rincian Struk';
       copyRcptBtn.addEventListener('click', () => copyTextToClipboard(receiptText, copyRcptBtn));
 
-      invoiceModalBody.append(receiptLabel, receiptCode, copyRcptBtn);
+      const printRcptBtn = document.createElement('button');
+      printRcptBtn.type = 'button';
+      printRcptBtn.className = 'btn btn-primary';
+      printRcptBtn.textContent = 'Cetak / Simpan Struk';
+      printRcptBtn.addEventListener('click', () => window.print());
+
+      receiptActions.append(copyRcptBtn, printRcptBtn);
+      invoiceModalBody.append(receiptLabel, receiptCode, receiptActions);
       openModal(invoiceModal, triggerEl);
       return;
     }
@@ -1150,7 +1370,10 @@
     });
   });
   document.addEventListener('keydown', (event) => {
-    if (event.key === 'Escape') closeModal(invoiceModal);
+    if (event.key === 'Escape') {
+      closeModal(invoiceModal);
+      closeModal(premiumUpgradeModal);
+    }
   });
 
   /* Member & Auth Setup */
@@ -1219,6 +1442,10 @@
       memberRoleBadge.className = `role-badge${isAdmin ? ' is-admin' : premiumActive ? ' is-premium' : ''}`;
     }
     if (gwAdminLink) gwAdminLink.hidden = !isAdmin;
+    if (openPremiumUpgradeBtn) {
+      openPremiumUpgradeBtn.hidden = isAdmin;
+      openPremiumUpgradeBtn.textContent = premiumActive ? 'Perpanjang Premium' : 'Upgrade Premium (QRIS)';
+    }
 
     if (premiumBanner && premiumBannerTitle && premiumBannerDesc) {
       const billing = getBillingSettings();
@@ -1262,7 +1489,9 @@
       if (wdNameInput && settings.wdName) wdNameInput.value = settings.wdName;
       hydrateWithdrawFromCache();
       syncBotKeyFromWorker();
+      loadCallbackLogs();
       loadWithdrawalsFromWorker();
+      loadSavedEwallets();
 
       const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || '';
       if (gwWebhookInput) {
@@ -1732,6 +1961,12 @@
         });
         state.pendingWdIdempotencyKey = null;
         saveMerchantSettings({ wdEwallet: ewallet, wdPhone: accountNumber, wdName: accountName });
+        if (wdSaveDestCheck?.checked) {
+          callWorkerApi('/gateway/withdrawals/destinations', {
+            method: 'POST',
+            body: { ewallet, accountNumber, accountName }
+          }).then(() => loadSavedEwallets()).catch(() => {});
+        }
         state.lastWithdrawalSummary = res.summary || state.lastWithdrawalSummary;
         renderWithdrawSummary(res.summary);
         saveWithdrawSnapshot(res.summary, null);
@@ -1752,6 +1987,216 @@
       }
     });
   }
+
+  /* Saved E-Wallet Destinations */
+  function renderSavedEwallets(destinations) {
+    state.savedEwallets = Array.isArray(destinations) ? destinations : [];
+    if (!wdSavedWrap || !wdSavedList) return;
+    wdSavedList.replaceChildren();
+    if (state.savedEwallets.length === 0) {
+      wdSavedWrap.hidden = true;
+      return;
+    }
+    wdSavedWrap.hidden = false;
+    state.savedEwallets.forEach((dest) => {
+      const chip = document.createElement('div');
+      chip.className = 'zx-saved-ewallet-chip';
+
+      const fillBtn = document.createElement('button');
+      fillBtn.type = 'button';
+      fillBtn.className = 'zx-saved-ewallet-fill';
+      fillBtn.textContent = `${dest.ewallet} · ${dest.accountNumber} (${dest.accountName})`;
+      fillBtn.addEventListener('click', () => {
+        if (wdEwalletSelect) wdEwalletSelect.value = dest.ewallet;
+        if (wdPhoneInput) wdPhoneInput.value = dest.accountNumber;
+        if (wdNameInput) wdNameInput.value = dest.accountName;
+        clearPendingWdIdempotencyKey();
+      });
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'zx-saved-ewallet-del';
+      delBtn.setAttribute('aria-label', `Hapus ${dest.ewallet} ${dest.accountNumber}`);
+      delBtn.textContent = '✕';
+      delBtn.addEventListener('click', async () => {
+        delBtn.disabled = true;
+        try {
+          await callWorkerApi(`/gateway/withdrawals/destinations/${encodeURIComponent(dest.id)}`, { method: 'DELETE' });
+          await loadSavedEwallets();
+        } catch {
+          delBtn.disabled = false;
+        }
+      });
+
+      chip.append(fillBtn, delBtn);
+      wdSavedList.appendChild(chip);
+    });
+  }
+
+  async function loadSavedEwallets() {
+    if (!state.user || !wdSavedWrap) return;
+    try {
+      const res = await callWorkerApi('/gateway/withdrawals/destinations');
+      renderSavedEwallets(res.destinations || []);
+    } catch {
+      renderSavedEwallets([]);
+    }
+  }
+
+  if (wdSaveOnlyBtn) {
+    wdSaveOnlyBtn.addEventListener('click', async () => {
+      if (!state.user) return;
+      clearBoxFeedback(withdrawFeedback);
+      const ewallet = String(wdEwalletSelect?.value || 'GOPAY').trim().toUpperCase();
+      const accountNumber = String(wdPhoneInput?.value || '').replace(/[^0-9]/g, '');
+      const accountName = String(wdNameInput?.value || '').trim();
+      wdSaveOnlyBtn.disabled = true;
+      wdSaveOnlyBtn.textContent = 'Menyimpan...';
+      try {
+        await callWorkerApi('/gateway/withdrawals/destinations', {
+          method: 'POST',
+          body: { ewallet, accountNumber, accountName }
+        });
+        await loadSavedEwallets();
+        showBoxFeedback(withdrawFeedback, `Rekening ${ewallet} (${accountNumber}) disimpan ke daftar favorit.`, 'success');
+      } catch (err) {
+        showBoxFeedback(withdrawFeedback, err?.message || 'Gagal menyimpan rekening E-Wallet.', 'error');
+      } finally {
+        wdSaveOnlyBtn.disabled = false;
+        wdSaveOnlyBtn.textContent = 'Simpan ke Favorit';
+      }
+    });
+  }
+
+  /* Auto-Upgrade Merchant Premium via QRIS */
+  function stopPremiumPoll() {
+    if (state.premPollTimer) {
+      window.clearInterval(state.premPollTimer);
+      state.premPollTimer = null;
+    }
+  }
+
+  function syncPremiumModalPrices() {
+    const s = getBillingSettings();
+    if (premPrice7El) premPrice7El.textContent = formatRupiah(s.premiumPrice7d || 15000);
+    if (premPrice30El) premPrice30El.textContent = formatRupiah(s.premiumPrice30d || 50000);
+    if (premPrice90El) premPrice90El.textContent = formatRupiah(s.premiumPrice90d || 120000);
+  }
+
+  function renderPremiumOrderState(order, activated) {
+    if (!order || !premQrResult) return;
+    state.activePremOrder = order;
+    premQrResult.hidden = false;
+    const status = String(order.status || 'PENDING').toUpperCase();
+    if (premOrderStatusBadge) {
+      premOrderStatusBadge.textContent = status;
+      premOrderStatusBadge.className = `status-badge is-${status.toLowerCase()}`;
+    }
+    if (premOrderAmountEl) {
+      premOrderAmountEl.textContent = `Total Bayar: ${formatRupiah(order.totalAmount)}`;
+    }
+    if (premOrderRefEl) {
+      premOrderRefEl.textContent = `${order.referenceId || order.orderId} · Paket ${order.planDays} Hari`;
+    }
+    if (status === 'PAID' || activated) {
+      stopPremiumPoll();
+      if (premQrCanvasWrap) premQrCanvasWrap.replaceChildren();
+      showBoxFeedback(premUpgradeFeedback, `Selamat! Akun Anda kini resmi aktif sebagai Merchant Premium (${order.planDays} Hari).`, 'success');
+      if (authApi.refreshUserRole) {
+        authApi.refreshUserRole().catch(() => {});
+      }
+      return;
+    }
+    if (order.dynamicQris && premQrCanvasWrap) {
+      renderQrCodeInto(premQrCanvasWrap, order.dynamicQris);
+    }
+  }
+
+  async function checkPremiumOrderStatus(manual = false) {
+    if (!state.activePremOrder?.orderId) return;
+    if (manual && premCheckStatusBtn) {
+      premCheckStatusBtn.disabled = true;
+      premCheckStatusBtn.textContent = 'Memeriksa...';
+    }
+    try {
+      const res = await callWorkerApi(`/gateway/premium/upgrade/${encodeURIComponent(state.activePremOrder.orderId)}`);
+      if (res.order) {
+        renderPremiumOrderState(res.order, Boolean(res.activated));
+        if (manual && !res.activated && res.order.status !== 'PAID') {
+          showBoxFeedback(premUpgradeFeedback, `Status tagihan masih ${res.order.status}.`, 'error');
+        }
+      }
+    } catch (err) {
+      if (manual) showBoxFeedback(premUpgradeFeedback, err?.message || 'Gagal cek status pembayaran Premium.', 'error');
+    } finally {
+      if (manual && premCheckStatusBtn) {
+        premCheckStatusBtn.disabled = false;
+        premCheckStatusBtn.textContent = 'Cek Status Pembayaran';
+      }
+    }
+  }
+
+  premPlanCards.forEach((card) => {
+    card.addEventListener('click', () => {
+      state.selectedPremDays = Number(card.dataset.premDays) || 7;
+      premPlanCards.forEach((c) => c.classList.toggle('is-selected', c === card));
+    });
+  });
+
+  if (openPremiumUpgradeBtn && premiumUpgradeModal) {
+    openPremiumUpgradeBtn.addEventListener('click', () => {
+      syncPremiumModalPrices();
+      clearBoxFeedback(premUpgradeFeedback);
+      if (premQrResult) premQrResult.hidden = true;
+      stopPremiumPoll();
+      openModal(premiumUpgradeModal, openPremiumUpgradeBtn);
+    });
+  }
+
+  if (premCreateOrderBtn) {
+    premCreateOrderBtn.addEventListener('click', async () => {
+      if (!state.user) return;
+      clearBoxFeedback(premUpgradeFeedback);
+      stopPremiumPoll();
+      premCreateOrderBtn.disabled = true;
+      premCreateOrderBtn.textContent = 'Membuat QRIS Premium...';
+      try {
+        const res = await callWorkerApi('/gateway/premium/upgrade', {
+          method: 'POST',
+          body: { days: state.selectedPremDays }
+        });
+        if (res.order) {
+          renderPremiumOrderState(res.order, res.order.status === 'PAID');
+          if (res.order.status !== 'PAID') {
+            state.premPollTimer = window.setInterval(() => {
+              if (!document.hidden && premiumUpgradeModal && !premiumUpgradeModal.hidden) {
+                checkPremiumOrderStatus(false);
+              }
+            }, 5000);
+          }
+        }
+      } catch (err) {
+        showBoxFeedback(premUpgradeFeedback, err?.message || 'Gagal membuat tagihan upgrade Premium.', 'error');
+      } finally {
+        premCreateOrderBtn.disabled = false;
+        premCreateOrderBtn.textContent = 'Buat Tagihan QRIS Upgrade';
+      }
+    });
+  }
+
+  if (premCheckStatusBtn) {
+    premCheckStatusBtn.addEventListener('click', () => checkPremiumOrderStatus(true));
+  }
+
+  if (premCopyQrisBtn) {
+    premCopyQrisBtn.addEventListener('click', () => {
+      if (state.activePremOrder?.dynamicQris) {
+        copyTextToClipboard(state.activePremOrder.dynamicQris, premCopyQrisBtn);
+      }
+    });
+  }
+
+  window.addEventListener('pagehide', stopPremiumPoll);
 
   if (signoutBtn) {
     signoutBtn.addEventListener('click', async () => {

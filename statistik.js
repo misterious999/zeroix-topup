@@ -40,6 +40,7 @@
 
   const tableTitleEl = document.getElementById('stats-table-title');
   const periodTotalBadgeEl = document.getElementById('stats-period-total-badge');
+  const exportCsvBtn = document.getElementById('stats-export-csv-btn');
   const breakdownEmptyEl = document.getElementById('stats-breakdown-empty');
   const breakdownListEl = document.getElementById('stats-breakdown-list');
 
@@ -600,6 +601,37 @@
 
   if (refreshBtn) {
     refreshBtn.addEventListener('click', loadAnalytics);
+  }
+
+  function escapeCsvCell(val) {
+    const str = String(val ?? '').replace(/\r?\n/g, ' ');
+    if (/[",]/.test(str)) return `"${str.replace(/"/g, '""')}"`;
+    return str;
+  }
+
+  if (exportCsvBtn) {
+    exportCsvBtn.addEventListener('click', () => {
+      const series = getActiveSeries();
+      if (!series || series.length === 0) {
+        showFeedback('Belum ada data statistik pada periode ini untuk di-export.', 'error');
+        return;
+      }
+      const header = ['Kode Periode', 'Label Periode', 'Jumlah Transaksi', 'Pendapatan Bersih (Rp)'];
+      const rows = series.slice().reverse().map((p) => [
+        p.key || '',
+        p.label || p.key || '',
+        Number(p.count || 0),
+        Number(p.amount || 0)
+      ].map(escapeCsvCell).join(','));
+      const csv = '\uFEFF' + [header.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+      const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `zeroix-statistik-${state.period}-${getWibParts().dayKey}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
   }
 
   authApi.subscribe((user, resolved) => {

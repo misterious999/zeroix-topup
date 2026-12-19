@@ -20,6 +20,7 @@ const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 function createRtdbSimulator() {
   const store = {};
   const callbacks = [];
+  const telegramAlerts = [];
   let rev = 1;
   let hook = null;
 
@@ -148,6 +149,11 @@ function createRtdbSimulator() {
       return jsonRes({ error: 'Not found' }, 404);
     }
 
+    if (url.origin === 'https://api.telegram.org') {
+      telegramAlerts.push({ url: urlStr, body: parsedBody });
+      return jsonRes({ ok: true, result: { message_id: telegramAlerts.length } }, 200);
+    }
+
     if (urlStr === CALLBACK_URL) {
       callbacks.push({
         url: urlStr,
@@ -201,6 +207,7 @@ function createRtdbSimulator() {
   return {
     store,
     callbacks,
+    telegramAlerts,
     mockFetch,
     setHook(fn) {
       hook = fn;
@@ -1148,4 +1155,196 @@ test('18. Members receive only active broadcasts via GET /gateway/broadcasts and
   }), env, makeCtx());
   const afterDelJson = await afterDelMemberRes.json();
   assert.equal(afterDelJson.broadcasts.length, 0);
+});
+
+test('19. GET /gateway/public/orders/:id serves sanitized checkout info and auto-syncs PAID status', async () => {
+  const env = makeEnv();
+  const createRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 50000, reference_id: 'PUB-INV-01', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(createRes.status, 201);
+
+  const pubRes = await worker.fetch(new Request('https://worker.example/gateway/public/orders/PUB-INV-01', {
+    method: 'GET'
+  }), env, makeCtx());
+  assert.equal(pubRes.status, 200);
+  const pubJson = await pubRes.json();
+  assert.equal(pubJson.ok, true);
+  assert.equal(pubJson.payment.gatewayOrderId, 'jb_ord_get_1');
+  assert.equal(pubJson.payment.status, 'PAID');
+  assert.equal(pubJson.payment.totalAmount, 50510);
+  assert.equal(pubJson.payment.uid, undefined);
+  assert.equal(pubJson.payment.email, undefined);
+
+  const missingRes = await worker.fetch(new Request('https://worker.example/gateway/public/orders/UNKNOWN-999', {
+    method: 'GET'
+  }), env, makeCtx());
+  assert.equal(missingRes.status, 404);
+});
+
+test('20. Auto-Upgrade Premium QRIS creates order, activates on webhook without crediting merchant balance', async () => {
+  const env = makeEnv();
+  sim.seed('gateway_settings', {
+    premiumPrice7d: 18000,
+    premiumPrice30d: 55000,
+    premiumPrice90d: 140000
+  });
+
+  const upRes = await worker.fetch(new Request('https://worker.example/gateway/premium/upgrade', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ days: 30 })
+  }), env, makeCtx());
+  assert.equal(upRes.status, 201);
+  const upJson = await upRes.json();
+  assert.equal(upJson.ok, true);
+  assert.equal(upJson.order.planDays, 30);
+  assert.equal(upJson.order.price, 55000);
+
+  // Fire HMAC webhook for order.paid with metadata.type === 'premium_upgrade'
+  const webhookPayload = JSON.stringify({
+    event: 'order.paid',
+    data: {
+      id: upJson.order.gatewayOrderId,
+      reference_id: upJson.order.referenceId,
+      status: 'paid',
+      total: upJson.order.totalAmount,
+      test: false,
+      paid_at: '2026-12-19T10:00:00.000Z',
+      metadata: {
+        type: 'premium_upgrade',
+        merchantUid: 'merchant-1',
+        merchantEmail: 'merchant1@example.com',
+        planDays: 30
+      }
+    }
+  });
+  const sigBuf = await crypto.subtle.sign(
+    'HMAC',
+    await crypto.subtle.importKey('raw', new TextEncoder().encode(env.JAGOBAYAR_WEBHOOK_SECRET), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']),
+    new TextEncoder().encode(webhookPayload)
+  );
+  const sigHex = Array.from(new Uint8Array(sigBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+
+  const whRes = await worker.fetch(new Request('https://worker.example/gateway/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Signature': sigHex },
+    body: webhookPayload
+  }), env, makeCtx());
+  assert.equal(whRes.status, 200);
+
+  // Confirm premium_users is activated
+  const premUsers = sim.get('premium_users');
+  const activePrem = Object.values(premUsers || {}).find((u) => u.email === 'merchant1@example.com');
+  assert.ok(activePrem);
+  assert.equal(activePrem.role, 'premium');
+  assert.ok(activePrem.expiresAt > Date.now() + 28 * 86400000);
+
+  // Confirm merchant withdrawable balance was NOT credited by their own upgrade payment
+  const ledger = await computeMerchantBalanceAndWithdrawals('merchant-1', env);
+  assert.equal(ledger.summary.totalLivePaidNet, 0);
+});
+
+test('21. Bot callback test ping & logs record delivery status and enforce SSRF check', async () => {
+  const env = makeEnv();
+
+  const badTest = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback/test', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callbackUrl: 'http://127.0.0.1:8080/hook' })
+  }), env, makeCtx());
+  assert.equal(badTest.status, 400);
+
+  const okTest = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback/test', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callbackUrl: CALLBACK_URL })
+  }), env, makeCtx());
+  assert.equal(okTest.status, 200);
+  const okJson = await okTest.json();
+  assert.equal(okJson.delivery.ok, true);
+  assert.equal(okJson.delivery.status, 200);
+
+  const logsRes = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback/logs', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(logsRes.status, 200);
+  const logsJson = await logsRes.json();
+  assert.equal(logsJson.logs.length, 1);
+  assert.equal(logsJson.logs[0].event, 'callback.test');
+});
+
+test('22. Saved E-Wallet destinations CRUD & Telegram alert on new withdrawal', async () => {
+  const env = makeEnv({
+    ADMIN_TELEGRAM_BOT_TOKEN: '123456:MOCK-TG-TOKEN',
+    ADMIN_TELEGRAM_CHAT_ID: '987654321'
+  });
+  sim.seed('qris_invoices/merchant-1', {
+    INV_WD_TG: { id: 'INV-WD-TG', status: 'PAID', mode: 'live', baseAmount: 100000 }
+  });
+
+  // Save E-Wallet destination
+  const saveDest = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/destinations', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ewallet: 'DANA', accountNumber: '081234567890', accountName: 'Andi Toko' })
+  }), env, makeCtx());
+  assert.equal(saveDest.status, 201);
+  const destJson = await saveDest.json();
+
+  const listDest = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/destinations', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(listDest.status, 200);
+  assert.equal((await listDest.json()).destinations.length, 1);
+
+  // Trigger withdrawal -> sends Telegram alert
+  const wdRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ewallet: 'DANA', accountNumber: '081234567890', accountName: 'Andi Toko', amount: 25000 })
+  }), env, makeCtx());
+  assert.equal(wdRes.status, 201);
+  assert.equal(sim.telegramAlerts.length, 1);
+  assert.match(sim.telegramAlerts[0].body.text, /Rp25\.000/);
+
+  // Delete saved destination
+  const delDest = await worker.fetch(new Request(`https://worker.example/gateway/withdrawals/destinations/${encodeURIComponent(destJson.destination.id)}`, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(delDest.status, 200);
+});
+
+test('23. GET /gateway/admin/overview is restricted to admin and aggregates members + platform stats', async () => {
+  const env = makeEnv();
+  sim.seed('users', {
+    'merchant-1': { uid: 'merchant-1', name: 'Andi Store', email: 'merchant@example.com', lastLoginAt: Date.now() - 5000 },
+    'admin-1': { uid: 'admin-1', name: 'Owner', email: ADMIN_EMAIL, lastLoginAt: Date.now() }
+  });
+  sim.seed('qris_invoices/merchant-1', {
+    INV_OV_1: { id: 'INV-OV-1', status: 'PAID', mode: 'live', baseAmount: 60000, fee: 1000, paidAt: Date.now() }
+  });
+
+  const denyMember = await worker.fetch(new Request('https://worker.example/gateway/admin/overview', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(denyMember.status, 403);
+
+  const okAdmin = await worker.fetch(new Request('https://worker.example/gateway/admin/overview', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(okAdmin.status, 200);
+  const ov = await okAdmin.json();
+  assert.equal(ov.ok, true);
+  assert.equal(ov.summary.totalMembers, 2);
+  assert.equal(ov.summary.totalLiveVolume, 60000);
+  assert.equal(ov.summary.totalPlatformFees, 1000);
+  assert.equal(ov.members.length, 2);
 });
