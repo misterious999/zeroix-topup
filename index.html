@@ -26,7 +26,7 @@
       </div>
       <div class="zx-logo-intro-wordmark">
         <span class="zx-logo-intro-brand">Zeroix Gateway</span>
-        <span class="zx-logo-intro-tag">QRIS Otomatis · Webhook Real-Time</span>
+        <span class="zx-logo-intro-tag">Terima Bayar QRIS · Langsung Cek Lunas</span>
       </div>
       <div class="zx-logo-intro-bar" aria-hidden="true">
         <span class="zx-logo-intro-fill"></span>
@@ -53,11 +53,11 @@
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
         <a href="#hero" aria-current="page">Beranda</a>
-        <a href="#fitur">Fitur</a>
+        <a href="#alur">Cara Kerja</a>
         <a href="dashboard.html" data-dashboard-link="true">Dasbor</a>
         <a href="statistik.html">Laporan</a>
         <a href="docs.html">Panduan Bot</a>
-        <a href="#ulasan">Ulasan</a>
+        <a href="#bantuan">Tanya Jawab</a>
       </nav>
 
       <div class="header-actions">
@@ -93,11 +93,11 @@
       <div class="container mobile-nav-links">
         <a href="#hero">Beranda</a>
         <a href="#fitur">Fitur Utama</a>
-        <a href="dashboard.html" data-dashboard-link="true">Dasbor Merchant</a>
-        <a href="statistik.html">Laporan Pendapatan</a>
-        <a href="docs.html">Panduan Integrasi Bot</a>
         <a href="#alur">Cara Kerja</a>
-        <a href="#kanal">E-Wallet &amp; Bank</a>
+        <a href="dashboard.html" data-dashboard-link="true">Dasbor Penjual</a>
+        <a href="statistik.html">Laporan Pendapatan</a>
+        <a href="docs.html">Panduan Bot (Teknis)</a>
+        <a href="#bantuan">Tanya Jawab Pemula</a>
         <a href="#ulasan">Ulasan Pengguna</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
@@ -113,19 +113,19 @@
             <span class="hero-highlight">QRIS Otomatis</span>
           </h1>
           <p class="hero-subtitle">
-            Buat tagihan QRIS dengan nominal pas dalam hitungan detik, status langsung berubah <strong>Lunas</strong> saat pembeli bayar, pantau laporan pemasukan harian, dan cairkan saldo ke E-Wallet.
+            Cocok untuk jualan lewat WhatsApp, Instagram, atau toko online. Buat tagihan QRIS dengan nominal pas dalam hitungan detik, status langsung berubah <strong>Lunas</strong> saat pembeli bayar, dan cairkan saldo ke GoPay, DANA, OVO, atau ShopeePay.
           </p>
           <div class="hero-actions">
             <a href="dashboard.html" id="hero-dashboard-cta" class="btn btn-primary" data-dashboard-link="true">
               <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
                 <path d="M6 6L14 14M14 14H7M14 14V7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
-              <span>Mulai di Dasbor</span>
+              <span>Mulai Buat Tagihan</span>
             </a>
-            <a href="docs.html" class="btn btn-secondary">Panduan Pasang Bot</a>
+            <a href="#alur" class="btn btn-secondary">Lihat Cara Kerja</a>
           </div>
           <p class="prototype-note">
-            <strong>Cek Pembayaran Tanpa Ribet:</strong> Pembeli cukup scan QRIS dari aplikasi e-wallet atau bank mana saja. Sistem kami otomatis memastikan dana masuk dan menandai transaksi menjadi <strong>Lunas</strong>.
+            <strong>Tanpa Perlu Coding atau Website Sendiri:</strong> Pembeli cukup scan QRIS dari aplikasi e-wallet atau bank mana saja. Sistem kami otomatis memastikan uang masuk dan menandai transaksi menjadi <strong>Lunas</strong>.
           </p>
         </div>
 
@@ -147,7 +147,7 @@
                   <rect x="26" y="26" width="4" height="4" fill="#00C49A"/>
                 </svg>
                 <span class="cube-face-title">QRIS Instan</span>
-                <span class="cube-face-sub">Nominal Otomatis</span>
+                <span class="cube-face-sub">Siap Scan Pembeli</span>
               </div>
 
               <div class="cube-face face-right" data-tab="invoice">
@@ -155,8 +155,8 @@
                   <rect x="6" y="7" width="24" height="22" rx="4" fill="#FFFFFF" stroke="#16123B" stroke-width="2.4"/>
                   <path d="M11 15H25M11 21H19" stroke="#5B46E5" stroke-width="2.6" stroke-linecap="round"/>
                 </svg>
-                <span class="cube-face-title">Kode Unik</span>
-                <span class="cube-face-sub">Nominal 3 Digit</span>
+                <span class="cube-face-title">Kode Pembeda</span>
+                <span class="cube-face-sub">Deteksi Otomatis</span>
               </div>
 
               <div class="cube-face face-back" data-tab="withdraw">
@@ -173,8 +173,8 @@
                   <path d="M13 12L7 18L13 24M23 12L29 18L23 24" stroke="#16123B" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
                   <path d="M20 10L16 26" stroke="#5B46E5" stroke-width="2.6" stroke-linecap="round"/>
                 </svg>
-                <span class="cube-face-title">API &amp; Notifikasi</span>
-                <span class="cube-face-sub">Sambung Bot / Toko</span>
+                <span class="cube-face-title">Bot Toko</span>
+                <span class="cube-face-sub">Opsional WA / TG</span>
               </div>
 
               <div class="cube-face face-top" aria-hidden="true"></div>
@@ -187,14 +187,14 @@
             <svg width="16" height="16" viewBox="0 0 20 20" fill="none" aria-hidden="true">
               <path d="M10 2V18M2 10H18M10 2L7.5 4.5M10 2L12.5 4.5M10 18L7.5 15.5M10 18L12.5 15.5M2 10L4.5 7.5M2 10L4.5 12.5M18 10L15.5 7.5M18 10L15.5 12.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
-            <span>Geser untuk memutar kubus atau pilih modul:</span>
+            <span>Geser kubus untuk memutar atau klik sisi untuk membuka menu:</span>
           </p>
 
-          <div class="cube-controls" role="group" aria-label="Pilih sisi kubus modul gateway">
-            <button type="button" class="cube-face-btn is-active" data-face="front">QRIS Dinamis</button>
-            <button type="button" class="cube-face-btn" data-face="right">Kode Unik</button>
+          <div class="cube-controls" role="group" aria-label="Pilih sisi kubus modul layanan">
+            <button type="button" class="cube-face-btn is-active" data-face="front">QRIS Instan</button>
+            <button type="button" class="cube-face-btn" data-face="right">Kode Pembeda</button>
             <button type="button" class="cube-face-btn" data-face="back">Tarik Saldo</button>
-            <button type="button" class="cube-face-btn" data-face="left">API</button>
+            <button type="button" class="cube-face-btn" data-face="left">Bot Toko</button>
           </div>
         </div>
       </div>
@@ -204,8 +204,8 @@
       <div class="container">
         <div class="section-head-split">
           <div>
-            <h2 class="section-title">Fitur Utama Zeroix Gateway</h2>
-            <p class="section-desc">Semua yang dibutuhkan untuk menerima pembayaran QRIS dan mencairkan dana toko online Anda. Klik salah satu fitur untuk langsung membukanya.</p>
+            <h2 class="section-title">Apa Saja yang Bisa Dilakukan?</h2>
+            <p class="section-desc">Semua alat untuk menerima bayaran QRIS, mencatat pemasukan, dan mencairkan uang hasil jualan. Klik kartu di bawah untuk langsung mencobanya.</p>
           </div>
 
           <div class="catalog-toolbar">
@@ -215,21 +215,21 @@
                 type="search"
                 id="catalog-search"
                 class="text-input search-input"
-                placeholder="Cari tagihan, tarik dana, laporan..."
+                placeholder="Cari tagihan, tarik uang, laporan..."
                 autocomplete="off"
               >
             </div>
             <div class="filter-group" role="group" aria-label="Filter fitur">
               <button type="button" class="chip-filter is-active" data-filter="all" aria-pressed="true">Semua</button>
-              <button type="button" class="chip-filter" data-filter="qris" aria-pressed="false">Pembayaran</button>
-              <button type="button" class="chip-filter" data-filter="withdraw" aria-pressed="false">Pencairan</button>
+              <button type="button" class="chip-filter" data-filter="qris" aria-pressed="false">Terima Bayar</button>
+              <button type="button" class="chip-filter" data-filter="withdraw" aria-pressed="false">Tarik Uang</button>
               <button type="button" class="chip-filter" data-filter="api" aria-pressed="false">Laporan &amp; Bot</button>
             </div>
           </div>
         </div>
 
         <div id="catalog-grid" class="iso-card-grid">
-          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="qris statis dinamis tag 54 crc16 converter">
+          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="qris statis dinamis tagihan bayar">
             <span class="iso-card-visual theme-coral">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <rect x="78" y="20" width="104" height="104" rx="14" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -241,11 +241,11 @@
             </span>
             <span class="iso-card-plate">
               <span class="iso-card-title">Buat Tagihan QRIS</span>
-              <span class="iso-card-meta">QRIS langsung terisi nominal sesuai harga</span>
+              <span class="iso-card-meta">Masukkan harga barang, langsung jadi QRIS siap bayar</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="kode unik nominal invoice tagihan otomatis">
+          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="kode unik pembeda nominal invoice tagihan otomatis">
             <span class="iso-card-visual theme-yellow">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <rect x="65" y="26" width="130" height="94" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -254,12 +254,12 @@
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Kode Unik Otomatis</span>
-              <span class="iso-card-meta">Bedakan tiap pembayaran pembeli secara otomatis</span>
+              <span class="iso-card-title">Angka Pembeda Otomatis</span>
+              <span class="iso-card-meta">Tambah kode kecil otomatis agar transaksi tidak tertukar</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="withdraw" data-tab="withdraw" data-keywords="tarik saldo ewallet gopay dana shopeepay ovo pencairan">
+          <button type="button" class="iso-card" data-category="withdraw" data-tab="withdraw" data-keywords="tarik saldo uang ewallet gopay dana shopeepay ovo pencairan">
             <span class="iso-card-visual theme-mint">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <circle cx="130" cy="74" r="46" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -267,12 +267,12 @@
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Tarik Dana ke E-Wallet</span>
-              <span class="iso-card-meta">Cairkan saldo ke GoPay, DANA, ShopeePay, OVO</span>
+              <span class="iso-card-title">Tarik Uang ke E-Wallet</span>
+              <span class="iso-card-meta">Cairkan saldo ke GoPay, DANA, ShopeePay, atau OVO</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="api" data-href="statistik.html" data-keywords="statistik pendapatan grafik chart harian bulanan tahunan wib">
+          <button type="button" class="iso-card" data-category="api" data-href="statistik.html" data-keywords="statistik laporan pendapatan grafik harian bulanan tahunan excel csv">
             <span class="iso-card-visual theme-indigo">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <rect x="64" y="28" width="132" height="90" rx="16" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -281,12 +281,12 @@
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Laporan &amp; Grafik Penjualan</span>
-              <span class="iso-card-meta">Rekap harian, bulanan &amp; tahunan (WIB) + CSV</span>
+              <span class="iso-card-title">Laporan &amp; Grafik Harian</span>
+              <span class="iso-card-meta">Rekap uang masuk harian, bulanan &amp; unduh Excel (CSV)</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="api" data-tab="api" data-keywords="api key merchant secret callback webhook json">
+          <button type="button" class="iso-card" data-category="api" data-tab="api" data-keywords="api key bot whatsapp telegram discord otomatis opsional">
             <span class="iso-card-visual theme-coral">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <rect x="66" y="26" width="128" height="94" rx="16" fill="#16123B"/>
@@ -295,12 +295,12 @@
               </svg>
             </span>
             <span class="iso-card-plate">
-              <span class="iso-card-title">Sambung ke Bot &amp; Website</span>
-              <span class="iso-card-meta">Notifikasi bayar otomatis untuk WA, TG &amp; Discord</span>
+              <span class="iso-card-title">Sambung ke Bot (Opsional)</span>
+              <span class="iso-card-meta">Khusus pemilik bot WA, Telegram, atau Discord otomatis</span>
             </span>
           </button>
 
-          <button type="button" class="iso-card" data-category="api" data-tab="invoice" data-keywords="invoice payment link riwayat transaksi merchant">
+          <button type="button" class="iso-card" data-category="qris" data-tab="invoice" data-keywords="link bayar struk digital whatsapp kirim pembeli">
             <span class="iso-card-visual theme-yellow">
               <svg viewBox="0 0 260 150" class="iso-artwork" aria-hidden="true">
                 <rect x="76" y="20" width="108" height="108" rx="14" fill="#FFFFFF" stroke="#16123B" stroke-width="4"/>
@@ -310,15 +310,15 @@
             </span>
             <span class="iso-card-plate">
               <span class="iso-card-title">Link Bayar &amp; Struk Digital</span>
-              <span class="iso-card-meta">Kirim tautan pembayaran siap pakai ke pembeli</span>
+              <span class="iso-card-meta">Kirim 1 tautan bayar ke chat pembeli, lengkap dengan struk</span>
             </span>
           </button>
         </div>
 
         <div id="catalog-empty" class="empty-state-box" hidden>
-          <p class="empty-state-title">Modul tidak ditemukan</p>
-          <p class="empty-state-desc">Tidak ada modul yang cocok dengan kata kunci atau filter kategori tersebut.</p>
-          <button type="button" id="reset-catalog-btn" class="btn btn-secondary">Tampilkan Semua Modul</button>
+          <p class="empty-state-title">Fitur tidak ditemukan</p>
+          <p class="empty-state-desc">Tidak ada fitur yang cocok dengan kata kunci atau filter kategori tersebut.</p>
+          <button type="button" id="reset-catalog-btn" class="btn btn-secondary">Tampilkan Semua Fitur</button>
         </div>
       </div>
     </section>
@@ -387,8 +387,8 @@
       <div class="container">
         <div class="chips-layout">
           <div>
-            <h2 class="section-title">Aplikasi Pembayaran Kompatibel</h2>
-            <p class="section-desc">QRIS dinamis hasil konversi dapat dipindai dari seluruh e-wallet dan mobile banking Indonesia pendukung standar QRIS.</p>
+            <h2 class="section-title">Bisa Dibayar Pakai Aplikasi Apa Saja?</h2>
+            <p class="section-desc">Pembeli Anda bebas membayar menggunakan aplikasi e-wallet atau mobile banking apa pun di Indonesia yang memiliki fitur scan QRIS. Klik salah satu aplikasi untuk langsung mencoba buat tagihan.</p>
           </div>
 
           <div class="chips-columns">
@@ -412,6 +412,57 @@
                 <button type="button" class="tool-chip channel-route-chip" data-channel="BNI Mobile"><span>BNI Mobile</span></button>
                 <button type="button" class="tool-chip channel-route-chip" data-channel="SeaBank"><span>SeaBank</span></button>
               </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="bantuan" class="section-block">
+      <div class="container">
+        <div class="section-head">
+          <h2 class="section-title">Tanya Jawab untuk Pemula</h2>
+          <p class="section-desc">Baru pertama kali memakai layanan terima pembayaran QRIS? Berikut penjelasan singkat dengan bahasa sederhana.</p>
+        </div>
+
+        <div class="faq-list">
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-ans-1">
+              <span>Apakah saya harus bisa coding atau punya website sendiri?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div id="faq-ans-1" class="faq-panel" hidden>
+              <p>Tidak perlu. Anda cukup masuk memakai akun Google, ketik nama pesanan dan harganya di Dasbor, lalu kirim Link Bayar atau gambar QRIS ke WhatsApp/chat pembeli. Menu Panduan Bot hanya opsi tambahan bagi pemilik bot atau website otomatis.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-ans-2">
+              <span>Kenapa di total bayar ada tambahan angka kecil (kode unik)?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div id="faq-ans-2" class="faq-panel" hidden>
+              <p>Misalnya harga barang Rp25.000, sistem menambahkan angka pembeda kecil seperti Rp147 sehingga total yang dibayar pembeli menjadi Rp25.147. Tujuannya agar sistem langsung tahu transaksi itu milik pesanan yang mana tanpa Anda repot memeriksa mutasi rekening satu per satu.</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-ans-3">
+              <span>Uang hasil jualan masuk ke mana, dan kapan bisa ditarik?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div id="faq-ans-3" class="faq-panel" hidden>
+              <p>Setiap tagihan yang sudah berstatus Lunas otomatis menambah Saldo Tersedia di Dasbor Anda. Saldo dapat ditarik ke GoPay, DANA, ShopeePay, atau OVO minimal Rp10.000. Admin memproses pencairan setiap hari pukul 20.00 WIB (pengajuan setelah jam 20.00 WIB diproses keesokan harinya).</p>
+            </div>
+          </div>
+
+          <div class="faq-item">
+            <button type="button" class="faq-trigger" aria-expanded="false" aria-controls="faq-ans-4">
+              <span>Apa bedanya Akun Biasa dan Akun Premium?</span>
+              <span class="faq-icon" aria-hidden="true">+</span>
+            </button>
+            <div id="faq-ans-4" class="faq-panel" hidden>
+              <p>Akun Biasa sudah bisa membuat tagihan uang asli dan menarik saldo ke E-Wallet (dikenakan biaya layanan per transaksi serta batas jumlah tagihan yang sedang menunggu bayar). Akun Premium mendapat biaya layanan Rp0, kuota tagihan tanpa batas, dan akses mode simulasi latihan.</p>
             </div>
           </div>
         </div>
@@ -518,7 +569,7 @@
               <div id="reviews-error" class="review-state-box is-error" hidden>
                 <p id="reviews-error-msg" class="review-state-title"></p>
                 <p class="review-state-hint">
-                  Pastikan Firebase Realtime Database Rules mengizinkan akses baca/tulis pada node ulasan.
+                  Gagal memuat komentar dari server. Silakan tekan Coba Muat Ulang beberapa saat lagi.
                 </p>
                 <button type="button" id="retry-reviews-btn" class="btn btn-secondary">Coba Muat Ulang</button>
               </div>

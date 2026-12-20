@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
   <meta name="description" content="Halaman Login Google Zeroix Gateway untuk membuka Dashboard Merchant QRIS Dinamis, Penarikan Saldo, &amp; API Key.">
-  <title>Login Merchant | Zeroix Gateway</title>
+  <title>Masuk Akun Penjual | Zeroix Gateway</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,10 +69,12 @@
 
     <div id="mobile-nav" class="mobile-nav" hidden>
       <div class="container mobile-nav-links">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard Merchant</a>
-        <a href="docs.html">Dokumentasi Bot Node.js</a>
-        <a href="index.html#ulasan">Ulasan Website</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html">Dasbor Penjual</a>
+        <a href="statistik.html">Laporan Pendapatan</a>
+        <a href="docs.html">Panduan Bot (Teknis)</a>
+        <a href="index.html#bantuan">Tanya Jawab Pemula</a>
+        <a href="index.html#ulasan">Ulasan Pengguna</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
     </div>
@@ -97,14 +99,14 @@
             </li>
             <li class="login-benefit-item">
               <span class="login-benefit-badge">03</span>
-              <span>Akun Merchant Premium bebas biaya layanan Rp0 dan bisa membuat tagihan tanpa batas harian.</span>
+              <span>Akun Premium bebas biaya aplikasi Rp0 dan bisa membuat tagihan tanpa batas harian.</span>
             </li>
           </ul>
         </div>
 
         <div class="surface-card login-card-panel">
           <div id="login-redirect-alert" class="auth-redirect-alert" hidden>
-            Halaman ini khusus pengguna yang sudah login. Silakan masuk dengan akun Google Anda terlebih dahulu.
+            Silakan masuk dengan akun Google Anda terlebih dahulu untuk membuka halaman ini.
           </div>
 
           <!-- State: Checking Session -->
@@ -115,9 +117,9 @@
 
           <!-- State: Belum Login -->
           <div id="login-signed-out-view" class="auth-view" hidden>
-            <h2 class="login-page-title">Masuk ke Akun Merchant</h2>
+            <h2 class="login-page-title">Masuk ke Akun Penjual</h2>
             <p class="auth-lead">
-              Gunakan akun Google (Gmail) Anda untuk membuka Dasbor Merchant.
+              Cukup klik 1 tombol di bawah untuk masuk memakai akun Google (Gmail) Anda.
             </p>
 
             <div id="auth-config-warning" class="auth-notice-box" hidden>
@@ -137,7 +139,7 @@
               <span id="google-signin-label">Lanjutkan dengan Google</span>
             </button>
 
-            <a href="index.html" class="btn btn-secondary btn-full">Kembali ke Home</a>
+            <a href="index.html" class="btn btn-secondary btn-full">Kembali ke Beranda</a>
 
             <p class="auth-footnote">
               Login aman &amp; resmi menggunakan akun Google. Kami tidak pernah menyimpan kata sandi Anda.

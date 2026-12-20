@@ -124,19 +124,19 @@
       statusBadge.className = `status-badge is-${status.toLowerCase()}`;
     }
     if (modeBadge) {
-      modeBadge.textContent = payment.mode === 'test' ? 'MODE UJI COBA' : 'QRIS RESMI';
+      modeBadge.textContent = payment.mode === 'test' ? 'Simulasi Latihan' : 'QRIS Resmi';
     }
     if (orderTitle) {
       orderTitle.textContent = payment.orderRef || 'Pembayaran Zeroix QRIS';
     }
     if (invoiceIdEl) {
-      invoiceIdEl.textContent = `Invoice: ${payment.id}${payment.gatewayOrderId ? ` · Ref: ${payment.gatewayOrderId}` : ''}`;
+      invoiceIdEl.textContent = `No. Tagihan: ${payment.id}`;
     }
     if (totalAmountEl) {
       totalAmountEl.textContent = formatRupiah(payment.totalAmount);
     }
     if (breakdownText) {
-      breakdownText.textContent = `Pokok ${formatRupiah(payment.baseAmount)} + Biaya ${formatRupiah(payment.fee)} + Kode Unik ${Number(payment.uniqueCode || 0)}`;
+      breakdownText.textContent = `Harga ${formatRupiah(payment.baseAmount)} + Biaya ${formatRupiah(payment.fee)} + Angka Pembeda ${Number(payment.uniqueCode || 0)}`;
     }
 
     updateCountdown();
@@ -223,7 +223,7 @@
     } finally {
       if (manual && checkStatusBtn) {
         checkStatusBtn.disabled = false;
-        checkStatusBtn.textContent = 'Saya Sudah Bayar · Cek Status';
+        checkStatusBtn.textContent = 'Saya Sudah Bayar, Cek Sekarang';
       }
     }
   }

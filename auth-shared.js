@@ -160,9 +160,9 @@
   }
 
   function getRoleLabel(role) {
-    if (role === 'admin') return 'Admin Utama · Merchant Premium';
-    if (role === 'premium') return 'Merchant Premium';
-    if (role === 'member') return 'Merchant Reguler';
+    if (role === 'admin') return 'Admin Utama · Akun Premium';
+    if (role === 'premium') return 'Akun Premium';
+    if (role === 'member') return 'Akun Penjual Biasa';
     return 'Tamu';
   }
 

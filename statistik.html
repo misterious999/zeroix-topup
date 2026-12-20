@@ -69,11 +69,12 @@
 
     <div id="mobile-nav" class="mobile-nav" hidden>
       <div class="container mobile-nav-links">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard Gateway</a>
-        <a href="statistik.html">Statistik Pendapatan</a>
-        <a href="docs.html">Dokumentasi Bot Node.js</a>
-        <a href="index.html#ulasan">Ulasan Website</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html">Dasbor Penjual</a>
+        <a href="statistik.html">Laporan Pendapatan</a>
+        <a href="docs.html">Panduan Bot (Teknis)</a>
+        <a href="index.html#bantuan">Tanya Jawab Pemula</a>
+        <a href="index.html#ulasan">Ulasan Pengguna</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
     </div>
@@ -96,7 +97,7 @@
             <a id="stats-gate-login-link" href="login.html?reason=auth-required&next=statistik.html" class="btn btn-primary">
               Masuk dengan Google
             </a>
-            <a href="index.html" class="btn btn-secondary">Kembali ke Home</a>
+            <a href="index.html" class="btn btn-secondary">Kembali ke Beranda</a>
           </div>
         </div>
       </div>
@@ -108,13 +109,13 @@
           <div class="member-bar">
             <div class="member-bar-user">
               <div class="member-bar-text">
-                <p id="stats-merchant-name" class="member-bar-name">Statistik Merchant Zeroix</p>
+                <p id="stats-merchant-name" class="member-bar-name">Laporan Penjual Zeroix</p>
                 <p id="stats-merchant-email" class="member-bar-email"></p>
                 <span id="stats-wib-clock" class="role-badge">Waktu WIB: -</span>
               </div>
             </div>
             <div class="member-bar-actions">
-              <a href="dashboard.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;background:#F6CF4E;">Kembali ke Dashboard</a>
+              <a href="dashboard.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;background:#F6CF4E;">Kembali ke Dasbor</a>
               <button type="button" id="stats-refresh-btn" class="btn-mini">Muat Ulang Data</button>
             </div>
           </div>
@@ -163,7 +164,7 @@
             <div class="stats-chart-header">
               <div>
                 <h2 id="stats-chart-title" class="review-card-heading" style="margin:0;">Grafik Pendapatan Harian (WIB)</h2>
-                <p id="stats-chart-subtitle" class="saldo-strip-note" style="margin-top:4px;">Menampilkan pemasukan bersih Mode Live berstatus PAID</p>
+                <p id="stats-chart-subtitle" class="saldo-strip-note" style="margin-top:4px;">Menampilkan total uang masuk dari transaksi asli yang sudah Lunas (WIB)</p>
               </div>
               <div class="stats-controls-wrap">
                 <div class="filter-group" role="tablist" aria-label="Pilih rentang grafik pendapatan">
@@ -198,13 +199,13 @@
               </div>
               <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                 <span id="stats-period-total-badge" class="role-badge">Total Periode: Rp0</span>
-                <button type="button" id="stats-export-csv-btn" class="btn-mini" style="background:#D7F9EE;">Unduh Laporan (CSV)</button>
+                <button type="button" id="stats-export-csv-btn" class="btn-mini" style="background:#D7F9EE;">Unduh Excel (CSV)</button>
               </div>
             </div>
 
             <div id="stats-breakdown-empty" class="empty-state-box" hidden>
-              <p class="empty-state-title">Belum ada pendapatan Live PAID pada periode ini</p>
-              <p class="empty-state-desc">Buat tagihan Mode Live di Dashboard; setiap pembayaran lunas otomatis masuk ke grafik statistik.</p>
+              <p class="empty-state-title">Belum ada transaksi Lunas pada periode ini</p>
+              <p class="empty-state-desc">Buat tagihan di Dasbor. Setiap pembayaran pembeli yang sudah Lunas otomatis masuk ke grafik laporan ini.</p>
             </div>
 
             <ul id="stats-breakdown-list" class="stats-breakdown-list"></ul>
@@ -218,9 +219,9 @@
     <div class="container footer-inner">
       <p class="footer-brand">Zeroix Gateway · Statistik Pendapatan Merchant (WIB)</p>
       <div class="footer-links">
-        <a href="dashboard.html">Dashboard Gateway</a>
-        <a href="docs.html">Dokumentasi Bot</a>
-        <a href="index.html">Home</a>
+        <a href="dashboard.html">Dasbor Penjual</a>
+        <a href="docs.html">Panduan Bot</a>
+        <a href="index.html">Beranda</a>
         <div class="footer-credits">
           <span class="footer-credit-main">Create by Pstar7</span>
           <span class="footer-credit-sub">Assisted by Antigravity</span>

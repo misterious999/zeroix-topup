@@ -89,11 +89,17 @@
             <span class="hero-highlight">Zeroix Gateway</span>
           </h1>
           <p class="hero-subtitle" style="max-width:740px;">
-            Panduan ini khusus untuk menambahkan <strong>fitur pembayaran QRIS otomatis</strong> ke bot WhatsApp, Telegram, Discord, atau aplikasi yang <strong>sudah Anda miliki</strong> &mdash; tanpa perlu membuat bot dari nol. Cukup tambahkan 1 file penghubung (<code>zeroix.js</code>).
+            Panduan ini khusus untuk menambahkan <strong>fitur pembayaran QRIS otomatis</strong> ke bot WhatsApp, Telegram, Discord, atau aplikasi yang <strong>sudah Anda miliki</strong> tanpa perlu membuat bot dari nol. Cukup tambahkan 1 file penghubung (<code>zeroix.js</code>).
           </p>
           <div class="hero-actions">
             <a href="dashboard.html?tab=api" class="btn btn-primary">Ambil API Key di Dasbor</a>
             <a href="#connector-module" class="btn btn-secondary">Salin File Penghubung</a>
+          </div>
+          <div class="auth-notice-box" style="margin-top:16px;max-width:740px;">
+            <p class="auth-notice-title">Apakah pengguna biasa wajib mengatur halaman ini?</p>
+            <p class="auth-notice-text">
+              <strong>Tidak wajib.</strong> Halaman ini hanya untuk pemilik bot atau website toko yang ingin menerima pembayaran otomatis lewat kode program. Jika Anda berjualan langsung lewat chat WhatsApp atau Instagram, cukup pakai menu <a href="dashboard.html">Dasbor &rarr; 1. Buat Tagihan</a>.
+            </p>
           </div>
         </div>
 
@@ -132,7 +138,7 @@
           <span class="section-tag">Langkah 1 · Konfigurasi</span>
           <h2 class="section-title" style="font-size:1.5rem;">Tambahkan Pengaturan ke File <code>.env</code> Bot Anda</h2>
           <p class="section-desc" style="margin-bottom:14px;">
-            Tidak perlu menghapus isi <code>.env</code> lama bot Anda &mdash; cukup tempel 3 baris di bawah ini pada bagian paling bawah file <code>.env</code> (atau masukkan di menu Variables/Environment hosting bot Anda).
+            Tidak perlu menghapus isi <code>.env</code> lama bot Anda. Cukup tempel 3 baris di bawah ini pada bagian paling bawah file <code>.env</code> (atau masukkan di menu Variables/Environment hosting bot Anda).
           </p>
 
           <div class="field-group">

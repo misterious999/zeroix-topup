@@ -55,22 +55,22 @@
       <section id="pay-checkout-card" class="surface-card pay-card" hidden>
         <div class="pay-card-head">
           <div>
-            <span id="pay-status-badge" class="status-badge is-pending">PENDING</span>
-            <span id="pay-mode-badge" class="role-badge role-badge-inline" style="margin-left:6px;">LIVE QRIS</span>
+            <span id="pay-status-badge" class="status-badge is-pending">Menunggu Bayar</span>
+            <span id="pay-mode-badge" class="role-badge role-badge-inline" style="margin-left:6px;">QRIS Resmi</span>
           </div>
           <span id="pay-countdown-pill" class="timer-pill">Sisa 15:00</span>
         </div>
 
-        <h1 id="pay-order-title" class="pay-order-title">Tagihan Zeroix QRIS</h1>
-        <p id="pay-invoice-id" class="pay-invoice-sub">INV-</p>
+        <h1 id="pay-order-title" class="pay-order-title">Tagihan Pembayaran QRIS</h1>
+        <p id="pay-invoice-id" class="pay-invoice-sub">No. Tagihan: -</p>
 
         <div class="pay-amount-box">
-          <span class="wallet-stat-label">Total Bayar Tepat (Termasuk Kode Unik)</span>
+          <span class="wallet-stat-label">Total yang Harus Dibayar (Nominal Harus Sama Persis)</span>
           <div class="pay-amount-row">
             <strong id="pay-total-amount" class="pay-total-val">Rp0</strong>
             <button type="button" id="pay-copy-amount-btn" class="btn-mini">Salin Nominal</button>
           </div>
-          <p id="pay-breakdown-text" class="pay-breakdown-note">Pokok Rp0 · Biaya Rp0 · Kode Unik 0</p>
+          <p id="pay-breakdown-text" class="pay-breakdown-note">Harga Rp0 + Biaya Rp0 + Angka Pembeda 0</p>
         </div>
 
         <div id="pay-qr-section" class="pay-qr-section">
@@ -80,32 +80,41 @@
           </p>
           <ol class="pay-steps-guide" style="margin:0;padding:10px 14px 10px 28px;text-align:left;width:100%;font-size:0.82rem;line-height:1.5;background:#FAF9FE;border:1.5px solid rgba(22,18,59,0.2);border-radius:12px;">
             <li>Buka aplikasi e-wallet atau mobile banking Anda lalu pilih menu <strong>Bayar / Scan QRIS</strong>.</li>
-            <li>Scan gambar QR di atas (atau klik <strong>Simpan Gambar QRIS</strong> lalu unggah dari galeri).</li>
-            <li>Pastikan nominal yang muncul <strong>sama persis</strong> termasuk kode unik di belakangnya.</li>
-            <li>Selesaikan pembayaran — status di halaman ini akan otomatis berubah menjadi <strong>Lunas</strong>.</li>
+            <li>Scan gambar QR di atas (atau tekan <strong>Simpan Gambar QRIS</strong> lalu pilih gambar dari galeri).</li>
+            <li>Pastikan nominal yang muncul <strong>sama persis</strong> termasuk angka pembeda di belakangnya.</li>
+            <li>Selesaikan pembayaran. Status di halaman ini akan otomatis berubah menjadi <strong>Lunas</strong>.</li>
           </ol>
-          <div class="pay-qr-actions">
-            <button type="button" id="pay-download-qr-btn" class="btn btn-secondary">Simpan Gambar QRIS</button>
-            <button type="button" id="pay-copy-qris-btn" class="btn btn-secondary">Salin Kode QRIS</button>
+          <div class="pay-qr-actions" style="flex-direction:column;width:100%;">
+            <button type="button" id="pay-download-qr-btn" class="btn btn-secondary btn-full">Simpan Gambar QRIS ke Galeri</button>
+            <details class="zx-advanced-details" style="width:100%;text-align:left;">
+              <summary class="zx-advanced-summary">Opsi Tambahan (Salin Teks QR)</summary>
+              <div class="zx-advanced-body">
+                <p class="promo-hint" style="margin:0 0 8px;">Khusus jika aplikasi Anda meminta menempel teks QRIS secara manual.</p>
+                <button type="button" id="pay-copy-qris-btn" class="btn btn-secondary btn-full">Salin Teks QRIS</button>
+              </div>
+            </details>
           </div>
         </div>
 
         <div id="pay-paid-section" class="pay-result-box is-paid" hidden>
-          <p class="pay-result-title">Pembayaran Berhasil Diterima (LUNAS)</p>
-          <p id="pay-paid-meta" class="pay-result-desc">Terima kasih, pembayaran QRIS Anda telah terverifikasi otomatis.</p>
+          <p class="pay-result-title">Pembayaran Berhasil (LUNAS)</p>
+          <p id="pay-paid-meta" class="pay-result-desc">Terima kasih, pembayaran QRIS Anda telah diterima otomatis. Simpan struk atau screenshot halaman ini sebagai bukti untuk penjual.</p>
           <button type="button" id="pay-print-receipt-btn" class="btn btn-primary" style="margin-top:12px;">Cetak / Simpan Struk</button>
         </div>
 
         <div id="pay-expired-section" class="pay-result-box is-expired" hidden>
-          <p class="pay-result-title">Masa Berlaku Tagihan Habis</p>
-          <p class="pay-result-desc">Silakan hubungi merchant atau bot toko untuk membuat tagihan QRIS baru.</p>
+          <p class="pay-result-title">Batas Waktu Tagihan Habis</p>
+          <p class="pay-result-desc">Tagihan ini sudah tidak berlaku. Silakan minta link pembayaran baru kepada penjual.</p>
         </div>
 
         <div id="pay-live-feedback" class="form-feedback" role="status" aria-live="polite" hidden></div>
 
         <div class="pay-footer-actions">
+          <p class="promo-hint" style="margin:0 0 8px;text-align:center;">
+            Status otomatis diperiksa setiap beberapa detik. Sudah transfer tapi belum berubah?
+          </p>
           <button type="button" id="pay-check-status-btn" class="btn btn-primary btn-full">
-            Saya Sudah Bayar · Cek Status
+            Saya Sudah Bayar, Cek Sekarang
           </button>
         </div>
       </section>

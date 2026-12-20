@@ -69,12 +69,13 @@
 
     <div id="mobile-nav" class="mobile-nav" hidden>
       <div class="container mobile-nav-links">
-        <a href="index.html">Home</a>
-        <a href="dashboard.html">Dashboard Gateway</a>
-        <a href="statistik.html">Statistik Pendapatan</a>
-        <a href="docs.html">Dokumentasi Bot Node.js</a>
-        <a href="#invoices-section">Daftar Invoice</a>
-        <a href="index.html#ulasan">Ulasan Website</a>
+        <a href="index.html">Beranda</a>
+        <a href="dashboard.html">Dasbor Penjual</a>
+        <a href="statistik.html">Laporan Pendapatan</a>
+        <a href="docs.html">Panduan Bot (Teknis)</a>
+        <a href="#invoices-section">Riwayat Tagihan</a>
+        <a href="index.html#bantuan">Tanya Jawab Pemula</a>
+        <a href="index.html#ulasan">Ulasan Pengguna</a>
         <a id="mobile-auth-link" href="login.html" class="mobile-nav-action">Masuk dengan Google</a>
       </div>
     </div>
@@ -93,13 +94,13 @@
           </div>
           <h1 id="auth-gate-title" class="section-title">Memeriksa Sesi Login</h1>
           <p id="auth-gate-desc" class="section-desc" style="margin-inline: auto; margin-bottom: 20px;">
-            Memastikan akun Google Anda sudah masuk sebelum membuka Dashboard Payment Gateway...
+            Memastikan akun Google Anda sudah masuk sebelum membuka Dasbor Penjual...
           </p>
           <div id="auth-gate-actions" class="hero-actions" style="justify-content: center;" hidden>
             <a id="auth-gate-login-link" href="login.html?reason=auth-required&next=dashboard.html" class="btn btn-primary">
               Masuk dengan Google
             </a>
-            <a href="index.html" class="btn btn-secondary">Kembali ke Home</a>
+            <a href="index.html" class="btn btn-secondary">Kembali ke Beranda</a>
           </div>
         </div>
       </div>
@@ -114,23 +115,23 @@
               <img id="member-avatar-img" src="" alt="Foto akun" width="44" height="44" class="header-avatar-img" style="width:44px;height:44px;" hidden>
               <div id="member-avatar-initials" class="auth-profile-initials" style="width:44px;height:44px;font-size:1.05rem;" aria-hidden="true">G</div>
               <div class="member-bar-text">
-                <p id="member-name" class="member-bar-name">Merchant Zeroix</p>
+                <p id="member-name" class="member-bar-name">Penjual Zeroix</p>
                 <p id="member-email" class="member-bar-email"></p>
-                <span id="member-role-badge" class="role-badge">Merchant Reguler</span>
+                <span id="member-role-badge" class="role-badge">Akun Penjual Biasa</span>
               </div>
             </div>
             <div class="member-bar-actions">
               <a id="gw-admin-link" href="admin.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;background:#F6CF4E;" hidden>Panel Admin</a>
-              <a href="index.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;">Home</a>
+              <a href="index.html" class="btn-mini" style="text-decoration:none;display:inline-flex;align-items:center;">Beranda</a>
               <button type="button" id="gw-signout-btn" class="btn-mini">Keluar Akun</button>
             </div>
           </div>
 
           <div id="premium-banner" class="premium-banner is-standard">
             <div>
-              <p id="premium-banner-title" class="premium-banner-title">Status Akun: Merchant Reguler</p>
+              <p id="premium-banner-title" class="premium-banner-title">Status Akun: Penjual Biasa</p>
               <p id="premium-banner-desc" class="premium-banner-desc">
-                Biaya gateway simulasi Rp1.000 per invoice (maksimal 5 invoice PENDING). Merchant Premium mendapat biaya Rp0 dan kuota tanpa batas.
+                Biaya aplikasi Rp1.000 per tagihan (maksimal 5 tagihan menunggu bayar bersamaan). Akun Premium bebas biaya aplikasi Rp0 dan kuota tanpa batas.
               </p>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -141,95 +142,115 @@
             </div>
           </div>
 
-          <section class="dashboard-saldo-strip" aria-label="Total Pendapatan Hari Ini dan Saldo Penarikan">
+          <div class="zx-quick-guide" aria-label="Panduan singkat cara pakai">
+            <span class="zx-quick-guide-label">Alur Cepat:</span>
+            <ol class="zx-quick-guide-steps">
+              <li><strong>1.</strong> Tulis nama pesanan &amp; harga</li>
+              <li><strong>2.</strong> Salin &amp; kirim Link Bayar ke pembeli</li>
+              <li><strong>3.</strong> Status otomatis <strong>Lunas</strong>, lalu tarik ke E-Wallet</li>
+            </ol>
+          </div>
+
+          <section class="dashboard-saldo-strip" aria-label="Ringkasan Pemasukan Hari Ini dan Saldo Penarikan">
             <div class="saldo-strip-card is-incoming">
               <div>
-                <span class="wallet-stat-label">Pemasukan Hari Ini</span>
+                <span class="wallet-stat-label">Uang Masuk Hari Ini</span>
                 <strong id="dash-total-incoming" class="wallet-stat-value">Rp0</strong>
               </div>
               <div class="saldo-strip-foot">
-                <p id="dash-incoming-sub" class="saldo-strip-note">Transaksi lunas hari ini · Reset pukul 00.00 WIB</p>
+                <p id="dash-incoming-sub" class="saldo-strip-note">Transaksi lunas hari ini, reset pukul 00.00 WIB</p>
                 <a href="statistik.html" class="btn-mini" style="text-decoration:none;background:#FFFFFF;">Lihat Laporan</a>
               </div>
             </div>
             <div class="saldo-strip-card is-ready">
               <div>
-                <span class="wallet-stat-label">Saldo Tersedia</span>
+                <span class="wallet-stat-label">Saldo Siap Ditarik</span>
                 <strong id="dash-available-balance" class="wallet-stat-value">Rp0</strong>
               </div>
-              <p class="saldo-strip-note">Dana bersih yang siap ditarik ke E-Wallet</p>
+              <p class="saldo-strip-note">Hasil jualan bersih yang siap dicairkan ke E-Wallet</p>
             </div>
             <div class="saldo-strip-card">
               <div>
-                <span class="wallet-stat-label">Dana Diproses &amp; Cair</span>
+                <span class="wallet-stat-label">Sudah Ditarik &amp; Diproses</span>
                 <strong id="dash-withdrawn-summary" class="wallet-stat-value">Rp0</strong>
               </div>
               <div class="saldo-strip-foot">
-                <span id="dash-sandbox-sub" class="saldo-strip-note">Transaksi uji coba: Rp0</span>
-                <button type="button" id="dash-go-withdraw-btn" class="btn-mini" style="background:#F6CF4E;">Tarik Dana</button>
+                <span id="dash-sandbox-sub" class="saldo-strip-note">Simulasi latihan: Rp0</span>
+                <button type="button" id="dash-go-withdraw-btn" class="btn-mini" style="background:#F6CF4E;">Tarik Saldo</button>
               </div>
             </div>
           </section>
 
           <div class="section-head">
-            <h1 class="section-title">Dasbor Merchant</h1>
+            <h1 class="section-title">Dasbor Penjual</h1>
             <p class="section-desc">
-              Kelola semua transaksi QRIS Anda di satu tempat: buat tagihan baru, bagikan link pembayaran ke pembeli, pantau status lunas otomatis, dan cairkan dana ke E-Wallet.
+              Buat tagihan QRIS dengan mudah, bagikan link pembayaran ke chat pembeli, pantau status otomatis jadi Lunas, dan cairkan uang ke E-Wallet.
             </p>
           </div>
 
           <div class="workbench-grid">
             <div class="workbench-main surface-card">
-              <div class="service-tabs is-4tabs" role="tablist" aria-label="Menu Dasbor Merchant">
-                <button type="button" role="tab" id="tab-invoice" class="service-tab is-active" aria-selected="true" data-gw-tab="invoice">Buat Tagihan</button>
-                <button type="button" role="tab" id="tab-withdraw" class="service-tab" aria-selected="false" data-gw-tab="withdraw">Tarik Dana</button>
-                <button type="button" role="tab" id="tab-webhook" class="service-tab" aria-selected="false" data-gw-tab="webhook">Notifikasi Otomatis</button>
-                <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">Integrasi Bot</button>
+              <div class="service-tabs is-4tabs" role="tablist" aria-label="Menu Dasbor Penjual">
+                <button type="button" role="tab" id="tab-invoice" class="service-tab is-active" aria-selected="true" data-gw-tab="invoice">1. Buat Tagihan</button>
+                <button type="button" role="tab" id="tab-withdraw" class="service-tab" aria-selected="false" data-gw-tab="withdraw">2. Tarik Saldo</button>
+                <button type="button" role="tab" id="tab-webhook" class="service-tab" aria-selected="false" data-gw-tab="webhook">Notifikasi (Teknis)</button>
+                <button type="button" role="tab" id="tab-api" class="service-tab" aria-selected="false" data-gw-tab="api">Sambung Bot (Teknis)</button>
               </div>
 
               <!-- TAB 1: Invoice QRIS Zeroix Gateway -->
               <div id="panel-invoice" role="tabpanel" aria-labelledby="tab-invoice">
-                <div class="field-group" style="margin-bottom:16px;">
-                  <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-                    <label for="gw-provider-select" class="field-label">Jenis Transaksi</label>
-                    <button type="button" id="check-gw-status-btn" class="btn-mini">Cek Koneksi Pembayaran</button>
-                  </div>
-                  <select id="gw-provider-select" class="text-input">
-                    <option value="live">Transaksi Asli / Uang Nyata (Semua Akun)</option>
-                    <option value="test" disabled>Uji Coba / Simulasi Gratis (Khusus Premium)</option>
-                  </select>
-                  <p id="gw-worker-status" class="promo-hint" style="margin:0;"></p>
-                </div>
-
                 <form id="invoice-form" novalidate>
                   <div class="form-row-two">
                     <div class="field-group">
-                      <label for="inv-ref-input" class="field-label">Judul Pesanan / No. Order</label>
-                      <input type="text" id="inv-ref-input" class="text-input" placeholder="Contoh: ORDER-MLBB-01" maxlength="40" required>
+                      <label for="inv-ref-input" class="field-label">Nama Barang / Pesanan</label>
+                      <input type="text" id="inv-ref-input" class="text-input" placeholder="Contoh: Jasa Desain / Paket Kaos" maxlength="40" required>
                     </div>
                     <div class="field-group">
-                      <label for="inv-amount-input" class="field-label">Nominal Harga (Rp)</label>
-                      <input type="number" id="inv-amount-input" class="text-input" min="100" max="9999901" step="100" placeholder="Contoh: 25000" required>
+                      <label for="inv-amount-input" class="field-label">Harga Barang (Rp)</label>
+                      <input type="number" id="inv-amount-input" class="text-input" min="100" max="9999901" step="100" placeholder="Contoh: 25000 (tanpa titik)" required>
+                      <div class="zx-quick-amt-row" role="group" aria-label="Pilih cepat nominal harga">
+                        <button type="button" class="zx-quick-amt-btn" data-amt="10000">Rp10rb</button>
+                        <button type="button" class="zx-quick-amt-btn" data-amt="25000">Rp25rb</button>
+                        <button type="button" class="zx-quick-amt-btn" data-amt="50000">Rp50rb</button>
+                        <button type="button" class="zx-quick-amt-btn" data-amt="100000">Rp100rb</button>
+                      </div>
                     </div>
                   </div>
 
                   <div class="form-row-two">
                     <div class="field-group">
-                      <label for="inv-channel-input" class="field-label">Keterangan Metode Bayar</label>
+                      <label for="inv-channel-input" class="field-label">Catatan untuk Pembeli (Opsional)</label>
                       <input type="text" id="inv-channel-input" class="text-input" value="QRIS Semua E-Wallet &amp; Bank" maxlength="45">
                     </div>
                     <div class="field-group" style="justify-content:flex-end;">
                       <label class="checkbox-row" for="inv-unique-check">
                         <input type="checkbox" id="inv-unique-check" checked>
-                        <span>Tambahkan kode unik otomatis agar mudah terdeteksi</span>
+                        <span>Tambah angka pembeda kecil otomatis (misal +Rp147) agar transaksi langsung dikenali</span>
                       </label>
                     </div>
                   </div>
 
+                  <details class="zx-advanced-details" style="margin-top:12px;">
+                    <summary class="zx-advanced-summary">Pengaturan Lanjutan &amp; Cek Koneksi (Opsional)</summary>
+                    <div class="zx-advanced-body">
+                      <div class="field-group">
+                        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                          <label for="gw-provider-select" class="field-label">Jenis Transaksi</label>
+                          <button type="button" id="check-gw-status-btn" class="btn-mini">Cek Koneksi Pembayaran</button>
+                        </div>
+                        <select id="gw-provider-select" class="text-input">
+                          <option value="live">Transaksi Asli / Uang Nyata (Semua Akun)</option>
+                          <option value="test" disabled>Simulasi Latihan Gratis (Khusus Premium)</option>
+                        </select>
+                        <p id="gw-worker-status" class="promo-hint" style="margin:0;"></p>
+                      </div>
+                    </div>
+                  </details>
+
                   <div id="invoice-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
 
                   <div style="margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;">
-                    <button type="submit" id="create-invoice-btn" class="btn btn-primary">Buat Tagihan QRIS</button>
+                    <button type="submit" id="create-invoice-btn" class="btn btn-primary">Buat QRIS &amp; Link Bayar</button>
                     <button type="button" id="reset-invoice-btn" class="btn btn-secondary">Kosongkan Form</button>
                   </div>
                 </form>
@@ -238,17 +259,17 @@
               <!-- TAB 2: Penarikan Saldo ke GoPay / DANA / ShopeePay / OVO -->
               <div id="panel-withdraw" role="tabpanel" aria-labelledby="tab-withdraw" hidden>
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:12px;">
-                  <span class="field-label" style="margin:0;">Saldo Penarikan E-Wallet (Mode Live)</span>
+                  <span class="field-label" style="margin:0;">Saldo Hasil Jualan yang Bisa Ditarik</span>
                   <button type="button" id="wd-refresh-btn" class="btn-mini">Muat Ulang Saldo</button>
                 </div>
 
                 <div class="wallet-balance-grid">
                   <div class="wallet-stat-box is-accent">
-                    <span class="wallet-stat-label">Total Pemasukan Berhasil</span>
+                    <span class="wallet-stat-label">Total Uang Masuk</span>
                     <strong id="wd-total-incoming" class="wallet-stat-value">Rp0</strong>
                   </div>
                   <div class="wallet-stat-box is-primary">
-                    <span class="wallet-stat-label">Saldo Tersedia</span>
+                    <span class="wallet-stat-label">Saldo Siap Tarik</span>
                     <strong id="wd-available-balance" class="wallet-stat-value">Rp0</strong>
                   </div>
                   <div class="wallet-stat-box">
@@ -256,13 +277,13 @@
                     <strong id="wd-pending-total" class="wallet-stat-value">Rp0</strong>
                   </div>
                   <div class="wallet-stat-box">
-                    <span class="wallet-stat-label">Berhasil Ditransfer</span>
+                    <span class="wallet-stat-label">Sudah Diterima</span>
                     <strong id="wd-completed-total" class="wallet-stat-value">Rp0</strong>
                   </div>
                 </div>
 
                 <p id="wd-sandbox-note" class="promo-hint" style="margin:0 0 12px;">
-                  Hanya transaksi Mode Live berstatus PAID yang dapat ditarik ke GoPay, DANA, ShopeePay, atau OVO. Minimal penarikan Rp10.000.
+                  Hanya transaksi uang asli yang sudah Lunas yang bisa ditarik ke GoPay, DANA, ShopeePay, atau OVO. Minimal penarikan Rp10.000.
                 </p>
 
                 <div class="auth-notice-box" style="margin-bottom:14px;">
@@ -339,23 +360,23 @@
               <div id="panel-webhook" role="tabpanel" aria-labelledby="tab-webhook" hidden>
                 <div class="field-group" style="margin-bottom:14px;">
                   <div class="auth-notice-box" style="margin-bottom:14px;">
-                    <p class="auth-notice-title">Apa itu Notifikasi Otomatis (Webhook)?</p>
+                    <p class="auth-notice-title">Khusus Pemilik Website / Bot (Boleh Diabaikan)</p>
                     <p class="auth-notice-text">
-                      Ini adalah fitur untuk memberi tahu sistem Anda secara otomatis begitu pembeli selesai membayar — tanpa perlu cek mutasi rekening manual. (Cocok untuk pemilik website/bot; jika hanya memakai Dasbor web, bagian ini boleh diabaikan.)
+                      Menu ini hanya untuk mengirim kabar otomatis ke server atau bot buatan sendiri saat pembeli sudah bayar. Jika Anda berjualan lewat halaman web ini saja, Anda tidak perlu menyentuh bagian ini.
                     </p>
                   </div>
-                  <label for="gw-webhook-input" class="field-label">Alamat Penerima Notifikasi Zeroix (Untuk Pengembang)</label>
+                  <label for="gw-webhook-input" class="field-label">Alamat Server Webhook Zeroix (Untuk Pengembang)</label>
                   <div class="copy-row">
                     <input type="text" id="gw-webhook-input" class="text-input" readonly>
                     <button type="button" id="copy-gw-webhook-btn" class="btn-mini">Salin Alamat</button>
                   </div>
                   <p class="promo-hint">
-                    Setiap pembayaran masuk diverifikasi otomatis oleh sistem keamanan Zeroix sebelum mengubah status tagihan menjadi <strong>Lunas</strong>.
+                    Setiap pembayaran masuk dicek otomatis oleh sistem keamanan Zeroix sebelum mengubah status tagihan menjadi <strong>Lunas</strong>.
                   </p>
                 </div>
 
                 <div class="field-group">
-                  <span class="field-label">Contoh Data Notifikasi Pembayaran Lunas</span>
+                  <span class="field-label">Contoh Data Notifikasi Pembayaran Lunas (Format Teknis)</span>
                   <pre id="webhook-payload-sample" class="code-block"></pre>
                 </div>
               </div>
@@ -363,9 +384,9 @@
               <!-- TAB 3: API Key Bot Node.js & Callback URL -->
               <div id="panel-api" role="tabpanel" aria-labelledby="tab-api" hidden>
                 <div class="auth-notice-box" style="margin-bottom:14px;">
-                  <p class="auth-notice-title">API Key Bot Node.js (WhatsApp / Telegram / Discord)</p>
+                  <p class="auth-notice-title">Khusus Pemilik Bot Otomatis (Opsional)</p>
                   <p class="auth-notice-text">
-                    Pakai API Key berawalan <code>zix_bot_</code> ini di file <code>.env</code> bot Node.js Anda agar bot bisa membuat QRIS dinamis dan memeriksa pembayaran otomatis tanpa login ulang.
+                    Kalau Anda hanya memakai Dasbor web ini untuk berjualan, Anda tidak perlu mengisi bagian ini. Kode <code>zix_bot_</code> hanya dipakai untuk menghubungkan bot WhatsApp, Telegram, atau Discord milik Anda sendiri.
                   </p>
                 </div>
 
@@ -400,7 +421,7 @@
                     <button type="button" id="save-callback-btn" class="btn-mini">Simpan</button>
                     <button type="button" id="test-callback-btn" class="btn-mini" style="background:#F6CF4E;">Cek Koneksi Bot</button>
                   </div>
-                  <p id="callback-status" class="promo-hint">Opsional untuk server bot berdomain publik. Jika bot Anda dijalankan di Panel Pterodactyl tanpa domain, biarkan kosong — bot tetap otomatis tahu saat transaksi sudah lunas.</p>
+                  <p id="callback-status" class="promo-hint">Opsional untuk server bot berdomain publik. Jika bot Anda dijalankan di Panel Pterodactyl tanpa domain, biarkan kosong. Bot tetap otomatis tahu saat transaksi sudah lunas.</p>
                 </div>
 
                 <div class="field-group" style="margin-bottom:14px;">
@@ -428,41 +449,44 @@
 
               <dl class="summary-list">
                 <div class="summary-row">
-                  <dt>Merchant</dt>
+                  <dt>Akun Penjual</dt>
                   <dd id="summary-merchant">-</dd>
                 </div>
                 <div class="summary-row">
-                  <dt>Nominal Pokok</dt>
+                  <dt>Harga Barang</dt>
                   <dd id="summary-base">Rp0</dd>
                 </div>
                 <div class="summary-row">
-                  <dt>Biaya Layanan</dt>
+                  <dt>Biaya Aplikasi</dt>
                   <dd id="summary-fee">Rp1.000</dd>
                 </div>
                 <div class="summary-row">
-                  <dt>Kode Unik Sistem</dt>
-                  <dd id="summary-unique">Otomatis dari Zeroix</dd>
+                  <dt>Angka Pembeda</dt>
+                  <dd id="summary-unique">Otomatis (+kode kecil)</dd>
                 </div>
                 <div class="summary-row summary-total">
-                  <dt>Estimasi Tagihan</dt>
+                  <dt>Total Dibayar Pembeli</dt>
                   <dd id="summary-total">Rp0</dd>
                 </div>
               </dl>
 
               <p class="summary-hint">
-                Setiap tagihan aktif memiliki masa berlaku sesuai pengaturan Admin Utama dengan nominal unik otomatis Zeroix Gateway.
+                Setelah tagihan dibuat, Anda mendapat gambar QRIS dan Link Bayar untuk dikirim ke pembeli.
               </p>
 
               <div class="qris-preview-box" id="latest-qris-card" hidden>
-                <span class="status-badge is-pending" id="latest-qris-status">PENDING</span>
+                <span class="status-badge is-pending" id="latest-qris-status">Menunggu Bayar</span>
                 <div class="qris-canvas-wrap" id="latest-qris-canvas-wrap"></div>
                 <div>
                   <p class="history-title" id="latest-qris-amount">Rp0</p>
                   <p class="history-sub" id="latest-qris-ref">INV-</p>
                 </div>
+                <p class="promo-hint" style="margin:0;text-align:center;">
+                  Kirim Link Bayar ke WhatsApp/chat pembeli, atau tunjukkan QR di atas.
+                </p>
                 <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
+                  <button type="button" id="copy-latest-paylink-btn" class="btn btn-primary btn-full">Salin Link Bayar (Kirim ke Pembeli)</button>
                   <button type="button" id="open-latest-qris-btn" class="btn btn-secondary btn-full">Lihat QRIS &amp; Struk</button>
-                  <button type="button" id="copy-latest-paylink-btn" class="btn btn-primary btn-full">Salin Link Bayar (Untuk Pembeli)</button>
                 </div>
               </div>
             </aside>
@@ -481,8 +505,8 @@
               <div class="history-tools">
                 <label for="invoice-search" class="sr-only">Cari nomor tagihan atau nominal</label>
                 <input type="search" id="invoice-search" class="text-input" style="max-width:220px;" placeholder="Cari pesanan atau nominal" autocomplete="off">
-                <button type="button" id="export-invoices-csv-btn" class="btn-mini" style="background:#D7F9EE;">Unduh CSV</button>
-                <button type="button" id="clear-invoices-btn" class="btn-mini">Hapus Uji Coba</button>
+                <button type="button" id="export-invoices-csv-btn" class="btn-mini" style="background:#D7F9EE;">Unduh Excel (CSV)</button>
+                <button type="button" id="clear-invoices-btn" class="btn-mini">Bersihkan Tagihan Batal</button>
               </div>
             </div>
 
@@ -494,8 +518,8 @@
             </div>
 
             <div id="invoices-empty" class="empty-state-box">
-              <p class="empty-state-title">Belum ada invoice dibuat</p>
-              <p class="empty-state-desc">Buat tagihan QRIS dinamis melalui formulir di atas untuk mulai menguji alur pembayaran.</p>
+              <p class="empty-state-title">Belum ada tagihan dibuat</p>
+              <p class="empty-state-desc">Isi nama pesanan dan harga di formulir di atas untuk membuat QRIS &amp; Link Bayar pertama Anda.</p>
             </div>
 
             <ul id="invoices-list" class="history-list" hidden></ul>
@@ -550,7 +574,7 @@
       </div>
       <div class="modal-body">
         <p class="section-desc" style="margin:0 0 12px;">
-          Pilih paket durasi untuk menikmati biaya layanan Rp0, kuota PENDING tanpa batas, dan akses Mode Sandbox Test. Status aktif otomatis begitu QRIS lunas.
+          Pilih paket durasi untuk menikmati biaya aplikasi Rp0, membuat tagihan tanpa batas harian, dan akses mode simulasi latihan. Status aktif otomatis begitu QRIS dibayar.
         </p>
 
         <div id="prem-plan-grid" class="zx-prem-plan-grid">

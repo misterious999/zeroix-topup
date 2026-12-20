@@ -262,6 +262,21 @@
     });
   });
 
+  /* 4b. Beginner FAQ Accordion */
+  document.querySelectorAll('.faq-trigger[aria-controls]').forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      const panelId = trigger.getAttribute('aria-controls');
+      const panel = panelId ? document.getElementById(panelId) : null;
+      if (!panel) return;
+      const isExpanded = trigger.getAttribute('aria-expanded') === 'true';
+      const nextExpanded = !isExpanded;
+      trigger.setAttribute('aria-expanded', String(nextExpanded));
+      panel.hidden = !nextExpanded;
+      const icon = trigger.querySelector('.faq-icon');
+      if (icon) icon.textContent = nextExpanded ? '−' : '+';
+    });
+  });
+
   /* 5. Firebase Realtime Database: Komentar & Sistem Bintang */
   const reviewForm = document.getElementById('review-form');
   const reviewNameInput = document.getElementById('review-name');

@@ -188,6 +188,15 @@
     return s || 'Menunggu Bayar';
   }
 
+  function formatFriendlyWithdrawStatus(status) {
+    const s = String(status || '').trim().toUpperCase();
+    if (s === 'COMPLETED' || s === 'PAID') return 'Sudah Ditransfer';
+    if (s === 'PENDING') return 'Menunggu Diproses';
+    if (s === 'REJECTED') return 'Ditolak';
+    if (s === 'CANCELLED') return 'Dibatalkan';
+    return s || 'Menunggu Diproses';
+  }
+
   function formatRupiah(val) {
     return 'Rp' + Number(val || 0).toLocaleString('id-ID');
   }
@@ -505,8 +514,8 @@
     if (optTest) {
       optTest.disabled = !canSandbox;
       optTest.textContent = canSandbox
-        ? 'Uji Coba / Simulasi Gratis (Premium / Admin)'
-        : 'Uji Coba / Simulasi Gratis (Khusus Premium)';
+        ? 'Simulasi Latihan Gratis (Premium / Admin)'
+        : 'Simulasi Latihan Gratis (Khusus Premium)';
     }
     if (!canSandbox && gwProviderSelect.value === 'test') {
       gwProviderSelect.value = 'live';
@@ -524,11 +533,11 @@
       const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
       gwWorkerStatus.hidden = false;
       if (!workerUrl) {
-        gwWorkerStatus.textContent = 'URL Cloudflare Worker belum disetel di firebase-config.js (ZEROIX_WORKER_URL).';
+        gwWorkerStatus.textContent = 'Koneksi server pembayaran belum disetel.';
       } else if (!isPremium()) {
-        gwWorkerStatus.textContent = 'Akun biasa aktif pada Mode Live Zeroix Gateway. Upgrade ke Role Premium untuk membuka Mode Sandbox Test.';
+        gwWorkerStatus.textContent = 'Aktif dalam mode Transaksi Uang Asli. Akun Premium dapat memakai mode Simulasi Latihan.';
       } else {
-        gwWorkerStatus.textContent = `Terhubung ke server Zeroix Gateway (${isTest ? 'Mode Sandbox Test' : 'Mode Live Produksi'}).`;
+        gwWorkerStatus.textContent = `Terhubung ke server (${isTest ? 'Mode Simulasi Latihan' : 'Mode Transaksi Uang Asli'}).`;
       }
     }
     updateSummary();
@@ -620,8 +629,8 @@
       ? `${formatRupiah(fee)} (${feeVal}%)`
       : (fee === 0 && isPremium() ? 'Rp0 (Premium)' : formatRupiah(fee));
     if (summaryFee) summaryFee.textContent = feeLabel;
-    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis dari Zeroix' : 'Nonaktif (nominal pas)';
-    if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode unik)` : 'Rp0';
+    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis (+kode kecil)' : 'Tidak dipakai (nominal pas)';
+    if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ angka pembeda)` : 'Rp0';
   }
 
   /* Latest QRIS Preview Card */
@@ -734,7 +743,7 @@
       } finally {
         if (createInvoiceBtn) {
           createInvoiceBtn.disabled = false;
-          createInvoiceBtn.textContent = 'Buat Tagihan QRIS Dinamis';
+          createInvoiceBtn.textContent = 'Buat QRIS & Link Bayar';
         }
       }
     });
@@ -752,6 +761,15 @@
   [invAmountInput, invUniqueCheck].forEach((el) => {
     el?.addEventListener('input', updateSummary);
     el?.addEventListener('change', updateSummary);
+  });
+
+  document.querySelectorAll('.zx-quick-amt-btn[data-amt]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      if (!invAmountInput) return;
+      invAmountInput.value = String(btn.dataset.amt || '');
+      updateSummary();
+      invAmountInput.focus();
+    });
   });
 
   if (openLatestQrisBtn) {
@@ -1002,7 +1020,7 @@
 
       const modeBadge = document.createElement('span');
       modeBadge.className = 'role-badge role-badge-inline';
-      modeBadge.textContent = inv.mode === 'test' ? 'UJI COBA' : 'ASLI';
+      modeBadge.textContent = inv.mode === 'test' ? 'SIMULASI' : 'ASLI';
 
       meta.append(idBadge, statusBadge, modeBadge);
 
@@ -1023,7 +1041,7 @@
 
       const sub = document.createElement('p');
       sub.className = 'history-sub';
-      sub.textContent = `Pokok ${formatRupiah(inv.baseAmount)} + Biaya ${formatRupiah(inv.fee)} + Kode Unik ${inv.uniqueCode}`;
+      sub.textContent = `Harga ${formatRupiah(inv.baseAmount)} + Biaya ${formatRupiah(inv.fee)} + Kode Unik ${inv.uniqueCode}`;
 
       left.append(meta, title, sub);
 
@@ -1049,7 +1067,7 @@
         const payLinkBtn = document.createElement('button');
         payLinkBtn.type = 'button';
         payLinkBtn.className = 'btn-mini';
-        payLinkBtn.textContent = 'Link Bayar';
+        payLinkBtn.textContent = 'Salin Link Bayar';
         payLinkBtn.addEventListener('click', () => copyTextToClipboard(payUrl, payLinkBtn));
         actions.appendChild(payLinkBtn);
       }
@@ -1059,10 +1077,10 @@
         const checkBtn = document.createElement('button');
         checkBtn.type = 'button';
         checkBtn.className = 'btn-mini';
-        checkBtn.textContent = 'Cek Status';
+        checkBtn.textContent = 'Cek Pembayaran';
         checkBtn.addEventListener('click', async () => {
           checkBtn.disabled = true;
-          checkBtn.textContent = 'Cek...';
+          checkBtn.textContent = 'Mengecek...';
           try {
             const res = await callWorkerApi(`/gateway/orders/${encodeURIComponent(remoteOrderId)}?mode=${inv.mode || 'live'}`);
             if (res.invoice) {
@@ -1078,7 +1096,7 @@
               if (res.dbSynced === false) {
                 showBoxFeedback(
                   invoiceFeedback,
-                  `Status invoice ${res.invoice.status}, tetapi gagal disimpan ke database ${res.dbError || ''}. Saldo belum bisa dihitung sebelum sinkron ke database.`.trim(),
+                  `Status tagihan ${formatFriendlyStatus(res.invoice.status)}, tetapi gagal tersimpan ke database ${res.dbError || ''}. Saldo belum bisa dihitung sebelum sinkron.`.trim(),
                   'error'
                 );
               }
@@ -1087,10 +1105,10 @@
               }
             }
           } catch (err) {
-            showBoxFeedback(invoiceFeedback, err.message || 'Gagal cek status tagihan.', 'error');
+            showBoxFeedback(invoiceFeedback, err.message || 'Gagal mengecek status pembayaran.', 'error');
           } finally {
             checkBtn.disabled = false;
-            checkBtn.textContent = 'Cek Status';
+            checkBtn.textContent = 'Cek Pembayaran';
           }
         });
         actions.appendChild(checkBtn);
@@ -1266,7 +1284,7 @@
 
     const statusBadge = document.createElement('span');
     statusBadge.className = `status-badge is-${inv.status.toLowerCase()}`;
-    statusBadge.textContent = `${inv.status} · ${inv.id}`;
+    statusBadge.textContent = `${formatFriendlyStatus(inv.status)} · ${inv.id}`;
 
     const qrWrap = document.createElement('div');
     qrWrap.className = 'qris-canvas-wrap';
@@ -1279,38 +1297,28 @@
 
     const subInfo = document.createElement('p');
     subInfo.className = 'history-sub';
-    subInfo.textContent = `Order: ${inv.orderRef} · Mode: ${inv.mode === 'test' ? 'Sandbox Test' : 'Live'} · Kode Unik: ${inv.uniqueCode}`;
+    subInfo.textContent = `Pesanan: ${inv.orderRef} · ${inv.mode === 'test' ? 'Simulasi Latihan' : 'Transaksi Asli'} · Angka Pembeda: ${inv.uniqueCode}`;
 
     qrBox.append(statusBadge, qrWrap, amountTitle, subInfo);
     invoiceModalBody.append(qrBox);
 
     if (inv.dynamicQris && inv.status === 'PENDING') {
-      const payloadLabel = document.createElement('span');
-      payloadLabel.className = 'field-label';
-      payloadLabel.textContent = 'String QRIS Dinamis Zeroix Gateway:';
-
-      const payloadCode = document.createElement('pre');
-      payloadCode.className = 'code-block';
-      payloadCode.textContent = inv.dynamicQris;
-
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'btn btn-secondary btn-full';
-      copyBtn.textContent = 'Salin String QRIS Dinamis';
-      copyBtn.addEventListener('click', () => copyTextToClipboard(inv.dynamicQris, copyBtn));
-
-      invoiceModalBody.append(payloadLabel, payloadCode, copyBtn);
+      const guideNote = document.createElement('p');
+      guideNote.className = 'promo-hint';
+      guideNote.style.cssText = 'margin:10px 0 8px;text-align:center;';
+      guideNote.textContent = 'Salin Link Bayar untuk dikirim ke WhatsApp/chat pembeli, atau minta pembeli langsung scan QR di atas.';
+      invoiceModalBody.append(guideNote);
 
       const publicUrl = buildPublicPayUrl(inv);
       if (publicUrl) {
         const payRow = document.createElement('div');
-        payRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;';
+        payRow.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px;';
 
         const copyPayBtn = document.createElement('button');
         copyPayBtn.type = 'button';
         copyPayBtn.className = 'btn btn-primary';
         copyPayBtn.style.flex = '1 1 180px';
-        copyPayBtn.textContent = 'Salin Link Bayar Publik';
+        copyPayBtn.textContent = 'Salin Link Bayar (Kirim ke Pembeli)';
         copyPayBtn.addEventListener('click', () => copyTextToClipboard(publicUrl, copyPayBtn));
 
         const openPayLink = document.createElement('a');
@@ -1323,6 +1331,31 @@
         payRow.append(copyPayBtn, openPayLink);
         invoiceModalBody.append(payRow);
       }
+
+      const rawDetails = document.createElement('details');
+      rawDetails.className = 'zx-advanced-details';
+
+      const rawSummary = document.createElement('summary');
+      rawSummary.className = 'zx-advanced-summary';
+      rawSummary.textContent = 'Teks QRIS Mentah (Khusus Aplikasi / Bot)';
+
+      const rawBody = document.createElement('div');
+      rawBody.className = 'zx-advanced-body';
+
+      const payloadCode = document.createElement('pre');
+      payloadCode.className = 'code-block';
+      payloadCode.textContent = inv.dynamicQris;
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'btn btn-secondary btn-full';
+      copyBtn.style.marginTop = '8px';
+      copyBtn.textContent = 'Salin Teks QRIS';
+      copyBtn.addEventListener('click', () => copyTextToClipboard(inv.dynamicQris, copyBtn));
+
+      rawBody.append(payloadCode, copyBtn);
+      rawDetails.append(rawSummary, rawBody);
+      invoiceModalBody.append(rawDetails);
 
       openModal(invoiceModal, triggerEl);
       await renderQrCodeInto(qrWrap, inv.dynamicQris);
@@ -1460,17 +1493,17 @@
       const billing = getBillingSettings();
       const premRule = formatFeeTierSummary(billing.premiumFeeType, billing.premiumFeeValue);
       const regRule = formatFeeTierSummary(billing.regularFeeType, billing.regularFeeValue);
-      const quotaText = billing.regularMaxPending === 0 ? 'tanpa batas' : `maksimal ${billing.regularMaxPending} invoice PENDING`;
+      const quotaText = billing.regularMaxPending === 0 ? 'tanpa batas' : `maksimal ${billing.regularMaxPending} tagihan menunggu bayar`;
       premiumBanner.classList.toggle('is-standard', !premiumActive);
       if (premiumActive) {
-        premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Merchant Premium Aktif)' : 'Status: Merchant Premium Aktif';
-        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live Zeroix Gateway · Biaya layanan ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit.`;
+        premiumBannerTitle.textContent = isAdmin ? 'Status: Pemilik Utama (Akun Premium Aktif)' : 'Status: Akun Premium Aktif';
+        premiumBannerDesc.textContent = `Bebas biaya aplikasi (${premRule} per tagihan), tanpa batas antrean tagihan, masa bayar ${billing.invoiceExpiryMinutes} menit, dan mendukung mode simulasi latihan.`;
       } else if (isExpired) {
-        premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler (Masa Premium Berakhir)';
-        premiumBannerDesc.textContent = `Hanya Mode Live Zeroix Gateway · Tarif Reguler (${regRule} per invoice, ${quotaText}). Hubungi admin untuk memperpanjang Sandbox.`;
+        premiumBannerTitle.textContent = 'Status Akun: Penjual Biasa (Masa Premium Berakhir)';
+        premiumBannerDesc.textContent = `Biaya aplikasi ${regRule} per tagihan (${quotaText}, masa bayar ${billing.invoiceExpiryMinutes} menit). Perpanjang Premium untuk kembali menikmati biaya Rp0.`;
       } else {
-        premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler';
-        premiumBannerDesc.textContent = `Hanya Mode Live Zeroix Gateway · Biaya ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Mode Sandbox khusus Merchant Premium.`;
+        premiumBannerTitle.textContent = 'Status Akun: Penjual Biasa';
+        premiumBannerDesc.textContent = `Transaksi uang asli · Biaya aplikasi ${regRule} per tagihan (${quotaText}, masa bayar ${billing.invoiceExpiryMinutes} menit).`;
       }
     }
 
@@ -1659,14 +1692,14 @@
       if (todayIncoming > 0 || totalIncoming > 0) {
         dashIncomingSub.textContent = `${todayInfo.label} (reset 00.00 WIB) · Total masuk: ${formatRupiah(totalIncoming)}`;
       } else if (sandboxTot > 0) {
-        dashIncomingSub.textContent = `Hari ini Rp0 · Terdeteksi ${formatRupiah(sandboxTot)} dari Mode Sandbox (uji coba tidak masuk saldo)`;
+        dashIncomingSub.textContent = `Hari ini Rp0 · Tercatat ${formatRupiah(sandboxTot)} dari Simulasi Latihan (tidak masuk saldo)`;
       } else {
         dashIncomingSub.textContent = `${todayInfo.label} · Reset otomatis pukul 00.00 WIB`;
       }
     }
     if (dashAvailableBalance) dashAvailableBalance.textContent = formatRupiah(state.availableBalance);
     if (dashWithdrawnSummary) dashWithdrawnSummary.textContent = formatRupiah(completedTot + pendingTot);
-    if (dashSandboxSub) dashSandboxSub.textContent = `Sandbox uji coba: ${formatRupiah(sandboxTot)}`;
+    if (dashSandboxSub) dashSandboxSub.textContent = `Simulasi latihan: ${formatRupiah(sandboxTot)}`;
 
     if (wdTotalIncoming) wdTotalIncoming.textContent = formatRupiah(totalIncoming);
     if (wdAvailableBalance) wdAvailableBalance.textContent = formatRupiah(state.availableBalance);
@@ -1674,8 +1707,8 @@
     if (wdCompletedTotal) wdCompletedTotal.textContent = formatRupiah(completedTot);
     if (wdSandboxNote) {
       wdSandboxNote.textContent = sandboxTot > 0
-        ? `Total saldo masuk Live Anda: ${formatRupiah(totalIncoming)} (Minimal penarikan Rp10.000). Catatan: transaksi simulasi Sandbox sebesar ${formatRupiah(sandboxTot)} tidak dihitung sebagai saldo riil.`
-        : 'Patokan penarikan dihitung dari Total Saldo Masuk (transaksi Mode Live berstatus PAID) dikurangi antrean & dana sudah cair. Minimal Rp10.000.';
+        ? `Total uang masuk transaksi asli: ${formatRupiah(totalIncoming)} (Minimal penarikan Rp10.000). Catatan: transaksi simulasi latihan ${formatRupiah(sandboxTot)} tidak dihitung sebagai saldo uang asli.`
+        : 'Saldo dihitung dari total uang masuk transaksi asli yang sudah Lunas dikurangi dana yang sedang diproses atau sudah ditarik. Minimal penarikan Rp10.000.';
     }
   }
 
@@ -1712,7 +1745,7 @@
 
       const statusSpan = document.createElement('span');
       statusSpan.className = `status-badge is-${String(wd.status || 'PENDING').toLowerCase()}`;
-      statusSpan.textContent = wd.status;
+      statusSpan.textContent = formatFriendlyWithdrawStatus(wd.status);
 
       const ewSpan = document.createElement('span');
       ewSpan.className = 'ewallet-pill';
@@ -2098,7 +2131,7 @@
     premQrResult.hidden = false;
     const status = String(order.status || 'PENDING').toUpperCase();
     if (premOrderStatusBadge) {
-      premOrderStatusBadge.textContent = status;
+      premOrderStatusBadge.textContent = formatFriendlyStatus(status);
       premOrderStatusBadge.className = `status-badge is-${status.toLowerCase()}`;
     }
     if (premOrderAmountEl) {
