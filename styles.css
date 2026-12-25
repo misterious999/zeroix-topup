@@ -1792,14 +1792,18 @@ input:disabled {
 
 /* Dedicated Login Page */
 .login-section {
-  padding-block: 40px 64px;
+  min-height: calc(100dvh - 156px);
+  display: flex;
+  align-items: center;
+  padding-block: 24px;
 }
 
 .login-page-grid {
+  width: 100%;
+  max-width: 440px;
+  margin-inline: auto;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 28px;
-  align-items: center;
 }
 
 .login-visual-card {
@@ -1864,14 +1868,15 @@ input:disabled {
 }
 
 .login-card-panel {
-  padding: 28px 22px;
+  padding: 26px 22px;
 }
 
 .login-page-title {
-  margin: 0 0 8px;
-  font-size: clamp(1.45rem, 3vw, 1.85rem);
+  margin: 0 0 16px;
+  font-size: clamp(1.35rem, 3vw, 1.65rem);
   font-weight: 800;
   line-height: 1.2;
+  text-align: center;
 }
 
 .auth-redirect-alert {
@@ -2980,8 +2985,7 @@ input:disabled {
   }
 
   .login-page-grid {
-    grid-template-columns: 1.05fr 0.95fr;
-    gap: 36px;
+    max-width: 440px;
   }
 
   .member-bar {

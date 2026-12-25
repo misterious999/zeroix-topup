@@ -24,6 +24,14 @@
   const codeCancel = document.getElementById('docs-code-cancel');
   const codeWithdraw = document.getElementById('docs-code-withdraw');
   const codeWebhook = document.getElementById('docs-code-webhook');
+  const codeWebhookPhp = document.getElementById('docs-code-webhook-php');
+  const codeWebhookPayloads = document.getElementById('docs-code-webhook-payloads');
+
+  const whTabs = document.querySelectorAll('[data-wh-tab]');
+  const whPanels = {
+    node: document.getElementById('docs-wh-panel-node'),
+    php: document.getElementById('docs-wh-panel-php')
+  };
 
   const featTabs = document.querySelectorAll('[data-docs-tab]');
   const featPanels = {
@@ -163,6 +171,18 @@ async function ajukanPenarikan({ ewallet, accountNumber, accountName, amount, id
     }
   }
 
+  function switchWhTab(kind) {
+    const valid = kind === 'php' ? 'php' : 'node';
+    whTabs.forEach((btn) => {
+      const active = btn.dataset.whTab === valid;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-selected', String(active));
+    });
+    Object.entries(whPanels).forEach(([panelKey, el]) => {
+      if (el) el.hidden = panelKey !== valid;
+    });
+  }
+
   function switchFeatTab(key) {
     const valid = ['create', 'wait', 'cancel', 'withdraw'].includes(key) ? key : 'create';
     featTabs.forEach((btn) => {
@@ -260,30 +280,99 @@ console.log('Pengajuan terkirim:', res.withdrawal.id);`;
 
   if (codeWebhook) {
     codeWebhook.textContent = `import crypto from 'node:crypto';
+import express from 'express';
 
-// Tempel di route Express yang sudah ada di server bot Anda:
+// Pasang route POST sebelum middleware express.json() global agar raw body tetap utuh:
 app.post('/zeroix-callback', express.raw({ type: 'application/json' }), async (req, res) => {
   const secret = process.env.ZEROIX_CALLBACK_SECRET || '';
   const sig = req.get('X-Zeroix-Signature') || '';
+
   if (secret) {
     const expected = crypto.createHmac('sha256', secret).update(req.body).digest('hex');
-    if (sig !== expected) return res.status(401).json({ ok: false, error: 'Signature tidak valid' });
+    const a = Buffer.from(sig, 'utf8');
+    const b = Buffer.from(expected, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return res.status(401).json({ ok: false, error: 'Signature tidak valid' });
+    }
   }
 
-  const { event, invoiceId, totalAmount, withdrawalId } = JSON.parse(req.body.toString('utf8'));
-  if (event === 'invoice.paid') {
-    // Transaksi LUNAS! Kirim produk otomatis:
-    await kirimProdukKePembeli(invoiceId, totalAmount);
+  const data = JSON.parse(req.body.toString('utf8'));
+  if (data.event === 'callback.test') {
+    return res.status(200).json({ ok: true, message: 'Pong dari server bot!' });
   }
-  if (event === 'withdrawal.completed') {
-    console.log('Tarik dana selesai ditransfer:', withdrawalId);
+  if (data.event === 'invoice.paid') {
+    // Pastikan invoiceId belum pernah diproses sebelumnya (idempoten)
+    await kirimProdukKePembeli(data.invoiceId, data.totalAmount);
   }
-  res.status(200).json({ ok: true });
+  if (data.event === 'withdrawal.completed') {
+    console.log('Tarik dana selesai ditransfer:', data.withdrawalId);
+  }
+  if (data.event === 'withdrawal.rejected') {
+    console.log('Tarik dana ditolak:', data.withdrawalId, data.adminNote);
+  }
+  return res.status(200).json({ ok: true });
 });`;
+  }
+
+  if (codeWebhookPhp) {
+    codeWebhookPhp.textContent = `<?php
+$rawBody = file_get_contents('php://input');
+$secret  = getenv('ZEROIX_CALLBACK_SECRET') ?: '';
+$sig     = $_SERVER['HTTP_X_ZEROIX_SIGNATURE'] ?? '';
+
+if ($secret !== '') {
+    $expected = hash_hmac('sha256', $rawBody, $secret);
+    if (!hash_equals($expected, strtolower(trim($sig)))) {
+        http_response_code(401);
+        header('Content-Type: application/json');
+        echo json_encode(['ok' => false, 'error' => 'Invalid signature']);
+        exit;
+    }
+}
+
+$data = json_decode($rawBody, true) ?: [];
+$event = $data['event'] ?? '';
+
+if ($event === 'invoice.paid') {
+    // Tandai pesanan lunas & kirim produk otomatis
+    // $data['invoiceId'], $data['totalAmount'], $data['paidAt']
+} elseif ($event === 'withdrawal.completed') {
+    // Penarikan selesai dikirim admin
+}
+
+http_response_code(200);
+header('Content-Type: application/json');
+echo json_encode(['ok' => true]);`;
+  }
+
+  if (codeWebhookPayloads) {
+    codeWebhookPayloads.textContent = `// 1) Event saat pembeli LUNAS membayar QRIS:
+{
+  "event": "invoice.paid",
+  "invoiceId": "ORDER-TOKO-01-1234",
+  "gatewayOrderId": "ord_abc123",
+  "totalAmount": 26037,
+  "status": "PAID",
+  "paidAt": 1765645200000
+}
+
+// 2) Event saat penarikan dana diproses Admin (completed / rejected):
+{
+  "event": "withdrawal.completed",
+  "withdrawalId": "WD-123456-AB12CD",
+  "ewallet": "DANA",
+  "accountNumber": "081234567890",
+  "amount": 50000,
+  "status": "COMPLETED",
+  "transferRef": "TRF-DANA-9910"
+}`;
   }
 
   modTabs.forEach((btn) => {
     btn.addEventListener('click', () => switchModTab(btn.dataset.modTab));
+  });
+  whTabs.forEach((btn) => {
+    btn.addEventListener('click', () => switchWhTab(btn.dataset.whTab));
   });
   featTabs.forEach((btn) => {
     btn.addEventListener('click', () => switchFeatTab(btn.dataset.docsTab));
@@ -306,6 +395,7 @@ app.post('/zeroix-callback', express.raw({ type: 'application/json' }), async (r
   });
 
   switchModTab('esm');
+  switchWhTab('node');
   switchFeatTab('create');
   renderEnvExample('');
 

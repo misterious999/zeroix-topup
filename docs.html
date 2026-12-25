@@ -227,18 +227,65 @@
           </div>
         </article>
 
-        <!-- Opsional: Notifikasi Otomatis (Webhook) -->
-        <article class="surface-card">
-          <span class="section-tag">Opsional · Untuk Server Berdomain</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Terima Notifikasi Pembayaran Otomatis (Webhook)</h2>
+        <!-- Panduan Lengkap Menggunakan Webhook -->
+        <article id="panduan-webhook" class="surface-card">
+          <span class="section-tag">Panduan Webhook · Otomatis Real-Time</span>
+          <h2 class="section-title" style="font-size:1.5rem;">Cara Menggunakan Webhook Notifikasi Otomatis</h2>
           <p class="section-desc" style="margin-bottom:14px;">
-            Jika bot Anda sudah memiliki server publik (contoh: <code>https://bot.domainanda.com</code>), isi alamatnya di menu <strong>Dasbor &rarr; Integrasi Bot</strong> agar Zeroix langsung mengirim kabar saat transaksi <strong>Lunas</strong> atau pencairan selesai. Jika tidak punya domain, cukup pakai fungsi <code>tungguLunas()</code> di atas.
+            Webhook adalah pemberitahuan otomatis dari server Zeroix ke server website atau bot Anda setiap kali tagihan berstatus <strong>Lunas (PAID)</strong> atau penarikan saldo diproses. Gunakan panduan ini jika aplikasi Anda sudah online dengan domain <code>https://</code>.
           </p>
-          <div class="docs-code-head">
-            <span class="field-label">Contoh route penerima notifikasi di Express / server yang sudah ada</span>
-            <button type="button" class="btn-mini" data-copy-target="docs-code-webhook">Salin Kode</button>
+
+          <div class="docs-quick-grid" style="margin-bottom:18px;">
+            <div class="docs-param-item">
+              <strong>1. Buat Endpoint Penerima</strong><br>
+              Siapkan route <code>POST</code> publik (contoh: <code>https://tokoanda.com/zeroix-callback</code>) yang menerima JSON dan segera membalas <code>HTTP 200</code> dalam &lt; 5 detik.
+            </div>
+            <div class="docs-param-item">
+              <strong>2. Daftarkan di Dasbor</strong><br>
+              Masuk ke <a href="dashboard.html?tab=api" style="font-weight:800;color:var(--color-indigo);">Dasbor &rarr; API Bot</a>, simpan URL Callback Anda, lalu klik <strong>Buat / Putar Secret</strong> untuk mendapatkan kunci verifikasi.
+            </div>
+            <div class="docs-param-item">
+              <strong>3. Uji dengan Cek Koneksi</strong><br>
+              Klik tombol <strong>Cek Koneksi Bot</strong> di Dasbor. Zeroix akan mengirim event <code>callback.test</code> dan menampilkan status HTTP + latensinya di log.
+            </div>
           </div>
-          <pre id="docs-code-webhook" class="code-block is-script"></pre>
+
+          <div class="docs-inline-note" style="margin-bottom:14px;">
+            <strong>Header Keamanan yang Dikirim Zeroix:</strong><br>
+            &bull; <code>X-Zeroix-Event</code>: nama kejadian (<code>invoice.paid</code>, <code>withdrawal.completed</code>, <code>withdrawal.rejected</code>, atau <code>callback.test</code>)<br>
+            &bull; <code>X-Zeroix-Timestamp</code>: waktu pengiriman (Unix ms)<br>
+            &bull; <code>X-Zeroix-Signature</code>: tanda tangan HMAC-SHA256 hex dari <em>raw JSON body</em> memakai Secret Callback Anda
+          </div>
+
+          <div class="service-tabs" role="tablist" aria-label="Pilih bahasa penerima webhook" style="margin-bottom:12px;">
+            <button type="button" role="tab" id="docs-wh-node" class="service-tab is-active" aria-selected="true" data-wh-tab="node">Node.js (Express)</button>
+            <button type="button" role="tab" id="docs-wh-php" class="service-tab" aria-selected="false" data-wh-tab="php">PHP Native / Laravel</button>
+          </div>
+
+          <div id="docs-wh-panel-node" role="tabpanel" aria-labelledby="docs-wh-node">
+            <div class="docs-code-head">
+              <span class="field-label">Contoh penerima Webhook di Node.js / Express (dengan verifikasi HMAC aman)</span>
+              <button type="button" class="btn-mini" data-copy-target="docs-code-webhook">Salin Kode</button>
+            </div>
+            <pre id="docs-code-webhook" class="code-block is-script"></pre>
+          </div>
+
+          <div id="docs-wh-panel-php" role="tabpanel" aria-labelledby="docs-wh-php" hidden>
+            <div class="docs-code-head">
+              <span class="field-label">Contoh penerima Webhook di PHP (<code>zeroix-callback.php</code>)</span>
+              <button type="button" class="btn-mini" data-copy-target="docs-code-webhook-php">Salin Kode</button>
+            </div>
+            <pre id="docs-code-webhook-php" class="code-block is-script"></pre>
+          </div>
+
+          <div class="field-group" style="margin-top:14px;">
+            <span class="field-label">Contoh Payload Event (<code>invoice.paid</code> &amp; <code>withdrawal.completed</code>)</span>
+            <pre id="docs-code-webhook-payloads" class="code-block is-script"></pre>
+          </div>
+
+          <p class="promo-hint" style="margin-top:10px;">
+            <strong>Catatan Keamanan:</strong> Pastikan route callback tidak mengarah ke <code>localhost</code> atau IP privat (diblokir proteksi SSRF), dan selalu proses pesanan secara idempoten (cek dulu apakah <code>invoiceId</code> sudah pernah diproses agar tidak kirim produk dua kali).
+          </p>
         </article>
 
         <!-- Kamus Endpoint API -->

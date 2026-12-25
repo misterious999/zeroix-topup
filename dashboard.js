@@ -445,6 +445,10 @@
     });
   });
 
+  document.querySelectorAll('[data-switch-tab]').forEach((btn) => {
+    btn.addEventListener('click', () => switchTab(btn.dataset.switchTab));
+  });
+
   /* Billing Rules from Admin Utama (/gateway_settings) */
   function getBillingSettings() {
     if (authApi.getGatewaySettings) return authApi.getGatewaySettings();

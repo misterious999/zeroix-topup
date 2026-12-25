@@ -337,25 +337,46 @@
 
               <!-- TAB 3: Webhook Zeroix Gateway -->
               <div id="panel-webhook" role="tabpanel" aria-labelledby="tab-webhook" hidden>
-                <div class="field-group" style="margin-bottom:14px;">
-                  <div class="auth-notice-box" style="margin-bottom:14px;">
-                    <p class="auth-notice-title">Apa itu Notifikasi Otomatis (Webhook)?</p>
-                    <p class="auth-notice-text">
-                      Ini adalah fitur untuk memberi tahu sistem Anda secara otomatis begitu pembeli selesai membayar — tanpa perlu cek mutasi rekening manual. (Cocok untuk pemilik website/bot; jika hanya memakai Dasbor web, bagian ini boleh diabaikan.)
-                    </p>
+                <div class="auth-notice-box" style="margin-bottom:14px;">
+                  <p class="auth-notice-title">Cara Kerja Webhook Notifikasi Otomatis</p>
+                  <p class="auth-notice-text">
+                    Webhook membuat Zeroix langsung mengirim sinyal ke server website/bot Anda begitu pembayaran <strong>Lunas (PAID)</strong> atau penarikan dana selesai, tanpa perlu refresh manual.
+                  </p>
+                </div>
+
+                <div class="docs-endpoint-list" style="margin-bottom:14px;">
+                  <div class="docs-endpoint-card">
+                    <strong style="display:block;margin-bottom:4px;">Langkah 1 · Siapkan URL Penerima di Server Anda</strong>
+                    <p class="feature-desc" style="margin:0;">Buat route <code>POST</code> publik berawalan <code>https://</code> (misal <code>https://tokoanda.com/zeroix-callback</code>) yang menerima body JSON dan membalas status <code>200 OK</code> dalam &lt; 5 detik. <em>Catatan: Jika bot berjalan di Panel Pterodactyl tanpa domain publik, Anda tidak perlu webhook — cukup gunakan fungsi <code>tungguLunas()</code> di Panduan Bot.</em></p>
                   </div>
-                  <label for="gw-webhook-input" class="field-label">Alamat Penerima Notifikasi Zeroix (Untuk Pengembang)</label>
+                  <div class="docs-endpoint-card">
+                    <strong style="display:block;margin-bottom:4px;">Langkah 2 · Simpan URL Callback &amp; Secret HMAC</strong>
+                    <p class="feature-desc" style="margin:0;">Buka tab <strong>API Bot</strong>, tempel URL penerima Anda pada kolom <em>Alamat Penerima Notifikasi</em>, klik <strong>Buat / Putar Secret</strong> untuk kunci <code>X-Zeroix-Signature</code>, lalu tekan <strong>Cek Koneksi Bot</strong> untuk mengirim ping tes.</p>
+                  </div>
+                  <div class="docs-endpoint-card">
+                    <strong style="display:block;margin-bottom:4px;">Langkah 3 · Verifikasi Signature &amp; Proses Event</strong>
+                    <p class="feature-desc" style="margin:0;">Validasi header <code>X-Zeroix-Signature</code> (HMAC-SHA256 dari raw JSON body), lalu tangani event <code>invoice.paid</code>, <code>withdrawal.completed</code>, atau <code>withdrawal.rejected</code>.</p>
+                  </div>
+                </div>
+
+                <div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:16px;">
+                  <button type="button" class="btn btn-primary" data-switch-tab="api">Atur URL Callback di Tab API Bot</button>
+                  <a href="docs.html#panduan-webhook" class="btn btn-secondary">Lihat Contoh Kode Webhook Lengkap</a>
+                </div>
+
+                <div class="field-group" style="margin-bottom:14px;">
+                  <label for="gw-webhook-input" class="field-label">Alamat Webhook Gateway Zeroix (Internal Worker)</label>
                   <div class="copy-row">
                     <input type="text" id="gw-webhook-input" class="text-input" readonly>
                     <button type="button" id="copy-gw-webhook-btn" class="btn-mini">Salin Alamat</button>
                   </div>
                   <p class="promo-hint">
-                    Setiap pembayaran masuk diverifikasi otomatis oleh sistem keamanan Zeroix sebelum mengubah status tagihan menjadi <strong>Lunas</strong>.
+                    Setiap pembayaran QRIS masuk diverifikasi otomatis oleh Worker Zeroix sebelum meneruskan notifikasi <code>invoice.paid</code> ke URL Callback merchant Anda.
                   </p>
                 </div>
 
                 <div class="field-group">
-                  <span class="field-label">Contoh Data Notifikasi Pembayaran Lunas</span>
+                  <span class="field-label">Contoh Data Notifikasi Pembayaran Lunas (<code>invoice.paid</code>)</span>
                   <pre id="webhook-payload-sample" class="code-block"></pre>
                 </div>
               </div>
