@@ -30,6 +30,7 @@
 
   let isBusy = false;
   let signedInViaAction = false;
+  let redirectScheduled = false;
 
   if (redirectAlert && authRequiredReason) {
     redirectAlert.hidden = false;
@@ -66,6 +67,11 @@
       if (signedInView) signedInView.hidden = true;
       if (configWarning) configWarning.hidden = authApi.hasValidAuthConfig();
       if (openAdminBtn) openAdminBtn.hidden = true;
+      const errCode = authApi.getAuthErrorCode ? authApi.getAuthErrorCode() : '';
+      if (errCode) {
+        showFeedback(authApi.formatAuthError({ code: errCode }), 'error');
+        authApi.clearAuthErrorCode?.();
+      }
       return;
     }
 
@@ -76,6 +82,10 @@
     const activeRole = role || authApi.getRole();
     const isAdmin = activeRole === 'admin' && authApi.isAdminUser(user);
     const isPremium = authApi.isPremiumRole(activeRole);
+    const finalTargetUrl = (nextUrl.startsWith('admin.html') && !isAdmin) ? 'dashboard.html' : nextUrl;
+    if (continueTopupBtn) {
+      continueTopupBtn.href = finalTargetUrl;
+    }
 
     if (roleBadge) {
       roleBadge.textContent = authApi.getRoleLabel(activeRole);
@@ -123,10 +133,11 @@
       profileInitials.textContent = initialChar;
     }
 
-    if (signedInViaAction) {
+    if (signedInViaAction && !redirectScheduled) {
+      redirectScheduled = true;
       showFeedback('Login berhasil. Mengarahkan ke halaman tujuan...', 'success');
       window.setTimeout(() => {
-        window.location.replace(nextUrl);
+        window.location.replace(finalTargetUrl);
       }, 450);
     }
   }
@@ -143,10 +154,13 @@
         signedInViaAction = true;
         const user = await authApi.signInWithGoogle();
         if (user) {
-          renderView(user, true);
+          renderView(user, true, authApi.getRole());
+        } else {
+          showFeedback('Membuka halaman verifikasi akun Google...', 'success');
         }
       } catch (err) {
         signedInViaAction = false;
+        redirectScheduled = false;
         showFeedback(authApi.formatAuthError(err), 'error');
       } finally {
         isBusy = false;

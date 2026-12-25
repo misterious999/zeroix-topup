@@ -3523,6 +3523,19 @@ input:disabled {
   color: var(--ink-primary);
 }
 
+.pay-merchant-badge {
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 8px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid var(--ink-primary);
+  background: #F6CF4E;
+  color: var(--ink-primary);
+  font-size: 0.76rem;
+  font-weight: 800;
+}
+
 .pay-invoice-sub {
   margin: 0 0 16px;
   font-size: 0.84rem;

@@ -91,6 +91,16 @@
   const botKeyStatus = document.getElementById('bot-key-status');
   const botEnvSample = document.getElementById('bot-env-sample');
   const copyBotEnvBtn = document.getElementById('copy-bot-env-btn');
+  const storeNameInput = document.getElementById('store-name-input');
+  const storeWaInput = document.getElementById('store-wa-input');
+  const saveStoreProfileBtn = document.getElementById('save-store-profile-btn');
+  const storeProfileStatus = document.getElementById('store-profile-status');
+
+  const callbackSecretInput = document.getElementById('callback-secret-input');
+  const copyCbSecretBtn = document.getElementById('copy-cb-secret-btn');
+  const regenCbSecretBtn = document.getElementById('regen-cb-secret-btn');
+  const callbackSecretStatus = document.getElementById('callback-secret-status');
+
   const merchantCallbackInput = document.getElementById('merchant-callback-input');
   const saveCallbackBtn = document.getElementById('save-callback-btn');
   const testCallbackBtn = document.getElementById('test-callback-btn');
@@ -154,6 +164,7 @@
     pendingWdIdempotencyKey: null,
     lastFocusSyncAt: 0,
     savedEwallets: [],
+    pendingCancelInvoiceId: '',
     selectedPremDays: 7,
     activePremOrder: null,
     premPollTimer: null
@@ -281,6 +292,14 @@
       const res = await callWorkerApi('/gateway/bot-key');
       const prof = res.profile || {};
       if (botKeyLabelInput && prof.label) botKeyLabelInput.value = prof.label;
+      if (storeNameInput && prof.storeName) storeNameInput.value = prof.storeName;
+      if (storeWaInput && prof.storeWhatsapp) storeWaInput.value = prof.storeWhatsapp;
+      if (callbackSecretInput && prof.callbackSecretMasked) {
+        callbackSecretInput.value = prof.callbackSecretMasked;
+      }
+      if (callbackSecretStatus && prof.hasCallbackSecret) {
+        callbackSecretStatus.textContent = `Secret HMAC aktif (${prof.callbackSecretMasked}). Klik "Buat / Putar Secret" untuk mengganti dan menyalin nilai utuhnya.`;
+      }
       if (merchantCallbackInput && prof.callbackUrl) {
         merchantCallbackInput.value = prof.callbackUrl;
         saveMerchantSettings({ callbackUrl: prof.callbackUrl });
@@ -339,60 +358,21 @@
     }
   }
 
-  function getRtdbBaseUrl() {
-    const raw = authApi.dbUrl || window.ZEROIX_FIREBASE_CONFIG?.databaseURL || '';
-    return raw ? String(raw).replace(/\/+$/, '') : '';
-  }
-
-  async function getRtdbAuthContext() {
-    if (state.rtdbSyncDisabled) return null;
-    const baseUrl = getRtdbBaseUrl();
-    const uid = state.user?.uid;
-    if (!baseUrl || !uid || typeof state.user?.getIdToken !== 'function') return null;
+  async function clearInvoicesInRtdb() {
+    if (!state.user || state.rtdbSyncDisabled) return;
     try {
-      const token = await state.user.getIdToken();
-      if (!token) return null;
-      return { baseUrl, uid, token };
-    } catch {
-      return null;
-    }
-  }
-
-  async function clearInvoicesInRtdb(invoicesToDelete) {
-    const ctx = await getRtdbAuthContext();
-    if (!ctx) return;
-    const list = Array.isArray(invoicesToDelete) ? invoicesToDelete : [];
-    const deletableKeys = list
-      .filter((inv) => inv && inv.id && !(inv.status === 'PAID' && inv.mode !== 'test'))
-      .map((inv) => String(inv.id).replace(/[.#$/[\]]/g, '_'));
-    if (deletableKeys.length === 0) return;
-    try {
-      await Promise.allSettled(
-        deletableKeys.map((sanitizeKey) =>
-          fetch(
-            `${ctx.baseUrl}/qris_invoices/${encodeURIComponent(ctx.uid)}/${encodeURIComponent(sanitizeKey)}.json?auth=${encodeURIComponent(ctx.token)}`,
-            { method: 'DELETE' }
-          )
-        )
-      );
+      await callWorkerApi('/gateway/invoices', { method: 'DELETE' });
     } catch {
       // ignore
     }
   }
 
   async function pullInvoicesFromRtdb() {
-    const ctx = await getRtdbAuthContext();
-    if (!ctx) return;
+    if (!state.user || state.rtdbSyncDisabled) return;
     try {
-      const url = `${ctx.baseUrl}/qris_invoices/${encodeURIComponent(ctx.uid)}.json?auth=${encodeURIComponent(ctx.token)}`;
-      const res = await fetch(url);
-      if (res.status === 401 || res.status === 403) {
-        state.rtdbSyncDisabled = true;
-        return;
-      }
-      if (!res.ok) return;
-      const remoteObj = await res.json();
-      if (!remoteObj || typeof remoteObj !== 'object') return;
+      const res = await callWorkerApi('/gateway/invoices');
+      const remoteList = Array.isArray(res?.invoices) ? res.invoices : [];
+      if (remoteList.length === 0) return;
 
       const localList = loadInvoices();
       const mergedMap = new Map();
@@ -402,7 +382,7 @@
 
       const now = Date.now();
       let changed = false;
-      Object.values(remoteObj).forEach((remoteInv) => {
+      remoteList.forEach((remoteInv) => {
         if (!remoteInv || !remoteInv.id) return;
         const normalizedRemote = (remoteInv.status === 'PENDING' && remoteInv.expiresAt && now > Number(remoteInv.expiresAt))
           ? { ...remoteInv, status: 'EXPIRED' }
@@ -810,6 +790,65 @@
   if (copyBotEnvBtn && botEnvSample) {
     copyBotEnvBtn.addEventListener('click', () => copyTextToClipboard(botEnvSample.textContent, copyBotEnvBtn));
   }
+  if (saveStoreProfileBtn && storeNameInput && storeWaInput) {
+    saveStoreProfileBtn.addEventListener('click', async () => {
+      const storeName = storeNameInput.value.trim() || 'ZeroixDark Marketplace';
+      const storeWhatsapp = storeWaInput.value.replace(/[^0-9]/g, '') || '62895416479539';
+      saveStoreProfileBtn.disabled = true;
+      saveStoreProfileBtn.textContent = 'Menyimpan...';
+      try {
+        const res = await callWorkerApi('/gateway/bot-key/store', {
+          method: 'POST',
+          body: { storeName, storeWhatsapp }
+        });
+        storeNameInput.value = res.storeName || storeName;
+        storeWaInput.value = res.storeWhatsapp || storeWhatsapp;
+        if (storeProfileStatus) {
+          storeProfileStatus.textContent = `Tersimpan! Link bayar menampilkan "${res.storeName}" · CS WA ${res.storeWhatsapp}.`;
+        }
+      } catch (err) {
+        if (storeProfileStatus) {
+          storeProfileStatus.textContent = err?.message || 'Gagal menyimpan profil toko.';
+        }
+      } finally {
+        saveStoreProfileBtn.disabled = false;
+        saveStoreProfileBtn.textContent = 'Simpan Profil Toko';
+      }
+    });
+  }
+  if (copyCbSecretBtn && callbackSecretInput) {
+    copyCbSecretBtn.addEventListener('click', () => {
+      if (!callbackSecretInput.value || callbackSecretInput.value.includes('...')) {
+        if (callbackSecretStatus) {
+          callbackSecretStatus.textContent = 'Klik "Buat / Putar Secret" terlebih dahulu untuk menyalin nilai utuh.';
+        }
+        return;
+      }
+      copyTextToClipboard(callbackSecretInput.value, copyCbSecretBtn);
+    });
+  }
+  if (regenCbSecretBtn && callbackSecretInput) {
+    regenCbSecretBtn.addEventListener('click', async () => {
+      regenCbSecretBtn.disabled = true;
+      regenCbSecretBtn.textContent = 'Membuat...';
+      try {
+        const res = await callWorkerApi('/gateway/bot-key/callback/secret', { method: 'POST' });
+        if (res.callbackSecret) {
+          callbackSecretInput.value = res.callbackSecret;
+          if (callbackSecretStatus) {
+            callbackSecretStatus.textContent = 'Secret tanda tangan baru aktif! Segera salin ke .env server bot Anda (header X-Zeroix-Signature).';
+          }
+        }
+      } catch (err) {
+        if (callbackSecretStatus) {
+          callbackSecretStatus.textContent = err?.message || 'Gagal membuat secret callback.';
+        }
+      } finally {
+        regenCbSecretBtn.disabled = false;
+        regenCbSecretBtn.textContent = 'Buat / Putar Secret';
+      }
+    });
+  }
   if (regenApiKeyBtn && merchantApiKeyInput) {
     regenApiKeyBtn.addEventListener('click', async () => {
       regenApiKeyBtn.disabled = true;
@@ -1126,6 +1165,44 @@
           });
           actions.appendChild(simBtn);
         }
+
+        const cancelBtn = document.createElement('button');
+        cancelBtn.type = 'button';
+        cancelBtn.className = 'btn-danger-mini';
+        const isConfirming = state.pendingCancelInvoiceId === inv.id;
+        cancelBtn.textContent = isConfirming ? 'Yakin Batal?' : 'Batalkan';
+        cancelBtn.addEventListener('click', async () => {
+          if (state.pendingCancelInvoiceId !== inv.id) {
+            state.pendingCancelInvoiceId = inv.id;
+            renderInvoices();
+            return;
+          }
+          cancelBtn.disabled = true;
+          cancelBtn.textContent = 'Membatalkan...';
+          try {
+            const res = await callWorkerApi(`/gateway/orders/${encodeURIComponent(remoteOrderId)}/cancel`, {
+              method: 'POST',
+              body: { mode: inv.mode || 'live' }
+            });
+            state.pendingCancelInvoiceId = '';
+            if (res.invoice) {
+              const list = loadInvoices();
+              const idx = list.findIndex((x) => x.id === inv.id);
+              if (idx !== -1) {
+                list[idx] = { ...list[idx], ...res.invoice };
+                saveInvoices(list);
+                renderInvoices();
+                if (state.latestInvoiceId === inv.id) renderLatestQrisPreview(list[idx]);
+              }
+            }
+            showBoxFeedback(invoiceFeedback, `Tagihan ${inv.id} berhasil dibatalkan.`, 'success');
+          } catch (err) {
+            state.pendingCancelInvoiceId = '';
+            renderInvoices();
+            showBoxFeedback(invoiceFeedback, err?.message || 'Gagal membatalkan tagihan.', 'error');
+          }
+        });
+        actions.appendChild(cancelBtn);
       }
 
       right.append(price, actions);
@@ -1202,9 +1279,8 @@
     clearInvoicesBtn.addEventListener('click', () => {
       const allInvoices = loadInvoices();
       const kept = allInvoices.filter((inv) => inv && inv.status === 'PAID' && inv.mode !== 'test');
-      const toDelete = allInvoices.filter((inv) => !(inv && inv.status === 'PAID' && inv.mode !== 'test'));
       saveInvoices(kept);
-      clearInvoicesInRtdb(toDelete);
+      clearInvoicesInRtdb();
       state.latestInvoiceId = kept[0]?.id || null;
       renderLatestQrisPreview(kept[0] || null);
       renderInvoices();

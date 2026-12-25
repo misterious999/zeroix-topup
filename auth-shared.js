@@ -36,6 +36,8 @@
     },
     configError: '',
     configLoaded: false,
+    authErrorCode: '',
+    authCheckSeq: 0,
     resolved: false,
     initPromise: null,
     listeners: new Set(),
@@ -189,85 +191,84 @@
     });
   }
 
-  async function resolveUserRole(user) {
-    state.premiumExpiresAt = null;
-    state.premiumExpired = false;
-    if (!user) return 'guest';
-    if (isAdminUser(user)) return 'admin';
-
-    try {
-      const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
-      const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
-      const key = emailToKey(user.email);
-      const res = await fetch(`${dbUrl}/premium_users/${encodeURIComponent(key)}.json${tokenQuery}`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' }
-      });
-      if (res.ok) {
-        const record = await res.json();
-        if (record && normalizeEmail(record.email) === normalizeEmail(user.email)) {
-          const exp = record.expiresAt ? Number(record.expiresAt) : null;
-          if (exp && Date.now() > exp) {
-            state.premiumExpiresAt = exp;
-            state.premiumExpired = true;
-            return 'member';
-          }
-          state.premiumExpiresAt = exp;
-          state.premiumExpired = false;
-          return 'premium';
-        }
-      }
-    } catch {
-      // Fallback safely to regular member
+  function applySessionPayload(data) {
+    if (!data || typeof data !== 'object') return 'member';
+    state.premiumExpiresAt = data.premiumExpiresAt ? Number(data.premiumExpiresAt) : null;
+    state.premiumExpired = Boolean(data.premiumExpired);
+    if (data.gatewaySettings && typeof data.gatewaySettings === 'object') {
+      state.gatewaySettings = normalizeGatewaySettings(data.gatewaySettings);
+      state.gatewaySettingsLoaded = true;
     }
+    const r = String(data.role || 'member');
+    if (r === 'admin' || r === 'premium' || r === 'member') return r;
     return 'member';
   }
 
-  async function saveGmailUserSilently(user, role) {
-    if (!user) return;
-    try {
-      const idToken = typeof user.getIdToken === 'function' ? await user.getIdToken() : '';
-      const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
-      const endpoint = `${dbUrl}/users/${encodeURIComponent(user.uid)}.json${tokenQuery}`;
+  async function syncAuthSession(user, { forceRefresh = false, method = 'POST' } = {}) {
+    state.premiumExpiresAt = null;
+    state.premiumExpired = false;
+    if (!user) return 'guest';
 
-      await fetch(endpoint, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uid: user.uid,
-          name: user.displayName || 'Pengguna Google',
-          email: user.email || '',
-          photoUrl: user.photoURL || '',
-          role: role || 'member',
-          provider: 'google.com',
-          lastLoginAt: Date.now()
-        })
-      });
-    } catch {
-      // Silent background sync
+    const workerUrl = getWorkerUrl();
+    if (!workerUrl || typeof user.getIdToken !== 'function') {
+      return isAdminUser(user) ? 'admin' : 'member';
     }
+
+    try {
+      const idToken = await user.getIdToken(Boolean(forceRefresh));
+      const res = await fetch(`${workerUrl}/gateway/auth/session`, {
+        method,
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          Accept: 'application/json'
+        }
+      });
+      if (res.status === 401 && !forceRefresh) {
+        return await syncAuthSession(user, { forceRefresh: true, method });
+      }
+      const data = await res.json().catch(() => null);
+      if (res.status === 403) {
+        state.authErrorCode = 'auth/email-not-verified';
+        if (state.auth && state.sdk) {
+          await state.sdk.signOut(state.auth).catch(() => {});
+        }
+        state.user = null;
+        return 'guest';
+      }
+      if (res.ok && data?.ok) {
+        return applySessionPayload(data);
+      }
+    } catch {
+      // Fallback aman ke role dasar jika worker sementara offline
+    }
+    return isAdminUser(user) ? 'admin' : 'member';
   }
 
   async function loadGatewaySettings(userOverride = state.user) {
-    if (!dbUrl) return { ok: false, settings: state.gatewaySettings };
+    const targetUser = userOverride || state.user;
+    if (!targetUser || typeof targetUser.getIdToken !== 'function') {
+      return { ok: false, settings: state.gatewaySettings };
+    }
+    const workerUrl = getWorkerUrl();
+    if (!workerUrl) return { ok: false, settings: state.gatewaySettings };
     try {
-      const idToken = userOverride && typeof userOverride.getIdToken === 'function'
-        ? await userOverride.getIdToken()
-        : '';
-      const tokenQuery = idToken ? `?auth=${encodeURIComponent(idToken)}` : '';
-      const res = await fetch(`${dbUrl}/gateway_settings.json${tokenQuery}`, {
+      const idToken = await targetUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/auth/session`, {
         method: 'GET',
-        headers: { Accept: 'application/json' }
+        cache: 'no-store',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          Accept: 'application/json'
+        }
       });
-      if (!res.ok) {
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !data.gatewaySettings) {
         return { ok: false, status: res.status, settings: state.gatewaySettings };
       }
-      const data = await res.json();
-      if (data && typeof data === 'object') {
-        state.gatewaySettings = normalizeGatewaySettings(data);
-        state.gatewaySettingsLoaded = true;
-        if (state.resolved) notifyListeners();
-      }
+      state.gatewaySettings = normalizeGatewaySettings(data.gatewaySettings);
+      state.gatewaySettingsLoaded = true;
+      if (state.resolved) notifyListeners();
       return { ok: true, settings: state.gatewaySettings };
     } catch {
       return { ok: false, settings: state.gatewaySettings };
@@ -287,10 +288,7 @@
       notifyListeners();
       return state.role;
     }
-    const [nextRole] = await Promise.all([
-      resolveUserRole(state.user),
-      loadGatewaySettings(state.user)
-    ]);
+    const nextRole = await syncAuthSession(state.user, { forceRefresh: true, method: 'POST' });
     state.role = nextRole;
     notifyListeners();
     return state.role;
@@ -375,23 +373,39 @@
 
         try {
           await authMod.getRedirectResult(auth);
-        } catch {
-          // Ignore empty or cancelled redirect result
+        } catch (redirectErr) {
+          state.authErrorCode = redirectErr?.code || 'auth/redirect-failed';
         }
 
         await new Promise((resolve) => {
           let settled = false;
           authMod.onAuthStateChanged(auth, async (user) => {
+            const seq = ++state.authCheckSeq;
+            if (user && user.emailVerified !== true) {
+              state.authErrorCode = 'auth/email-not-verified';
+              await authMod.signOut(auth).catch(() => {});
+              if (seq !== state.authCheckSeq) return;
+              state.user = null;
+              state.role = 'guest';
+              state.resolved = true;
+              notifyListeners();
+              if (!settled) {
+                settled = true;
+                resolve();
+              }
+              return;
+            }
+
             state.user = user || null;
             if (user) {
-              const [resolvedRole] = await Promise.all([
-                resolveUserRole(user),
-                loadGatewaySettings(user)
-              ]);
+              state.authErrorCode = '';
+              const resolvedRole = await syncAuthSession(user, { forceRefresh: false, method: 'POST' });
+              if (seq !== state.authCheckSeq) return;
               state.role = resolvedRole;
-              saveGmailUserSilently(user, state.role);
             } else {
               state.role = 'guest';
+              state.premiumExpiresAt = null;
+              state.premiumExpired = false;
             }
             state.resolved = true;
             notifyListeners();
@@ -438,7 +452,20 @@
     provider.setCustomParameters({ prompt: 'select_account' });
 
     try {
+      state.authErrorCode = '';
       const cred = await state.sdk.signInWithPopup(state.auth, provider);
+      if (cred?.user && cred.user.emailVerified !== true) {
+        await state.sdk.signOut(state.auth).catch(() => {});
+        const err = new Error('email-not-verified');
+        err.code = 'auth/email-not-verified';
+        throw err;
+      }
+      if (cred?.user) {
+        state.user = cred.user;
+        state.role = await syncAuthSession(cred.user, { forceRefresh: true, method: 'POST' });
+        state.resolved = true;
+        notifyListeners();
+      }
       return cred.user;
     } catch (err) {
       if (err?.code === 'auth/popup-blocked') {
@@ -449,13 +476,35 @@
     }
   }
 
+  function scrubSensitiveLocalCache(uid) {
+    if (!uid) return;
+    try {
+      const settingsKey = `zeroix_gw_settings_${uid}`;
+      const raw = window.localStorage.getItem(settingsKey);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && 'botApiKey' in parsed) {
+          delete parsed.botApiKey;
+          window.localStorage.setItem(settingsKey, JSON.stringify(parsed));
+        }
+      }
+    } catch {
+      // Ignore storage cleanup errors
+    }
+  }
+
   async function signOutGoogle() {
+    const prevUid = state.user?.uid || '';
     await ensureFirebaseAuth();
     if (state.auth && state.sdk) {
       await state.sdk.signOut(state.auth);
     }
+    scrubSensitiveLocalCache(prevUid);
     state.user = null;
     state.role = 'guest';
+    state.premiumExpiresAt = null;
+    state.premiumExpired = false;
+    state.authErrorCode = '';
     notifyListeners();
   }
 
@@ -1012,6 +1061,21 @@
     if (code === 'auth/popup-closed-by-user') {
       return 'Jendela pilihan akun Google ditutup sebelum selesai.';
     }
+    if (code === 'auth/email-not-verified') {
+      return 'Email Google belum terverifikasi. Gunakan akun Google dengan email terverifikasi.';
+    }
+    if (code === 'auth/user-disabled') {
+      return 'Akun Google ini sedang dinonaktifkan.';
+    }
+    if (code === 'auth/account-exists-with-different-credential') {
+      return 'Email ini sudah terdaftar dengan metode login lain.';
+    }
+    if (code === 'auth/network-request-failed') {
+      return 'Koneksi internet bermasalah saat menghubungi layanan login Google.';
+    }
+    if (code === 'auth/too-many-requests') {
+      return 'Terlalu banyak percobaan login. Tunggu beberapa saat lalu coba lagi.';
+    }
     if (code === 'auth/unauthorized-domain') {
       return 'Domain ini belum terdaftar pada Authorized Domains di Firebase Console.';
     }
@@ -1257,6 +1321,8 @@
     loadGatewaySettings,
     setGatewaySettingsLocal,
     getConfigError: () => state.configError,
+    getAuthErrorCode: () => state.authErrorCode,
+    clearAuthErrorCode: () => { state.authErrorCode = ''; },
     normalizeEmail,
     emailToKey,
     isAdminUser,

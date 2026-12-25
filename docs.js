@@ -259,10 +259,18 @@ console.log('Pengajuan terkirim:', res.withdrawal.id);`;
   }
 
   if (codeWebhook) {
-    codeWebhook.textContent = `// Tempel di route Express yang sudah ada di server bot Anda:
-app.post('/zeroix-callback', express.json(), async (req, res) => {
-  const { event, invoiceId, totalAmount, withdrawalId } = req.body || {};
+    codeWebhook.textContent = `import crypto from 'node:crypto';
 
+// Tempel di route Express yang sudah ada di server bot Anda:
+app.post('/zeroix-callback', express.raw({ type: 'application/json' }), async (req, res) => {
+  const secret = process.env.ZEROIX_CALLBACK_SECRET || '';
+  const sig = req.get('X-Zeroix-Signature') || '';
+  if (secret) {
+    const expected = crypto.createHmac('sha256', secret).update(req.body).digest('hex');
+    if (sig !== expected) return res.status(401).json({ ok: false, error: 'Signature tidak valid' });
+  }
+
+  const { event, invoiceId, totalAmount, withdrawalId } = JSON.parse(req.body.toString('utf8'));
   if (event === 'invoice.paid') {
     // Transaksi LUNAS! Kirim produk otomatis:
     await kirimProdukKePembeli(invoiceId, totalAmount);
@@ -270,7 +278,6 @@ app.post('/zeroix-callback', express.json(), async (req, res) => {
   if (event === 'withdrawal.completed') {
     console.log('Tarik dana selesai ditransfer:', withdrawalId);
   }
-
   res.status(200).json({ ok: true });
 });`;
   }

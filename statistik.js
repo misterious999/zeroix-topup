@@ -231,20 +231,7 @@
 
   async function fetchFallbackAnalyticsFromRtdb() {
     const uid = state.user?.uid;
-    const dbUrl = String(authApi.dbUrl || window.ZEROIX_FIREBASE_CONFIG?.databaseURL || '').replace(/\/+$/, '');
-    let remoteMap = {};
-    if (uid && dbUrl && typeof state.user?.getIdToken === 'function') {
-      try {
-        const token = await state.user.getIdToken();
-        const res = await fetch(`${dbUrl}/qris_invoices/${encodeURIComponent(uid)}.json?auth=${encodeURIComponent(token)}`);
-        if (res.ok) {
-          const json = await res.json();
-          if (json && typeof json === 'object') remoteMap = json;
-        }
-      } catch {
-        // lanjut fallback localStorage
-      }
-    }
+    const remoteMap = {};
     try {
       const raw = window.localStorage.getItem(`zeroix_gw_invoices_${uid || 'guest'}`);
       const list = raw ? JSON.parse(raw) : [];

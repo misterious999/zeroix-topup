@@ -101,13 +101,73 @@ function createRtdbSimulator() {
     if (url.origin === 'https://identitytoolkit.googleapis.com') {
       const token = parsedBody?.idToken || '';
       if (token === 'admin-token') {
-        return jsonRes({ users: [{ localId: 'admin-uid', email: ADMIN_EMAIL }] });
+        return jsonRes({
+          users: [{
+            localId: 'admin-uid',
+            email: ADMIN_EMAIL,
+            emailVerified: true,
+            disabled: false,
+            displayName: 'Admin Utama',
+            providerUserInfo: [{ providerId: 'google.com' }]
+          }]
+        });
       }
       if (token === 'merchant-token') {
-        return jsonRes({ users: [{ localId: 'merchant-1', email: 'merchant1@example.com' }] });
+        return jsonRes({
+          users: [{
+            localId: 'merchant-1',
+            email: 'merchant1@example.com',
+            emailVerified: true,
+            disabled: false,
+            displayName: 'Merchant Satu',
+            providerUserInfo: [{ providerId: 'google.com' }]
+          }]
+        });
       }
       if (token === 'other-token') {
-        return jsonRes({ users: [{ localId: 'merchant-2', email: 'merchant2@example.com' }] });
+        return jsonRes({
+          users: [{
+            localId: 'merchant-2',
+            email: 'merchant2@example.com',
+            emailVerified: true,
+            disabled: false,
+            displayName: 'Merchant Dua',
+            providerUserInfo: [{ providerId: 'google.com' }]
+          }]
+        });
+      }
+      if (token === 'unverified-token') {
+        return jsonRes({
+          users: [{
+            localId: 'unverified-1',
+            email: ADMIN_EMAIL,
+            emailVerified: false,
+            disabled: false,
+            providerUserInfo: [{ providerId: 'google.com' }]
+          }]
+        });
+      }
+      if (token === 'disabled-token') {
+        return jsonRes({
+          users: [{
+            localId: 'disabled-1',
+            email: 'disabled@example.com',
+            emailVerified: true,
+            disabled: true,
+            providerUserInfo: [{ providerId: 'google.com' }]
+          }]
+        });
+      }
+      if (token === 'password-provider-token') {
+        return jsonRes({
+          users: [{
+            localId: 'pw-1',
+            email: ADMIN_EMAIL,
+            emailVerified: true,
+            disabled: false,
+            providerUserInfo: [{ providerId: 'password' }]
+          }]
+        });
       }
       return jsonRes({ error: { message: 'INVALID_ID_TOKEN' } }, 400);
     }
@@ -158,6 +218,8 @@ function createRtdbSimulator() {
       callbacks.push({
         url: urlStr,
         event: headers.get('X-Zeroix-Event'),
+        signature: headers.get('X-Zeroix-Signature') || '',
+        rawBody: bodyText || '',
         body: parsedBody
       });
       return jsonRes({ received: true }, 200);
@@ -1422,4 +1484,252 @@ test('24. GET /gateway/admin/users/:uid returns account balance, invoices, and w
   assert.equal(detail.invoices[0].id, 'INV-DET-2');
   assert.equal(detail.withdrawals.length, 1);
   assert.equal(detail.withdrawals[0].idempotencyKey, undefined);
+});
+
+test('25. Store profile defaults, X-Zeroix-Signature HMAC callbacks, and admin audit logs work end-to-end', async () => {
+  const env = makeEnv();
+
+  // Create order -> check public checkout defaults to ZeroixDark Marketplace / Pstar7 / 62895416479539
+  const ordRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 30000, reference_id: 'STORE-DEF-01', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(ordRes.status, 201);
+
+  const pubDefaultRes = await worker.fetch(new Request('https://worker.example/gateway/public/orders/STORE-DEF-01', {
+    method: 'GET'
+  }), env, makeCtx());
+  const pubDefJson = await pubDefaultRes.json();
+  assert.equal(pubDefJson.payment.merchant.name, 'ZeroixDark Marketplace');
+  assert.equal(pubDefJson.payment.merchant.owner, 'Pstar7');
+  assert.equal(pubDefJson.payment.merchant.whatsapp, '62895416479539');
+
+  // Rotate callback HMAC secret -> test ping includes valid X-Zeroix-Signature
+  const secRes = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback/secret', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(secRes.status, 200);
+  const secJson = await secRes.json();
+  assert.ok(secJson.callbackSecret.startsWith('zix_whsec_'));
+
+  const pingRes = await worker.fetch(new Request('https://worker.example/gateway/bot-key/callback/test', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ callbackUrl: CALLBACK_URL })
+  }), env, makeCtx());
+  assert.equal(pingRes.status, 200);
+  const lastCb = sim.callbacks[sim.callbacks.length - 1];
+  assert.ok(lastCb.signature && lastCb.signature.length === 64);
+  const expectedSig = await signWebhook(JSON.parse(lastCb.rawBody), secJson.callbackSecret);
+  assert.equal(lastCb.signature, expectedSig);
+
+  // Admin creates broadcast -> audit log recorded, member denied (403)
+  await worker.fetch(new Request('https://worker.example/gateway/admin/broadcasts', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'Tes Audit Log', message: 'Pesan audit admin' })
+  }), env, makeCtx());
+
+  const denyAudit = await worker.fetch(new Request('https://worker.example/gateway/admin/audit-logs', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(denyAudit.status, 403);
+
+  const okAudit = await worker.fetch(new Request('https://worker.example/gateway/admin/audit-logs', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(okAudit.status, 200);
+  const auditJson = await okAudit.json();
+  assert.ok(auditJson.logs.length >= 1);
+  assert.equal(auditJson.logs[0].action, 'broadcast.create');
+});
+
+test('26. Login hardening rejects unverified email, disabled user, and non-Google provider, and /auth/session resolves role server-side', async () => {
+  const env = makeEnv();
+
+  for (const badToken of ['unverified-token', 'disabled-token', 'password-provider-token']) {
+    const res = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${badToken}` }
+    }), env, makeCtx());
+    assert.equal(res.status, 403);
+  }
+
+  // Regular member session upsert
+  const memberRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(memberRes.status, 200);
+  const memberJson = await memberRes.json();
+  assert.equal(memberJson.role, 'member');
+  assert.equal(memberJson.user.email, 'merchant1@example.com');
+  assert.equal(sim.get('users/merchant-1').role, 'member');
+
+  // Admin session upsert
+  const adminRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(adminRes.status, 200);
+  const adminJson = await adminRes.json();
+  assert.equal(adminJson.role, 'admin');
+  assert.equal(sim.get('users/admin-uid').role, 'admin');
+});
+
+test('27. CORS enforcement blocks disallowed browser Origin (403) while allowing exact origin and server-to-server calls', async () => {
+  const env = makeEnv({ ALLOWED_ORIGIN: 'https://zeroix-topup.vercel.app' });
+
+  const evilRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://evil-phish.vercel.app',
+      Authorization: 'Bearer merchant-token'
+    }
+  }), env, makeCtx());
+  assert.equal(evilRes.status, 403);
+
+  const okOriginRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://zeroix-topup.vercel.app',
+      Authorization: 'Bearer merchant-token'
+    }
+  }), env, makeCtx());
+  assert.equal(okOriginRes.status, 200);
+  assert.equal(okOriginRes.headers.get('Access-Control-Allow-Origin'), 'https://zeroix-topup.vercel.app');
+});
+
+test('28. GET and DELETE /gateway/invoices are scoped to caller.uid and preserve live PAID invoices', async () => {
+  const env = makeEnv();
+  sim.seed('qris_invoices/merchant-1', {
+    INV_LIVE_PAID: { id: 'INV-LP', status: 'PAID', mode: 'live', baseAmount: 50000, createdAt: 300 },
+    INV_TEST_PAID: { id: 'INV-TP', status: 'PAID', mode: 'test', baseAmount: 90000, createdAt: 200 },
+    INV_PENDING: { id: 'INV-P', status: 'PENDING', mode: 'live', baseAmount: 20000, createdAt: 100 }
+  });
+  sim.seed('qris_invoices/merchant-2', {
+    INV_OTHER: { id: 'INV-OTH', status: 'PAID', mode: 'live', baseAmount: 100000, createdAt: 400 }
+  });
+
+  const listRes = await worker.fetch(new Request('https://worker.example/gateway/invoices', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(listRes.status, 200);
+  const listJson = await listRes.json();
+  assert.equal(listJson.invoices.length, 3);
+  assert.ok(listJson.invoices.every((inv) => inv.id !== 'INV-OTH'));
+
+  const delRes = await worker.fetch(new Request('https://worker.example/gateway/invoices', {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(delRes.status, 200);
+  const delJson = await delRes.json();
+  assert.equal(delJson.deletedCount, 2);
+  assert.equal(delJson.keptCount, 1);
+
+  const remaining = sim.get('qris_invoices/merchant-1');
+  assert.deepEqual(Object.keys(remaining), ['INV_LIVE_PAID']);
+  assert.ok(sim.get('qris_invoices/merchant-2/INV_OTHER'));
+});
+
+test('29. /gateway/admin/premium and /gateway/admin/settings strictly enforce admin and record audit logs', async () => {
+  const env = makeEnv();
+
+  const denyPrem = await worker.fetch(new Request('https://worker.example/gateway/admin/premium', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'merchant1@example.com', durationDays: 30 })
+  }), env, makeCtx());
+  assert.equal(denyPrem.status, 403);
+
+  const grantRes = await worker.fetch(new Request('https://worker.example/gateway/admin/premium', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'merchant1@example.com', durationDays: 15, note: 'VIP' })
+  }), env, makeCtx());
+  assert.equal(grantRes.status, 201);
+  const grantJson = await grantRes.json();
+  const key = grantJson.record.key;
+
+  // Verify merchant session now resolves as premium
+  const premSess = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal((await premSess.json()).role, 'premium');
+
+  const extRes = await worker.fetch(new Request(`https://worker.example/gateway/admin/premium/${encodeURIComponent(key)}`, {
+    method: 'PATCH',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ addDays: 10 })
+  }), env, makeCtx());
+  assert.equal(extRes.status, 200);
+  assert.equal((await extRes.json()).record.durationDays, 25);
+
+  const denySet = await worker.fetch(new Request('https://worker.example/gateway/admin/settings', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ regularFeeValue: 0 })
+  }), env, makeCtx());
+  assert.equal(denySet.status, 403);
+
+  const putSet = await worker.fetch(new Request('https://worker.example/gateway/admin/settings', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ regularFeeType: 'percent', regularFeeValue: 2.5, minNominal: 5000 })
+  }), env, makeCtx());
+  assert.equal(putSet.status, 200);
+  const putSetJson = await putSet.json();
+  assert.equal(putSetJson.settings.regularFeeType, 'percent');
+  assert.equal(putSetJson.settings.regularFeeValue, 2.5);
+  assert.equal(putSetJson.settings.minNominal, 5000);
+
+  const delPrem = await worker.fetch(new Request(`https://worker.example/gateway/admin/premium/${encodeURIComponent(key)}`, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(delPrem.status, 200);
+});
+
+test('30. /gateway/public/comments validates input and /gateway/admin/comments/:id requires admin', async () => {
+  const env = makeEnv();
+
+  const badPost = await worker.fetch(new Request('https://worker.example/gateway/public/comments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'A', rating: 9, comment: 'ok' })
+  }), env, makeCtx());
+  assert.equal(badPost.status, 400);
+
+  const okPost = await worker.fetch(new Request('https://worker.example/gateway/public/comments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'Budi Santoso', rating: 5, comment: 'Mantap dan cepat masuknya!' })
+  }), env, makeCtx());
+  assert.equal(okPost.status, 201);
+  const cmtId = (await okPost.json()).comment.id;
+
+  const listRes = await worker.fetch(new Request('https://worker.example/gateway/public/comments', {
+    method: 'GET'
+  }), env, makeCtx());
+  assert.equal(listRes.status, 200);
+  assert.equal((await listRes.json()).comments.length, 1);
+
+  const denyDel = await worker.fetch(new Request(`https://worker.example/gateway/admin/comments/${encodeURIComponent(cmtId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(denyDel.status, 403);
+
+  const okDel = await worker.fetch(new Request(`https://worker.example/gateway/admin/comments/${encodeURIComponent(cmtId)}`, {
+    method: 'DELETE',
+    headers: { Authorization: 'Bearer admin-token' }
+  }), env, makeCtx());
+  assert.equal(okDel.status, 200);
 });

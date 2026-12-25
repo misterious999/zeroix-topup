@@ -92,6 +92,12 @@
   const adminMembersEmpty = document.getElementById('admin-members-empty');
   const adminMembersList = document.getElementById('admin-members-list');
 
+  const adminAuditCountPill = document.getElementById('admin-audit-count-pill');
+  const refreshAdminAuditBtn = document.getElementById('refresh-admin-audit-btn');
+  const adminAuditLoading = document.getElementById('admin-audit-loading');
+  const adminAuditEmpty = document.getElementById('admin-audit-empty');
+  const adminAuditList = document.getElementById('admin-audit-list');
+
   const admAccModal = document.getElementById('admin-account-modal');
   const admAccModalSub = document.getElementById('adm-acc-modal-sub');
   const admAccCloseBtn = document.getElementById('adm-acc-close-btn');
@@ -255,6 +261,27 @@
   }
 
   async function loadBillingSettingsForm() {
+    if (!currentAdminUser) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      const res = await authApi.loadGatewaySettings(currentAdminUser);
+      populateBillingForm(res.settings);
+      return;
+    }
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/settings`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok && data.settings) {
+        authApi.setGatewaySettingsLocal(data.settings);
+        populateBillingForm(data.settings);
+        return;
+      }
+    } catch {
+      // fallback ke sesi cache
+    }
     const res = await authApi.loadGatewaySettings(currentAdminUser);
     populateBillingForm(res.settings);
   }
@@ -263,6 +290,12 @@
     billingForm.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!currentAdminUser || isMutating) return;
+
+      const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+      if (!workerUrl) {
+        showBillingFeedback('URL Cloudflare Worker belum dikonfigurasi.', 'error');
+        return;
+      }
 
       const s = readBillingFormValues();
       const payload = {
@@ -279,28 +312,28 @@
       }
 
       try {
-        const authQuery = await getAuthQuery();
-        const res = await fetch(`${authApi.dbUrl}/gateway_settings.json${authQuery}`, {
+        const token = await currentAdminUser.getIdToken();
+        const res = await fetch(`${workerUrl}/gateway/admin/settings`, {
           method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
           body: JSON.stringify(payload)
         });
-        if (!res.ok) {
-          let reason = `HTTP ${res.status}`;
-          try {
-            const errJson = await res.json();
-            if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
-          } catch {
-            // ignore
-          }
-          showBillingFeedback(`Gagal menyimpan aturan tagihan: ${reason}. Pastikan rules gateway_settings mengizinkan admin menulis.`, 'error');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.ok) {
+          showBillingFeedback(`Gagal menyimpan aturan tagihan: ${data?.error || `HTTP ${res.status}`}.`, 'error');
           return;
         }
-        authApi.setGatewaySettingsLocal(payload);
-        populateBillingForm(payload);
+        const saved = data.settings || payload;
+        authApi.setGatewaySettingsLocal(saved);
+        populateBillingForm(saved);
         showBillingFeedback('Pengaturan tagihan per invoice berhasil disimpan dan langsung berlaku untuk semua merchant.', 'success');
+        loadAdminAuditLogs();
       } catch {
-        showBillingFeedback('Gagal terhubung ke Firebase saat menyimpan pengaturan tagihan.', 'error');
+        showBillingFeedback('Gagal terhubung ke server saat menyimpan pengaturan tagihan.', 'error');
       } finally {
         isMutating = false;
         if (saveBillingBtn) {
@@ -428,63 +461,57 @@
 
   async function loadPremiumAccounts() {
     if (!currentAdminUser) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      setListViewState('error', 'URL Cloudflare Worker belum dikonfigurasi.');
+      return;
+    }
     setListViewState('loading');
     try {
-      const authQuery = await getAuthQuery();
-      const res = await fetch(`${authApi.dbUrl}/premium_users.json${authQuery}`, {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/premium`, {
         method: 'GET',
-        headers: { Accept: 'application/json' }
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
       });
-
-      if (!res.ok) {
-        let reason = `HTTP ${res.status}`;
-        try {
-          const errJson = await res.json();
-          if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
-        } catch {
-          // ignore
-        }
-        setListViewState('error', `Gagal membaca data Premium: ${reason}.`);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setListViewState('error', `Gagal membaca data Premium: ${data?.error || `HTTP ${res.status}`}.`);
         return;
       }
 
-      const data = await res.json();
-      cachedRecords = data && typeof data === 'object'
-        ? Object.entries(data)
-            .map(([key, val]) => ({ key, ...(val || {}) }))
-            .filter((item) => item.email)
-            .sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0))
+      cachedRecords = Array.isArray(data.records)
+        ? data.records.filter((item) => item && item.email)
         : [];
       renderPremiumList();
     } catch {
-      setListViewState('error', 'Koneksi ke Firebase gagal. Periksa jaringan Anda.');
+      setListViewState('error', 'Koneksi ke server gagal. Periksa jaringan Anda.');
     }
   }
 
   async function extendPremiumAccount(item, addDays) {
     if (!currentAdminUser || isMutating) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) return;
     isMutating = true;
     clearFormFeedback();
     try {
-      const baseTime = item.expiresAt && Number(item.expiresAt) > Date.now()
-        ? Number(item.expiresAt)
-        : Date.now();
-      const newExpiresAt = baseTime + addDays * 86400000;
-      const authQuery = await getAuthQuery();
-      const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(item.key)}.json${authQuery}`, {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/premium/${encodeURIComponent(item.key)}`, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          expiresAt: newExpiresAt,
-          durationDays: (Number(item.durationDays) || 0) + addDays
-        })
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({ addDays })
       });
-      if (!res.ok) {
-        showFormFeedback(`Gagal memperpanjang ${item.email} (HTTP ${res.status}).`, 'error');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        showFormFeedback(`Gagal memperpanjang ${item.email}: ${data?.error || `HTTP ${res.status}`}.`, 'error');
         return;
       }
       showFormFeedback(`Durasi Premium ${item.email} ditambah ${addDays} hari.`, 'success');
-      await loadPremiumAccounts();
+      await Promise.all([loadPremiumAccounts(), loadAdminAuditLogs()]);
     } catch {
       showFormFeedback('Gagal memperpanjang durasi karena gangguan jaringan.', 'error');
     } finally {
@@ -495,20 +522,27 @@
 
   async function deletePremiumAccount(emailKey, emailLabel) {
     if (!currentAdminUser || isMutating) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) return;
     isMutating = true;
     clearFormFeedback();
     try {
-      const authQuery = await getAuthQuery();
-      const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(emailKey)}.json${authQuery}`, {
-        method: 'DELETE'
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/premium/${encodeURIComponent(emailKey)}`, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/json'
+        }
       });
-      if (!res.ok) {
-        showFormFeedback(`Gagal menghapus ${emailLabel} (HTTP ${res.status}).`, 'error');
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        showFormFeedback(`Gagal menghapus ${emailLabel}: ${data?.error || `HTTP ${res.status}`}.`, 'error');
         return;
       }
       pendingDeleteKey = '';
       showFormFeedback(`Role Premium untuk ${emailLabel} telah dihapus.`, 'success');
-      await loadPremiumAccounts();
+      await Promise.all([loadPremiumAccounts(), loadAdminAuditLogs()]);
     } catch {
       showFormFeedback('Gagal menghapus akun karena gangguan jaringan.', 'error');
     } finally {
@@ -543,6 +577,12 @@
         return;
       }
 
+      const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+      if (!workerUrl) {
+        showFormFeedback('URL Cloudflare Worker belum dikonfigurasi.', 'error');
+        return;
+      }
+
       clearFormFeedback();
       isMutating = true;
       if (addPremiumBtn) {
@@ -551,32 +591,23 @@
       }
 
       try {
-        const key = authApi.emailToKey(rawEmail);
-        const now = Date.now();
-        const expiresAt = now + durationDays * 86400000;
-        const authQuery = await getAuthQuery();
-        const res = await fetch(`${authApi.dbUrl}/premium_users/${encodeURIComponent(key)}.json${authQuery}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
+        const token = await currentAdminUser.getIdToken();
+        const res = await fetch(`${workerUrl}/gateway/admin/premium`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json'
+          },
           body: JSON.stringify({
             email: rawEmail,
             note,
-            durationDays,
-            addedBy: currentAdminUser.email || authApi.adminEmail,
-            addedAt: now,
-            expiresAt
+            durationDays
           })
         });
-
-        if (!res.ok) {
-          let reason = `HTTP ${res.status}`;
-          try {
-            const errJson = await res.json();
-            if (errJson?.error) reason = `${errJson.error} (HTTP ${res.status})`;
-          } catch {
-            // ignore
-          }
-          showFormFeedback(`Gagal menambahkan role Premium: ${reason}.`, 'error');
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.ok) {
+          showFormFeedback(`Gagal menambahkan role Premium: ${data?.error || `HTTP ${res.status}`}.`, 'error');
           return;
         }
 
@@ -584,9 +615,9 @@
         if (premiumDaysInput) premiumDaysInput.value = '30';
         updateDurationUI();
         showFormFeedback(`Akun ${rawEmail} ditandai sebagai Akun Premium selama ${durationDays} hari.`, 'success');
-        await loadPremiumAccounts();
+        await Promise.all([loadPremiumAccounts(), loadAdminAuditLogs()]);
       } catch {
-        showFormFeedback('Gagal menghubungi Firebase saat menyimpan akun Premium.', 'error');
+        showFormFeedback('Gagal menghubungi server saat menyimpan akun Premium.', 'error');
       } finally {
         isMutating = false;
         if (addPremiumBtn) {
@@ -1503,6 +1534,79 @@
     refreshAdminMembersBtn.addEventListener('click', loadAdminOverview);
   }
 
+  /* Riwayat Aktivitas Admin (Audit Log) */
+  function renderAdminAuditLogs(logs) {
+    if (!adminAuditList || !adminAuditEmpty || !adminAuditLoading) return;
+    adminAuditLoading.hidden = true;
+    const list = Array.isArray(logs) ? logs : [];
+    if (adminAuditCountPill) adminAuditCountPill.textContent = `${list.length} catatan`;
+    adminAuditList.replaceChildren();
+    if (list.length === 0) {
+      adminAuditList.hidden = true;
+      adminAuditEmpty.hidden = false;
+      return;
+    }
+    adminAuditEmpty.hidden = true;
+    adminAuditList.hidden = false;
+    list.forEach((item) => {
+      const li = document.createElement('li');
+      li.className = 'admin-item';
+      const info = document.createElement('div');
+      info.className = 'admin-item-info';
+
+      const head = document.createElement('div');
+      head.style.cssText = 'display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:3px;';
+      const actBadge = document.createElement('span');
+      actBadge.className = 'role-badge role-badge-inline';
+      actBadge.textContent = item.action || 'aksi';
+      const targetEl = document.createElement('strong');
+      targetEl.style.fontSize = '0.88rem';
+      targetEl.textContent = item.target || '-';
+      head.append(actBadge, targetEl);
+
+      const detailEl = document.createElement('p');
+      detailEl.className = 'admin-item-note';
+      detailEl.textContent = item.detail || '-';
+
+      const metaEl = document.createElement('p');
+      metaEl.className = 'admin-item-meta';
+      metaEl.textContent = `Oleh: ${item.actor || authApi.adminEmail} · ${formatWibDateTime(item.at)}`;
+
+      info.append(head, detailEl, metaEl);
+      li.appendChild(info);
+      adminAuditList.appendChild(li);
+    });
+  }
+
+  async function loadAdminAuditLogs() {
+    if (!currentAdminUser || !adminAuditList) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      if (adminAuditLoading) adminAuditLoading.hidden = true;
+      if (adminAuditEmpty) adminAuditEmpty.hidden = false;
+      return;
+    }
+    if (adminAuditLoading) adminAuditLoading.hidden = false;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/audit-logs`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.ok) {
+        renderAdminAuditLogs([]);
+        return;
+      }
+      renderAdminAuditLogs(data.logs || []);
+    } catch {
+      renderAdminAuditLogs([]);
+    }
+  }
+
+  if (refreshAdminAuditBtn) {
+    refreshAdminAuditBtn.addEventListener('click', loadAdminAuditLogs);
+  }
+
   if (broadcastForm) {
     broadcastForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -1637,6 +1741,7 @@
       loadAdminBroadcasts();
       loadBillingSettingsForm();
       loadAdminWithdrawals();
+      loadAdminAuditLogs();
     }
   });
 

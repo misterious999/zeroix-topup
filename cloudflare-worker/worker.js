@@ -143,14 +143,35 @@ function parseAllowedOrigins(env) {
 
 function isOriginAllowed(origin, allowedList) {
   if (!origin) return false;
+  let parsedOrigin;
+  try {
+    parsedOrigin = new URL(origin);
+  } catch {
+    return false;
+  }
+  const normalizedOrigin = parsedOrigin.origin;
   return allowedList.some((pattern) => {
-    if (pattern === origin) return true;
+    if (pattern === '*') return true;
+    if (pattern === normalizedOrigin) return true;
     if (pattern.startsWith('https://*.')) {
       const suffix = pattern.slice('https://*'.length); // ".vercel.app"
-      return origin.startsWith('https://') && origin.endsWith(suffix);
+      return (
+        parsedOrigin.protocol === 'https:' &&
+        parsedOrigin.hostname.endsWith(suffix) &&
+        parsedOrigin.hostname.length > suffix.length
+      );
     }
     return false;
   });
+}
+
+function isBrowserOriginRejected(request, env, pathname) {
+  const origin = request.headers.get('Origin') || '';
+  if (!origin) return false;
+  if (pathname === '/gateway/webhook' || pathname === '/jagobayar/webhook') return false;
+  const allowed = parseAllowedOrigins(env);
+  if (allowed.length === 0 || allowed.includes('*')) return false;
+  return !isOriginAllowed(origin, allowed);
 }
 
 function resolveCorsHeaders(request, env) {
@@ -166,7 +187,7 @@ function resolveCorsHeaders(request, env) {
 
   return {
     'Access-Control-Allow-Origin': allowOrigin,
-    'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-API-Key, Idempotency-Key',
     'Access-Control-Max-Age': '86400',
     'Vary': 'Origin'
@@ -391,11 +412,37 @@ async function verifyFirebaseCaller(request, env) {
   if (!user || !user.localId) {
     throw { status: 401, error: 'Akun Google tidak ditemukan.' };
   }
+  if (user.disabled === true) {
+    throw { status: 403, error: 'Akun Google ini telah dinonaktifkan.' };
+  }
+  const email = String(user.email || '').trim().toLowerCase();
+  if (!email) {
+    throw { status: 403, error: 'Email akun Google tidak tersedia.' };
+  }
+  if (user.emailVerified !== true) {
+    throw { status: 403, error: 'Email Google belum terverifikasi. Gunakan akun Google terverifikasi.' };
+  }
+  const providers = Array.isArray(user.providerUserInfo) ? user.providerUserInfo : [];
+  const hasGoogleProvider = providers.some((p) => String(p?.providerId || '') === 'google.com');
+  if (!hasGoogleProvider) {
+    throw { status: 403, error: 'Autentikasi hanya diizinkan melalui Google Sign-In.' };
+  }
   return {
-    uid: user.localId,
-    email: String(user.email || '').trim().toLowerCase(),
+    uid: String(user.localId),
+    email,
+    displayName: String(user.displayName || '').trim(),
+    photoUrl: String(user.photoUrl || '').trim(),
+    emailVerified: true,
     idToken
   };
+}
+
+async function verifyAdminCaller(request, env) {
+  const googleCaller = await verifyFirebaseCaller(request, env);
+  if (googleCaller.email !== ADMIN_EMAIL) {
+    throw { status: 403, error: 'Akses ditolak. Khusus Administrator Utama.' };
+  }
+  return googleCaller;
 }
 
 async function getRtdbAuthQuery(env, fallbackIdToken = '', forceUserToken = false) {
@@ -447,8 +494,17 @@ async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
   const fb = getFirebasePublicConfig(env);
   if (!fb.databaseURL) return { ok: false, status: 503, data: null, etag: '' };
   const cleanPath = String(path || '').replace(/^\/+/, '');
+  const requireAdminAuth = Boolean(options.requireAdminAuth);
   let useEtag = Boolean(options.etag);
-  let auth = await getRtdbAuthQuery(env, fallbackIdToken, false);
+  let auth = await getRtdbAuthQuery(env, requireAdminAuth ? '' : fallbackIdToken, false);
+  if (requireAdminAuth && !auth.usedAdminAuth) {
+    return {
+      ok: false,
+      status: 503,
+      data: { error: 'FIREBASE_SERVICE_ACCOUNT_JSON atau FIREBASE_RTDB_SECRET wajib disetel untuk operasi database ini.' },
+      etag: ''
+    };
+  }
   let result = await executeRtdbFetch(`${fb.databaseURL}/${cleanPath}.json${auth.query}`, options, useEtag);
 
   if (useEtag && result.status === 400) {
@@ -460,7 +516,7 @@ async function rtdbRequest(env, path, options = {}, fallbackIdToken = '') {
     if (auth.usedOauth) {
       cachedServiceToken = { email: '', accessToken: '', expiresAt: 0 };
     }
-    if (fallbackIdToken) {
+    if (!requireAdminAuth && fallbackIdToken) {
       auth = await getRtdbAuthQuery(env, fallbackIdToken, true);
       result = await executeRtdbFetch(`${fb.databaseURL}/${cleanPath}.json${auth.query}`, options, useEtag);
     }
@@ -663,6 +719,501 @@ const DEFAULT_PREMIUM_PLAN_PRICES = Object.freeze({
   30: 50000,
   90: 120000
 });
+const DEFAULT_STORE_NAME = 'ZeroixDark Marketplace';
+const DEFAULT_STORE_OWNER = 'Pstar7';
+const DEFAULT_STORE_WHATSAPP = '62895416479539';
+
+function generateCallbackSecret() {
+  const bytes = new Uint8Array(18);
+  crypto.getRandomValues(bytes);
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return `zix_whsec_${hex}`;
+}
+
+function maskCallbackSecret(secret) {
+  const s = String(secret || '').trim();
+  if (!s) return '';
+  if (s.length <= 16) return s;
+  return `${s.slice(0, 12)}...${s.slice(-4)}`;
+}
+
+async function computeHmacSha256Hex(rawText, secret) {
+  if (!secret) return '';
+  const cryptoKey = await crypto.subtle.importKey(
+    'raw',
+    encoder.encode(String(secret)),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+  const sigBuf = await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(String(rawText)));
+  return Array.from(new Uint8Array(sigBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+const DEFAULT_GATEWAY_SETTINGS = Object.freeze({
+  regularFeeType: 'fixed',
+  regularFeeValue: 1000,
+  premiumFeeType: 'fixed',
+  premiumFeeValue: 0,
+  regularMaxPending: 5,
+  invoiceExpiryMinutes: 15,
+  minNominal: 1000,
+  premiumPrice7d: 15000,
+  premiumPrice30d: 50000,
+  premiumPrice90d: 120000
+});
+
+function clampSettingsNum(val, min, max, fallback) {
+  const n = Number(val);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+function normalizeGatewaySettings(raw = {}) {
+  const rType = raw?.regularFeeType === 'percent' ? 'percent' : 'fixed';
+  const pType = raw?.premiumFeeType === 'percent' ? 'percent' : 'fixed';
+  const rValRaw = clampSettingsNum(raw?.regularFeeValue, 0, rType === 'percent' ? 50 : 1000000, DEFAULT_GATEWAY_SETTINGS.regularFeeValue);
+  const pValRaw = clampSettingsNum(raw?.premiumFeeValue, 0, pType === 'percent' ? 50 : 1000000, DEFAULT_GATEWAY_SETTINGS.premiumFeeValue);
+  return {
+    regularFeeType: rType,
+    regularFeeValue: rType === 'percent' ? Math.round(rValRaw * 100) / 100 : Math.round(rValRaw),
+    premiumFeeType: pType,
+    premiumFeeValue: pType === 'percent' ? Math.round(pValRaw * 100) / 100 : Math.round(pValRaw),
+    regularMaxPending: Math.round(clampSettingsNum(raw?.regularMaxPending, 0, 1000, DEFAULT_GATEWAY_SETTINGS.regularMaxPending)),
+    invoiceExpiryMinutes: Math.round(clampSettingsNum(raw?.invoiceExpiryMinutes, 1, 1440, DEFAULT_GATEWAY_SETTINGS.invoiceExpiryMinutes)),
+    minNominal: Math.round(clampSettingsNum(raw?.minNominal, 100, 1000000, DEFAULT_GATEWAY_SETTINGS.minNominal)),
+    premiumPrice7d: Math.round(clampSettingsNum(raw?.premiumPrice7d, 1000, 9000000, DEFAULT_GATEWAY_SETTINGS.premiumPrice7d)),
+    premiumPrice30d: Math.round(clampSettingsNum(raw?.premiumPrice30d, 1000, 9000000, DEFAULT_GATEWAY_SETTINGS.premiumPrice30d)),
+    premiumPrice90d: Math.round(clampSettingsNum(raw?.premiumPrice90d, 1000, 9000000, DEFAULT_GATEWAY_SETTINGS.premiumPrice90d)),
+    updatedAt: raw?.updatedAt ? Number(raw.updatedAt) : null,
+    updatedBy: raw?.updatedBy ? String(raw.updatedBy) : ''
+  };
+}
+
+async function resolveCallerRoleServer(caller, env) {
+  if (!caller || !caller.email) {
+    return { role: 'guest', premiumExpiresAt: null, premiumExpired: false };
+  }
+  if (caller.email === ADMIN_EMAIL) {
+    return { role: 'admin', premiumExpiresAt: null, premiumExpired: false };
+  }
+  const key = emailToKey(caller.email);
+  const res = await rtdbRequest(env, `premium_users/${encodeURIComponent(key)}`, { requireAdminAuth: true });
+  if (res.ok && res.data && String(res.data.email || '').trim().toLowerCase() === caller.email) {
+    const exp = res.data.expiresAt ? Number(res.data.expiresAt) : null;
+    if (exp && Date.now() > exp) {
+      return { role: 'member', premiumExpiresAt: exp, premiumExpired: true };
+    }
+    return { role: 'premium', premiumExpiresAt: exp, premiumExpired: false };
+  }
+  return { role: 'member', premiumExpiresAt: null, premiumExpired: false };
+}
+
+async function handleAuthSession(request, env, corsHeaders) {
+  const caller = await verifyFirebaseCaller(request, env);
+  const [roleInfo, settingsRes, existingUserRes] = await Promise.all([
+    resolveCallerRoleServer(caller, env),
+    rtdbRequest(env, 'gateway_settings', { requireAdminAuth: true }),
+    rtdbRequest(env, `users/${encodeURIComponent(caller.uid)}`, { requireAdminAuth: true })
+  ]);
+
+  const now = Date.now();
+  const prevUser = (existingUserRes.ok && existingUserRes.data && typeof existingUserRes.data === 'object')
+    ? existingUserRes.data
+    : {};
+  const userRecord = {
+    uid: caller.uid,
+    name: caller.displayName || prevUser.name || 'Pengguna Google',
+    email: caller.email,
+    photoUrl: caller.photoUrl || prevUser.photoUrl || '',
+    role: roleInfo.role,
+    provider: 'google.com',
+    emailVerified: true,
+    createdAt: prevUser.createdAt || now,
+    lastLoginAt: now
+  };
+
+  if (request.method === 'POST' || !existingUserRes.data) {
+    await rtdbRequest(
+      env,
+      `users/${encodeURIComponent(caller.uid)}`,
+      { method: 'PUT', body: userRecord, requireAdminAuth: true }
+    ).catch(() => null);
+  }
+
+  const gatewaySettings = (settingsRes.ok && settingsRes.data && typeof settingsRes.data === 'object')
+    ? normalizeGatewaySettings(settingsRes.data)
+    : normalizeGatewaySettings({});
+
+  return jsonResponse({
+    ok: true,
+    user: {
+      uid: caller.uid,
+      email: caller.email,
+      name: userRecord.name,
+      photoUrl: userRecord.photoUrl,
+      emailVerified: true
+    },
+    role: roleInfo.role,
+    premiumExpiresAt: roleInfo.premiumExpiresAt,
+    premiumExpired: roleInfo.premiumExpired,
+    gatewaySettings
+  }, 200, corsHeaders);
+}
+
+async function handleMerchantInvoices(request, caller, env, corsHeaders) {
+  const invBasePath = `qris_invoices/${encodeURIComponent(caller.uid)}`;
+  if (request.method === 'GET') {
+    const res = await rtdbRequest(env, invBasePath, {}, caller.idToken);
+    if (!res.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal membaca daftar invoice dari database${formatRtdbErrorDetail(res)}.`
+      }, 502, corsHeaders);
+    }
+    const now = Date.now();
+    const rawMap = (res.data && typeof res.data === 'object') ? res.data : {};
+    const invoices = Object.values(rawMap)
+      .filter((inv) => inv && typeof inv === 'object' && inv.id)
+      .map((inv) => (
+        inv.status === 'PENDING' && inv.expiresAt && now > Number(inv.expiresAt)
+          ? { ...inv, status: 'EXPIRED' }
+          : inv
+      ))
+      .sort((a, b) => Number(b.createdAt || 0) - Number(a.createdAt || 0));
+    return jsonResponse({ ok: true, invoices }, 200, corsHeaders);
+  }
+
+  if (request.method === 'DELETE') {
+    const res = await rtdbRequest(env, invBasePath, {}, caller.idToken);
+    if (!res.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal membaca daftar invoice untuk dibersihkan${formatRtdbErrorDetail(res)}.`
+      }, 502, corsHeaders);
+    }
+    const rawMap = (res.data && typeof res.data === 'object') ? res.data : {};
+    const kept = {};
+    let deletedCount = 0;
+    Object.entries(rawMap).forEach(([key, inv]) => {
+      if (!inv || typeof inv !== 'object') return;
+      const isLivePaid = String(inv.status || '').trim().toUpperCase() === 'PAID' &&
+        String(inv.mode || '').trim().toLowerCase() !== 'test';
+      if (isLivePaid) {
+        kept[key] = inv;
+      } else {
+        deletedCount += 1;
+      }
+    });
+    const saveRes = await rtdbRequest(env, invBasePath, {
+      method: 'PUT',
+      body: Object.keys(kept).length > 0 ? kept : null
+    }, caller.idToken);
+    if (!saveRes.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal membersihkan riwayat invoice${formatRtdbErrorDetail(saveRes)}.`
+      }, 502, corsHeaders);
+    }
+    return jsonResponse({
+      ok: true,
+      deletedCount,
+      keptCount: Object.keys(kept).length
+    }, 200, corsHeaders);
+  }
+
+  return null;
+}
+
+async function handleAdminPremium(request, subPath, env, corsHeaders) {
+  const googleCaller = await verifyAdminCaller(request, env);
+
+  if (request.method === 'GET' && subPath === '/admin/premium') {
+    const res = await rtdbRequest(env, 'premium_users', { requireAdminAuth: true });
+    if (!res.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal membaca data Premium${formatRtdbErrorDetail(res)}.`
+      }, 502, corsHeaders);
+    }
+    const rawMap = (res.data && typeof res.data === 'object') ? res.data : {};
+    const records = Object.entries(rawMap)
+      .map(([key, val]) => ({ key, ...(val || {}) }))
+      .filter((item) => item.email)
+      .sort((a, b) => (Number(b.addedAt) || 0) - (Number(a.addedAt) || 0));
+    return jsonResponse({ ok: true, records }, 200, corsHeaders);
+  }
+
+  if (request.method === 'POST' && subPath === '/admin/premium') {
+    const body = await readJsonObject(request);
+    const rawEmail = String(body.email || '').trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawEmail)) {
+      return jsonResponse({ ok: false, error: 'Masukkan alamat email Google yang valid.' }, 400, corsHeaders);
+    }
+    if (rawEmail === ADMIN_EMAIL) {
+      return jsonResponse({
+        ok: false,
+        error: 'Akun administrator utama sudah memiliki hak akses penuh dan Premium secara otomatis.'
+      }, 400, corsHeaders);
+    }
+    const durationDays = parseStrictPositiveInt(body.durationDays);
+    if (!durationDays || durationDays > 3650) {
+      return jsonResponse({ ok: false, error: 'Durasi aktif Premium harus 1 sampai 3650 hari.' }, 400, corsHeaders);
+    }
+    const note = String(body.note || '').replace(/[\r\n]+/g, ' ').trim().slice(0, 140);
+    const key = emailToKey(rawEmail);
+    const now = Date.now();
+    const expiresAt = now + durationDays * 86400000;
+    const record = {
+      key,
+      email: rawEmail,
+      note,
+      durationDays,
+      addedBy: googleCaller.email,
+      addedAt: now,
+      updatedAt: now,
+      expiresAt
+    };
+    const saveRes = await rtdbRequest(env, `premium_users/${encodeURIComponent(key)}`, {
+      method: 'PUT',
+      body: record,
+      requireAdminAuth: true
+    });
+    if (!saveRes.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal menyimpan akun Premium${formatRtdbErrorDetail(saveRes)}.`
+      }, 502, corsHeaders);
+    }
+    await recordAdminAuditLog(
+      env,
+      googleCaller.email,
+      'premium.grant',
+      rawEmail,
+      `${durationDays} hari${note ? ` · ${note}` : ''}`
+    );
+    return jsonResponse({ ok: true, record }, 201, corsHeaders);
+  }
+
+  const premItemMatch = subPath.match(/^\/admin\/premium\/([^/]+)$/);
+  if (premItemMatch) {
+    const key = safeDecodeUriSegment(premItemMatch[1]);
+    if (!isValidRtdbSegment(key)) {
+      return jsonResponse({ ok: false, error: 'Key akun Premium tidak valid.' }, 400, corsHeaders);
+    }
+    const itemPath = `premium_users/${encodeURIComponent(key)}`;
+
+    if (request.method === 'PATCH') {
+      const body = await readJsonObject(request);
+      const addDays = parseStrictPositiveInt(body.addDays);
+      if (!addDays || addDays > 3650) {
+        return jsonResponse({ ok: false, error: 'Tambahan durasi harus 1 sampai 3650 hari.' }, 400, corsHeaders);
+      }
+      const curRes = await rtdbRequest(env, itemPath, { requireAdminAuth: true });
+      if (!curRes.ok && curRes.status >= 500) {
+        return jsonResponse({ ok: false, error: 'Gagal membaca data akun Premium.' }, 502, corsHeaders);
+      }
+      if (!curRes.ok || !curRes.data) {
+        return jsonResponse({ ok: false, error: 'Akun Premium tidak ditemukan.' }, 404, corsHeaders);
+      }
+      const cur = curRes.data;
+      const now = Date.now();
+      const baseTime = cur.expiresAt && Number(cur.expiresAt) > now ? Number(cur.expiresAt) : now;
+      const updated = {
+        ...cur,
+        expiresAt: baseTime + addDays * 86400000,
+        durationDays: (Number(cur.durationDays) || 0) + addDays,
+        updatedAt: now
+      };
+      const saveRes = await rtdbRequest(env, itemPath, {
+        method: 'PUT',
+        body: updated,
+        requireAdminAuth: true
+      });
+      if (!saveRes.ok) {
+        return jsonResponse({ ok: false, error: `Gagal memperpanjang akun Premium${formatRtdbErrorDetail(saveRes)}.` }, 502, corsHeaders);
+      }
+      await recordAdminAuditLog(env, googleCaller.email, 'premium.extend', cur.email || key, `+${addDays} hari`);
+      return jsonResponse({ ok: true, record: { key, ...updated } }, 200, corsHeaders);
+    }
+
+    if (request.method === 'DELETE') {
+      const curRes = await rtdbRequest(env, itemPath, { requireAdminAuth: true });
+      if (!curRes.ok && curRes.status >= 500) {
+        return jsonResponse({ ok: false, error: 'Gagal membaca data akun Premium.' }, 502, corsHeaders);
+      }
+      if (!curRes.ok || !curRes.data) {
+        return jsonResponse({ ok: false, error: 'Akun Premium tidak ditemukan.' }, 404, corsHeaders);
+      }
+      const delRes = await rtdbRequest(env, itemPath, { method: 'DELETE', requireAdminAuth: true });
+      if (!delRes.ok) {
+        return jsonResponse({ ok: false, error: `Gagal menghapus akun Premium${formatRtdbErrorDetail(delRes)}.` }, 502, corsHeaders);
+      }
+      await recordAdminAuditLog(env, googleCaller.email, 'premium.revoke', curRes.data.email || key, 'Role Premium dicabut');
+      return jsonResponse({ ok: true, deletedKey: key }, 200, corsHeaders);
+    }
+  }
+
+  return jsonResponse({ ok: false, error: 'Endpoint admin premium tidak ditemukan.' }, 404, corsHeaders);
+}
+
+async function handleAdminSettings(request, env, corsHeaders) {
+  const googleCaller = await verifyAdminCaller(request, env);
+  if (request.method === 'GET') {
+    const res = await rtdbRequest(env, 'gateway_settings', { requireAdminAuth: true });
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: `Gagal membaca pengaturan tagihan${formatRtdbErrorDetail(res)}.` }, 502, corsHeaders);
+    }
+    return jsonResponse({ ok: true, settings: normalizeGatewaySettings(res.data || {}) }, 200, corsHeaders);
+  }
+  if (request.method === 'PUT' || request.method === 'POST') {
+    const body = await readJsonObject(request);
+    const normalized = {
+      ...normalizeGatewaySettings(body),
+      updatedAt: Date.now(),
+      updatedBy: googleCaller.email
+    };
+    const saveRes = await rtdbRequest(env, 'gateway_settings', {
+      method: 'PUT',
+      body: normalized,
+      requireAdminAuth: true
+    });
+    if (!saveRes.ok) {
+      return jsonResponse({ ok: false, error: `Gagal menyimpan pengaturan tagihan${formatRtdbErrorDetail(saveRes)}.` }, 502, corsHeaders);
+    }
+    await recordAdminAuditLog(
+      env,
+      googleCaller.email,
+      'settings.update',
+      'gateway_settings',
+      `Reguler ${normalized.regularFeeType}:${normalized.regularFeeValue} · Premium ${normalized.premiumFeeType}:${normalized.premiumFeeValue}`
+    );
+    return jsonResponse({ ok: true, settings: normalized }, 200, corsHeaders);
+  }
+  return jsonResponse({ ok: false, error: 'Metode tidak diizinkan.' }, 405, corsHeaders);
+}
+
+async function handlePublicComments(request, env, corsHeaders) {
+  if (request.method === 'GET') {
+    const res = await rtdbRequest(env, 'comments', { requireAdminAuth: true });
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: `Gagal memuat ulasan${formatRtdbErrorDetail(res)}.` }, 502, corsHeaders);
+    }
+    const rawMap = (res.data && typeof res.data === 'object') ? res.data : {};
+    const comments = Object.entries(rawMap)
+      .map(([id, item]) => (item && typeof item === 'object' ? {
+        id,
+        name: String(item.name || '').trim().slice(0, 50),
+        rating: Math.max(1, Math.min(5, parseInt(item.rating, 10) || 5)),
+        comment: String(item.comment || '').trim().slice(0, 500),
+        createdAt: Number(item.createdAt || 0) || 0
+      } : null))
+      .filter((item) => item && item.name && item.comment)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 100);
+    return jsonResponse({ ok: true, comments }, 200, corsHeaders);
+  }
+
+  if (request.method === 'POST') {
+    const body = await readJsonObject(request);
+    const name = String(body.name || '').replace(/\s+/g, ' ').trim();
+    const comment = String(body.comment || '').replace(/\r\n/g, '\n').trim();
+    const ratingNum = Number(body.rating);
+    if (name.length < 2 || name.length > 50) {
+      return jsonResponse({ ok: false, error: 'Nama pengunjung harus 2 sampai 50 karakter.' }, 400, corsHeaders);
+    }
+    if (comment.length < 3 || comment.length > 500) {
+      return jsonResponse({ ok: false, error: 'Isi komentar harus 3 sampai 500 karakter.' }, 400, corsHeaders);
+    }
+    if (!Number.isInteger(ratingNum) || ratingNum < 1 || ratingNum > 5) {
+      return jsonResponse({ ok: false, error: 'Rating bintang harus 1 sampai 5.' }, 400, corsHeaders);
+    }
+    const now = Date.now();
+    const rand = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
+    const id = `CMT-${now}-${rand}`;
+    const entry = {
+      name,
+      rating: ratingNum,
+      comment,
+      createdAt: now
+    };
+    const saveRes = await rtdbRequest(env, `comments/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: entry,
+      requireAdminAuth: true
+    });
+    if (!saveRes.ok) {
+      return jsonResponse({ ok: false, error: `Gagal menyimpan komentar${formatRtdbErrorDetail(saveRes)}.` }, 502, corsHeaders);
+    }
+    return jsonResponse({ ok: true, comment: { id, ...entry } }, 201, corsHeaders);
+  }
+
+  return jsonResponse({ ok: false, error: 'Metode tidak diizinkan.' }, 405, corsHeaders);
+}
+
+async function handleAdminDeleteComment(request, commentIdRaw, env, corsHeaders) {
+  const googleCaller = await verifyAdminCaller(request, env);
+  const commentId = safeDecodeUriSegment(commentIdRaw);
+  if (!isValidRtdbSegment(commentId)) {
+    return jsonResponse({ ok: false, error: 'ID komentar tidak valid.' }, 400, corsHeaders);
+  }
+  const path = `comments/${encodeURIComponent(commentId)}`;
+  const curRes = await rtdbRequest(env, path, { requireAdminAuth: true });
+  if (!curRes.ok && curRes.status >= 500) {
+    return jsonResponse({ ok: false, error: 'Gagal membaca data komentar.' }, 502, corsHeaders);
+  }
+  if (!curRes.ok || !curRes.data) {
+    return jsonResponse({ ok: false, error: 'Komentar tidak ditemukan.' }, 404, corsHeaders);
+  }
+  const delRes = await rtdbRequest(env, path, { method: 'DELETE', requireAdminAuth: true });
+  if (!delRes.ok) {
+    return jsonResponse({ ok: false, error: `Gagal menghapus komentar${formatRtdbErrorDetail(delRes)}.` }, 502, corsHeaders);
+  }
+  await recordAdminAuditLog(
+    env,
+    googleCaller.email,
+    'comment.delete',
+    commentId,
+    String(curRes.data.name || 'Komentar dihapus')
+  );
+  return jsonResponse({ ok: true, deletedId: commentId }, 200, corsHeaders);
+}
+
+async function recordAdminAuditLog(env, actorEmail, action, target, detail = '') {
+  const now = Date.now();
+  const rand = Math.random().toString(36).slice(2, 6).toUpperCase();
+  const id = `AUD-${now}-${rand}`;
+  await rtdbRequest(
+    env,
+    `admin_audit_logs/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      requireAdminAuth: true,
+      body: {
+        id,
+        actor: String(actorEmail || ADMIN_EMAIL).trim().toLowerCase(),
+        action: String(action || '').trim().slice(0, 60),
+        target: String(target || '').trim().slice(0, 120),
+        detail: String(detail || '').trim().slice(0, 220),
+        at: now
+      }
+    }
+  ).catch(() => null);
+}
+
+async function handleAdminAuditLogs(request, env, corsHeaders) {
+  await verifyAdminCaller(request, env);
+  const res = await rtdbRequest(env, 'admin_audit_logs', { requireAdminAuth: true });
+  if (!res.ok) {
+    return jsonResponse({ ok: false, error: `Gagal memuat log aktivitas admin (HTTP ${res.status}).` }, 502, corsHeaders);
+  }
+  const rootMap = (res.data && typeof res.data === 'object') ? res.data : {};
+  const logs = Object.values(rootMap)
+    .filter((item) => item && item.id)
+    .sort((a, b) => Number(b.at || 0) - Number(a.at || 0))
+    .slice(0, 40);
+  return jsonResponse({ ok: true, logs }, 200, corsHeaders);
+}
 
 async function recordCallbackLog(env, uid, entry) {
   if (!uid || !entry) return;
@@ -686,17 +1237,27 @@ async function recordCallbackLog(env, uid, entry) {
   ).catch(() => null);
 }
 
-async function deliverCallbackWithLog(env, uid, url, eventName, payload) {
+async function deliverCallbackWithLog(env, uid, url, eventName, payload, callbackSecret = '') {
   const startedAt = Date.now();
   let ok = false;
   let status = 0;
   let error = '';
   try {
+    const rawBody = JSON.stringify({ event: eventName, ...payload });
+    const reqHeaders = {
+      'Content-Type': 'application/json',
+      'X-Zeroix-Event': eventName,
+      'X-Zeroix-Timestamp': String(startedAt)
+    };
+    if (callbackSecret) {
+      const signature = await computeHmacSha256Hex(rawBody, callbackSecret);
+      if (signature) reqHeaders['X-Zeroix-Signature'] = signature;
+    }
     const fetchInit = {
       method: 'POST',
       redirect: 'manual',
-      headers: { 'Content-Type': 'application/json', 'X-Zeroix-Event': eventName },
-      body: JSON.stringify({ event: eventName, ...payload })
+      headers: reqHeaders,
+      body: rawBody
     };
     if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
       fetchInit.signal = AbortSignal.timeout(5000);
@@ -723,7 +1284,8 @@ async function forwardMerchantCallback(env, uid, eventName, payload, ctx) {
   if (!rawUrl) return;
   const check = validateSafeCallbackUrl(rawUrl);
   if (!check.ok || !check.url) return;
-  const forwardPromise = deliverCallbackWithLog(env, uid, check.url, eventName, payload);
+  const cbSecret = String(profileRes?.data?.callbackSecret || '').trim();
+  const forwardPromise = deliverCallbackWithLog(env, uid, check.url, eventName, payload, cbSecret);
   if (ctx && typeof ctx.waitUntil === 'function') {
     ctx.waitUntil(forwardPromise);
   }
@@ -1337,6 +1899,14 @@ async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
     }
 
     const eventName = action === 'complete' ? 'withdrawal.completed' : 'withdrawal.rejected';
+    await recordAdminAuditLog(
+      env,
+      googleCaller.email,
+      eventName,
+      `${updated.id} (${updated.ewallet})`,
+      `Rp${Number(updated.amount || 0).toLocaleString('id-ID')} · ${updated.adminNote || ''}`,
+      googleCaller.idToken
+    );
     await forwardMerchantCallback(env, targetUid, eventName, {
       withdrawalId: updated.id,
       uid: targetUid,
@@ -1461,6 +2031,14 @@ async function handleAdminBroadcasts(request, subPath, env, corsHeaders) {
         error: `Gagal menyimpan broadcast ke database${formatRtdbErrorDetail(saveRes)}.`
       }, 502, corsHeaders);
     }
+    await recordAdminAuditLog(
+      env,
+      googleCaller.email,
+      'broadcast.create',
+      id,
+      `[${record.level.toUpperCase()}] ${record.title}`,
+      googleCaller.idToken
+    );
     return jsonResponse({ ok: true, broadcast: record }, 201, corsHeaders);
   }
 
@@ -1482,6 +2060,14 @@ async function handleAdminBroadcasts(request, subPath, env, corsHeaders) {
     if (!delRes.ok) {
       return jsonResponse({ ok: false, error: 'Gagal menghapus broadcast dari database.' }, 502, corsHeaders);
     }
+    await recordAdminAuditLog(
+      env,
+      googleCaller.email,
+      'broadcast.delete',
+      id,
+      String(curRes.data.title || 'Broadcast dihapus'),
+      googleCaller.idToken
+    );
     return jsonResponse({ ok: true, deletedId: id }, 200, corsHeaders);
   }
 
@@ -1948,6 +2534,11 @@ async function handlePublicOrderLookup(orderIdRaw, env, corsHeaders, ctx) {
     ? 'EXPIRED'
     : inv.status;
 
+  const profRes = await rtdbRequest(env, `merchant_bot_profiles/${encodeURIComponent(uid)}`).catch(() => null);
+  const prof = (profRes && profRes.ok && profRes.data && typeof profRes.data === 'object') ? profRes.data : {};
+  const merchantName = String(prof.storeName || DEFAULT_STORE_NAME).trim() || DEFAULT_STORE_NAME;
+  const merchantWa = String(prof.storeWhatsapp || DEFAULT_STORE_WHATSAPP).replace(/[^0-9]/g, '') || DEFAULT_STORE_WHATSAPP;
+
   return jsonResponse({
     ok: true,
     payment: {
@@ -1964,7 +2555,12 @@ async function handlePublicOrderLookup(orderIdRaw, env, corsHeaders, ctx) {
       mode: inv.mode === 'test' ? 'test' : 'live',
       createdAt: inv.createdAt || null,
       expiresAt: inv.expiresAt || null,
-      paidAt: inv.paidAt || null
+      paidAt: inv.paidAt || null,
+      merchant: {
+        name: merchantName,
+        owner: DEFAULT_STORE_OWNER,
+        whatsapp: merchantWa
+      }
     }
   }, 200, corsHeaders);
 }
@@ -2264,6 +2860,10 @@ export default {
     const url = new URL(request.url);
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
+    if (isBrowserOriginRejected(request, env, pathname)) {
+      return jsonResponse({ ok: false, error: 'Origin tidak diizinkan oleh kebijakan CORS Zeroix Gateway.' }, 403, corsHeaders);
+    }
+
     try {
       // 1. Health Check
       if (request.method === 'GET' && (pathname === '/' || pathname === '/health')) {
@@ -2316,9 +2916,19 @@ export default {
         return await handlePublicOrderLookup(publicOrderMatch[1], env, corsHeaders, ctx);
       }
 
+      // 3c. Public Comments / Ulasan (tanpa akses langsung ke Firebase RTDB)
+      if (pathname === '/gateway/public/comments' || pathname === '/jagobayar/public/comments') {
+        return await handlePublicComments(request, env, corsHeaders);
+      }
+
       // 4. Authenticated Merchant & Node.js Bot Routes (Google Firebase Token ATAU X-API-Key Bot)
       if (pathname.startsWith('/gateway/') || pathname.startsWith('/jagobayar/')) {
         const subPath = pathname.replace(/^\/(gateway|jagobayar)/, '');
+
+        // Verifikasi Sesi Login Google & Sinkronisasi Role/Profil dari Server
+        if ((request.method === 'GET' || request.method === 'POST') && subPath === '/auth/session') {
+          return await handleAuthSession(request, env, corsHeaders);
+        }
 
         // Paket & Auto-Upgrade Premium via QRIS (wajib Login Google)
         if (subPath === '/premium/plans' || subPath === '/premium/upgrade' || /^\/premium\/upgrade\/[^/]+$/.test(subPath)) {
@@ -2440,7 +3050,9 @@ export default {
         // Manajemen API Key Bot Node.js (wajib Login Google agar bot tidak bisa reset key sendiri)
         if (
           subPath === '/bot-key' ||
+          subPath === '/bot-key/store' ||
           subPath === '/bot-key/callback' ||
+          subPath === '/bot-key/callback/secret' ||
           subPath === '/bot-key/callback/test' ||
           subPath === '/bot-key/callback/logs'
         ) {
@@ -2458,8 +3070,58 @@ export default {
                 prefix: prof.prefix || '',
                 label: prof.label || 'Bot Node.js Utama',
                 callbackUrl: prof.callbackUrl || '',
+                hasCallbackSecret: Boolean(prof.callbackSecret),
+                callbackSecretMasked: maskCallbackSecret(prof.callbackSecret || ''),
+                storeName: prof.storeName || DEFAULT_STORE_NAME,
+                storeWhatsapp: prof.storeWhatsapp || DEFAULT_STORE_WHATSAPP,
                 updatedAt: prof.updatedAt || null
               }
+            }, 200, corsHeaders);
+          }
+
+          if (request.method === 'POST' && subPath === '/bot-key/store') {
+            const body = await readJsonObject(request);
+            const storeName = String(body.storeName || DEFAULT_STORE_NAME).replace(/\s+/g, ' ').trim().slice(0, 60) || DEFAULT_STORE_NAME;
+            let rawWa = String(body.storeWhatsapp || '').replace(/[^0-9]/g, '');
+            if (rawWa.startsWith('08')) rawWa = `62${rawWa.slice(1)}`;
+            if (!rawWa) rawWa = DEFAULT_STORE_WHATSAPP;
+            if (!/^628\d{7,13}$/.test(rawWa)) {
+              return jsonResponse({ ok: false, error: 'Nomor WhatsApp CS harus diawali 08 atau 628 (10-15 digit).' }, 400, corsHeaders);
+            }
+            const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
+            await rtdbRequest(env, profilePath, {
+              method: 'PUT',
+              body: {
+                ...prev,
+                uid: googleCaller.uid,
+                email: googleCaller.email,
+                storeName,
+                storeWhatsapp: rawWa,
+                updatedAt: Date.now()
+              }
+            }, googleCaller.idToken);
+            return jsonResponse({ ok: true, storeName, storeWhatsapp: rawWa }, 200, corsHeaders);
+          }
+
+          if (request.method === 'POST' && subPath === '/bot-key/callback/secret') {
+            const prevRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const prev = prevRes.ok && prevRes.data ? prevRes.data : {};
+            const callbackSecret = generateCallbackSecret();
+            await rtdbRequest(env, profilePath, {
+              method: 'PUT',
+              body: {
+                ...prev,
+                uid: googleCaller.uid,
+                email: googleCaller.email,
+                callbackSecret,
+                updatedAt: Date.now()
+              }
+            }, googleCaller.idToken);
+            return jsonResponse({
+              ok: true,
+              callbackSecret,
+              callbackSecretMasked: maskCallbackSecret(callbackSecret)
             }, 200, corsHeaders);
           }
 
@@ -2503,6 +3165,7 @@ export default {
             await rtdbRequest(env, profilePath, {
               method: 'PUT',
               body: {
+                ...prev,
                 uid: googleCaller.uid,
                 email: googleCaller.email,
                 keyHash,
@@ -2547,11 +3210,9 @@ export default {
 
           if (request.method === 'POST' && subPath === '/bot-key/callback/test') {
             const body = await readJsonObject(request);
-            let targetUrl = String(body.callbackUrl || '').trim();
-            if (!targetUrl) {
-              const profRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
-              targetUrl = String(profRes?.data?.callbackUrl || '').trim();
-            }
+            const profRes = await rtdbRequest(env, profilePath, {}, googleCaller.idToken);
+            const profData = profRes.ok && profRes.data ? profRes.data : {};
+            let targetUrl = String(body.callbackUrl || profData.callbackUrl || '').trim();
             if (!targetUrl) {
               return jsonResponse({ ok: false, error: 'Isi dan simpan URL Callback Bot terlebih dahulu.' }, 400, corsHeaders);
             }
@@ -2564,7 +3225,7 @@ export default {
               uid: googleCaller.uid,
               message: 'Ping tes callback dari Dashboard Zeroix Gateway',
               sentAt: Date.now()
-            });
+            }, String(profData.callbackSecret || '').trim());
             return jsonResponse({ ok: true, delivery }, 200, corsHeaders);
           }
 
@@ -2592,6 +3253,7 @@ export default {
             await rtdbRequest(env, profilePath, {
               method: 'PUT',
               body: {
+                ...prev,
                 uid: googleCaller.uid,
                 email: googleCaller.email,
                 keyHash: '',
@@ -2605,6 +3267,27 @@ export default {
             }, googleCaller.idToken);
             return jsonResponse({ ok: true, revoked: true }, 200, corsHeaders);
           }
+        }
+
+        // Administrator Utama: manajemen akun Premium
+        if (subPath === '/admin/premium' || /^\/admin\/premium\/[^/]+$/.test(subPath)) {
+          return await handleAdminPremium(request, subPath, env, corsHeaders);
+        }
+
+        // Administrator Utama: pengaturan tarif & batas tagihan
+        if (subPath === '/admin/settings') {
+          return await handleAdminSettings(request, env, corsHeaders);
+        }
+
+        // Administrator Utama: hapus ulasan/komentar
+        const adminCommentMatch = subPath.match(/^\/admin\/comments\/([^/]+)$/);
+        if (request.method === 'DELETE' && adminCommentMatch) {
+          return await handleAdminDeleteComment(request, adminCommentMatch[1], env, corsHeaders);
+        }
+
+        // Administrator Utama: log aktivitas admin
+        if (request.method === 'GET' && subPath === '/admin/audit-logs') {
+          return await handleAdminAuditLogs(request, env, corsHeaders);
         }
 
         // Administrator Utama: ringkasan platform & daftar member
@@ -2629,6 +3312,12 @@ export default {
         }
 
         const caller = await verifyMerchantCaller(request, env);
+
+        // GET/DELETE /gateway/invoices - Daftar & pembersihan invoice non-live-PAID scoped ke caller.uid
+        if (subPath === '/invoices') {
+          const invRes = await handleMerchantInvoices(request, caller, env, corsHeaders);
+          if (invRes) return invRes;
+        }
 
         // GET /gateway/broadcasts - Notifikasi aktif dari Admin untuk semua member
         if (request.method === 'GET' && subPath === '/broadcasts') {

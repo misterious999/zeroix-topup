@@ -26,6 +26,8 @@
   const expiredSection = document.getElementById('pay-expired-section');
   const liveFeedback = document.getElementById('pay-live-feedback');
   const checkStatusBtn = document.getElementById('pay-check-status-btn');
+  const merchantBadgeEl = document.getElementById('pay-merchant-badge');
+  const csWaLink = document.getElementById('pay-cs-wa-link');
 
   const params = new URLSearchParams(window.location.search);
   const orderId = String(params.get('id') || '').trim();
@@ -131,6 +133,17 @@
     }
     if (invoiceIdEl) {
       invoiceIdEl.textContent = `Invoice: ${payment.id}${payment.gatewayOrderId ? ` · Ref: ${payment.gatewayOrderId}` : ''}`;
+    }
+    const storeName = payment.merchant?.name || 'ZeroixDark Marketplace';
+    const storeWa = String(payment.merchant?.whatsapp || '62895416479539').replace(/[^0-9]/g, '') || '62895416479539';
+    if (merchantBadgeEl) {
+      merchantBadgeEl.textContent = `Toko: ${storeName} · Owner: ${payment.merchant?.owner || 'Pstar7'}`;
+    }
+    if (csWaLink) {
+      const msg = encodeURIComponent(
+        `Halo CS ${storeName}, saya butuh bantuan untuk tagihan ${payment.id} senilai ${formatRupiah(payment.totalAmount)} (Status: ${formatFriendlyStatus(status)}).`
+      );
+      csWaLink.href = `https://wa.me/${storeWa}?text=${msg}`;
     }
     if (totalAmountEl) {
       totalAmountEl.textContent = formatRupiah(payment.totalAmount);

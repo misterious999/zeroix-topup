@@ -1,0 +1,70 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "users": {
+      ".read": false,
+      ".write": false
+    },
+    "premium_users": {
+      ".read": false,
+      ".write": false
+    },
+    "premium_orders": {
+      ".read": false,
+      ".write": false
+    },
+    "gateway_settings": {
+      ".read": false,
+      ".write": false
+    },
+    "qris_invoices": {
+      ".read": false,
+      ".write": false
+    },
+    "qris_invoice_index": {
+      ".read": false,
+      ".write": false
+    },
+    "merchant_live_earnings": {
+      ".read": false,
+      ".write": false
+    },
+    "withdrawals": {
+      ".read": false,
+      ".write": false
+    },
+    "merchant_ewallets": {
+      ".read": false,
+      ".write": false
+    },
+    "bot_api_keys": {
+      ".read": false,
+      ".write": false
+    },
+    "merchant_bot_profiles": {
+      ".read": false,
+      ".write": false
+    },
+    "callback_logs": {
+      ".read": false,
+      ".write": false
+    },
+    "broadcasts": {
+      ".read": false,
+      ".write": false
+    },
+    "admin_audit_logs": {
+      ".read": false,
+      ".write": false
+    },
+    "qris_webhook_events": {
+      ".read": false,
+      ".write": false
+    },
+    "comments": {
+      ".read": false,
+      ".write": false
+    }
+  }
+}

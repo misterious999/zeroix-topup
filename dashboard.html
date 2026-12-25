@@ -393,6 +393,24 @@
                   <pre id="bot-env-sample" class="code-block"></pre>
                 </div>
 
+                <div class="field-group" style="margin-bottom:14px;padding:12px;border:2px solid var(--ink-primary);border-radius:14px;background:#FAF9FE;">
+                  <span class="field-label">Profil Toko &amp; Kontak CS (Tampil di Link Bayar Pembeli)</span>
+                  <div class="form-row-two" style="margin-top:6px;">
+                    <div class="field-group">
+                      <label for="store-name-input" class="field-label" style="font-size:0.78rem;">Nama Toko Merchant</label>
+                      <input type="text" id="store-name-input" class="text-input" value="ZeroixDark Marketplace" placeholder="Contoh: ZeroixDark Marketplace" maxlength="60">
+                    </div>
+                    <div class="field-group">
+                      <label for="store-wa-input" class="field-label" style="font-size:0.78rem;">Nomor WhatsApp CS</label>
+                      <input type="tel" id="store-wa-input" class="text-input" value="62895416479539" placeholder="Contoh: 62895416479539" maxlength="16">
+                    </div>
+                  </div>
+                  <div style="margin-top:8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                    <button type="button" id="save-store-profile-btn" class="btn-mini" style="background:#D7F9EE;">Simpan Profil Toko</button>
+                    <span id="store-profile-status" class="promo-hint" style="margin:0;">Default: ZeroixDark Marketplace (Owner: Pstar7).</span>
+                  </div>
+                </div>
+
                 <div class="field-group" style="margin-bottom:14px;">
                   <label for="merchant-callback-input" class="field-label">Alamat Penerima Notifikasi di Server Bot Anda (Opsional)</label>
                   <div class="copy-row">
@@ -401,6 +419,16 @@
                     <button type="button" id="test-callback-btn" class="btn-mini" style="background:#F6CF4E;">Cek Koneksi Bot</button>
                   </div>
                   <p id="callback-status" class="promo-hint">Opsional untuk server bot berdomain publik. Jika bot Anda dijalankan di Panel Pterodactyl tanpa domain, biarkan kosong — bot tetap otomatis tahu saat transaksi sudah lunas.</p>
+                </div>
+
+                <div class="field-group" style="margin-bottom:14px;">
+                  <label for="callback-secret-input" class="field-label">Kunci Tanda Tangan Keamanan (<code>X-Zeroix-Signature</code>)</label>
+                  <div class="copy-row">
+                    <input type="text" id="callback-secret-input" class="text-input" placeholder="Klik Buat / Putar Secret untuk verifikasi HMAC..." readonly>
+                    <button type="button" id="copy-cb-secret-btn" class="btn-mini">Salin</button>
+                    <button type="button" id="regen-cb-secret-btn" class="btn-mini">Buat / Putar Secret</button>
+                  </div>
+                  <p id="callback-secret-status" class="promo-hint">Digunakan server bot Anda untuk memastikan notifikasi pembayaran benar-benar dikirim oleh Zeroix Gateway.</p>
                 </div>
 
                 <div class="field-group" style="margin-bottom:14px;">
@@ -509,8 +537,9 @@
     <div class="container footer-inner">
       <p class="footer-brand">Zeroix Gateway · Payment Gateway QRIS &amp; Manajemen Transaksi</p>
       <div class="footer-links">
-        <a href="docs.html">Dokumentasi Bot</a>
-        <a href="index.html">Kembali ke Home</a>
+        <a href="bantuan.html">Bantuan &amp; Syarat</a>
+        <a href="docs.html">Panduan Bot</a>
+        <a href="index.html">Beranda</a>
         <div class="footer-credits">
           <span class="footer-credit-main">Create by Pstar7</span>
           <span class="footer-credit-sub">Assisted by Antigravity</span>

@@ -42,11 +42,8 @@
   initLandingLogoIntro();
 
   async function resolveCommentsEndpoint() {
-    if (authApi?.ensureFirebaseAuth) {
-      await authApi.ensureFirebaseAuth();
-    }
-    const base = String(authApi?.dbUrl || '').trim().replace(/\/+$/, '');
-    return base ? `${base}/comments.json` : '';
+    const workerUrl = authApi?.getWorkerUrl ? authApi.getWorkerUrl() : String(window.ZEROIX_WORKER_URL || '').trim().replace(/\/+$/, '');
+    return workerUrl ? `${workerUrl}/gateway/public/comments` : '';
   }
 
   function navigateToDashboard(params = {}) {
@@ -282,7 +279,6 @@
 
   let selectedRating = 5;
   let isPostingReview = false;
-  let reviewsEventSource = null;
 
   function setStarRating(value) {
     selectedRating = Math.max(1, Math.min(5, Number(value) || 5));
@@ -382,9 +378,9 @@
     const user = authApi.getUser();
     if (!user || typeof user.getIdToken !== 'function') return;
 
-    const base = String(authApi?.dbUrl || '').trim().replace(/\/+$/, '');
-    if (!base) {
-      showReviewFormFeedback('Konfigurasi database belum tersedia untuk menghapus komentar.', 'error');
+    const workerUrl = authApi?.getWorkerUrl ? authApi.getWorkerUrl() : String(window.ZEROIX_WORKER_URL || '').trim().replace(/\/+$/, '');
+    if (!workerUrl) {
+      showReviewFormFeedback('URL Cloudflare Worker belum tersedia untuk menghapus komentar.', 'error');
       return;
     }
 
@@ -392,11 +388,18 @@
     isDeletingComment = true;
     try {
       const idToken = await user.getIdToken();
-      const targetUrl = `${base}/comments/${encodeURIComponent(commentId)}.json?auth=${encodeURIComponent(idToken)}`;
-      const res = await fetch(targetUrl, { method: 'DELETE' });
-      if (!res.ok) {
+      const targetUrl = `${workerUrl}/gateway/admin/comments/${encodeURIComponent(commentId)}`;
+      const res = await fetch(targetUrl, {
+        method: 'DELETE',
+        headers: {
+          Authorization: `Bearer ${idToken}`,
+          Accept: 'application/json'
+        }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
         showReviewFormFeedback(
-          `Gagal menghapus komentar (HTTP ${res.status}). Pastikan rules comments mengizinkan akun admin menghapus.`,
+          `Gagal menghapus komentar: ${data?.error || `HTTP ${res.status}`}.`,
           'error'
         );
         return;
@@ -416,12 +419,16 @@
 
   function renderReviewsData(rawObj) {
     lastCommentsData = rawObj;
-    const entries = rawObj && typeof rawObj === 'object'
-      ? Object.entries(rawObj)
-          .map(([id, item]) => ({ id, ...(item || {}) }))
-          .filter((item) => item.name && item.comment)
+    const entries = Array.isArray(rawObj)
+      ? rawObj
+          .filter((item) => item && item.name && item.comment)
           .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
-      : [];
+      : rawObj && typeof rawObj === 'object'
+        ? Object.entries(rawObj)
+            .map(([id, item]) => ({ id, ...(item || {}) }))
+            .filter((item) => item.name && item.comment)
+            .sort((a, b) => (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0))
+        : [];
 
     if (entries.length === 0) {
       if (ratingSummaryText) ratingSummaryText.textContent = 'Belum ada rating';
@@ -525,23 +532,6 @@
     setReviewsViewState('list');
   }
 
-  async function startRealtimeReviewsStream() {
-    if (typeof window.EventSource !== 'function' || reviewsEventSource) return;
-    const endpoint = await resolveCommentsEndpoint();
-    if (!endpoint) return;
-    try {
-      reviewsEventSource = new window.EventSource(endpoint);
-      reviewsEventSource.addEventListener('put', () => loadReviews({ silent: true }));
-      reviewsEventSource.addEventListener('patch', () => loadReviews({ silent: true }));
-      reviewsEventSource.addEventListener('error', () => {
-        reviewsEventSource?.close();
-        reviewsEventSource = null;
-      });
-    } catch {
-      reviewsEventSource = null;
-    }
-  }
-
   async function loadReviews(options = {}) {
     if (!options.silent) {
       setReviewsViewState('loading');
@@ -555,28 +545,22 @@
       }
       const response = await fetch(endpoint, {
         method: 'GET',
+        cache: 'no-store',
         headers: { Accept: 'application/json' }
       });
 
-      if (!response.ok) {
-        let reason = `Status HTTP ${response.status}`;
-        try {
-          const errBody = await response.json();
-          if (errBody?.error) reason = `${errBody.error} (HTTP ${response.status})`;
-        } catch {
-          // ignore
-        }
-        if (ratingSummaryText) ratingSummaryText.textContent = 'Menunggu izin database';
+      const data = await response.json().catch(() => null);
+      if (!response.ok || !data?.ok) {
+        const reason = data?.error || `Status HTTP ${response.status}`;
+        if (ratingSummaryText) ratingSummaryText.textContent = 'Menunggu koneksi server';
         setReviewsViewState('error', `Tidak dapat memuat komentar: ${reason}.`);
         return;
       }
 
-      const data = await response.json();
-      renderReviewsData(data);
-      startRealtimeReviewsStream();
+      renderReviewsData(data.comments || []);
     } catch {
       if (ratingSummaryText) ratingSummaryText.textContent = 'Offline / gagal terhubung';
-      setReviewsViewState('error', 'Koneksi ke database ulasan gagal. Periksa jaringan Anda.');
+      setReviewsViewState('error', 'Koneksi ke server ulasan gagal. Periksa jaringan Anda.');
     }
   }
 
@@ -623,17 +607,17 @@
         }
         const response = await fetch(endpoint, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
           body: JSON.stringify({
             name: nameVal,
             rating: selectedRating,
-            comment: commentVal,
-            createdAt: Date.now()
+            comment: commentVal
           })
         });
+        const resData = await response.json().catch(() => null);
 
-        if (!response.ok) {
-          showReviewFormFeedback(`Gagal menyimpan komentar (HTTP ${response.status}).`, 'error');
+        if (!response.ok || !resData?.ok) {
+          showReviewFormFeedback(resData?.error || `Gagal menyimpan komentar (HTTP ${response.status}).`, 'error');
           return;
         }
 
@@ -652,11 +636,6 @@
       }
     });
   }
-
-  window.addEventListener('pagehide', () => {
-    reviewsEventSource?.close();
-    reviewsEventSource = null;
-  });
 
   if (authApi) {
     authApi.subscribe((user) => {

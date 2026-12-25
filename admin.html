@@ -515,6 +515,30 @@
 
             <ul id="admin-members-list" class="admin-list" hidden></ul>
           </section>
+
+          <section class="surface-card" style="margin-top:28px;" aria-label="Riwayat Aktivitas Admin">
+            <div class="admin-list-head">
+              <div>
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <h2 class="review-card-heading">Riwayat Aktivitas Admin</h2>
+                  <span id="admin-audit-count-pill" class="admin-count-pill">0 catatan</span>
+                </div>
+                <p class="section-desc" style="margin:4px 0 0;">
+                  Mencatat riwayat persetujuan/penolakan penarikan saldo dan pengiriman/penghapusan broadcast oleh Admin Utama.
+                </p>
+              </div>
+              <button type="button" id="refresh-admin-audit-btn" class="btn-mini">Muat Ulang Log</button>
+            </div>
+
+            <div id="admin-audit-loading" class="review-state-box">
+              Memuat catatan aktivitas admin...
+            </div>
+            <div id="admin-audit-empty" class="review-state-box" hidden>
+              <p class="empty-state-title">Belum ada aktivitas tercatat</p>
+              <p class="empty-state-desc">Setiap tindakan admin akan otomatis tercatat di sini.</p>
+            </div>
+            <ul id="admin-audit-list" class="admin-list" hidden></ul>
+          </section>
         </div>
       </section>
     </div>
@@ -524,7 +548,8 @@
     <div class="container footer-inner">
       <p class="footer-brand">Zeroix Gateway · Payment Gateway QRIS &amp; Manajemen Transaksi</p>
       <div class="footer-links">
-        <a href="index.html">Kembali ke Home</a>
+        <a href="bantuan.html">Bantuan &amp; Syarat</a>
+        <a href="index.html">Beranda</a>
         <div class="footer-credits">
           <span class="footer-credit-main">Create by Pstar7</span>
           <span class="footer-credit-sub">Assisted by Antigravity</span>

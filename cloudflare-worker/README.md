@@ -53,6 +53,14 @@ Cukup buat **1 Secret** bernama `ZEROIX_SECRETS_JSON` berisi gabungan konfiguras
 
 *(Opsional: jika Anda lebih suka memecah variable satuan `FIREBASE_CONFIG_JSON`, `JAGOBAYAR_KEY_TEST`, `JAGOBAYAR_KEY_LIVE`, `JAGOBAYAR_WEBHOOK_SECRET`, Worker juga tetap mendukung semuanya. Untuk notifikasi Telegram Admin saat ada tarikan baru, tambahkan `ADMIN_TELEGRAM_BOT_TOKEN` & `ADMIN_TELEGRAM_CHAT_ID`.)*
 
+### 2b. Kunci Firebase Realtime Database Rules (`database.rules.json`)
+
+Semua baca/tulis database sensitif (`users`, `premium_users`, `qris_invoices`, `merchant_live_earnings`, `withdrawals`, `bot_api_keys`, `gateway_settings`, `admin_audit_logs`, `comments`) kini diproses eksklusif melalui **Cloudflare Worker** menggunakan `FIREBASE_SERVICE_ACCOUNT_JSON`.
+
+1. Buka **Firebase Console -> Realtime Database -> Rules**.
+2. Salin seluruh isi [../database.rules.json](../database.rules.json) (`".read": false, ".write": false`) lalu klik **Publish**.
+3. Pastikan **`ALLOWED_ORIGIN`** di Cloudflare Worker disetel ke domain produksi persis (misal `https://zeroix-topup.vercel.app`) — **hindari** wildcard `https://*.vercel.app` di produksi.
+
 ## 3. Sambungkan URL Worker ke Website
 
 Salin URL Worker Anda (contoh: `https://zeroix-gateway-worker.subdomain.workers.dev`), lalu tempel pada `window.ZEROIX_WORKER_URL` di [../firebase-config.js](../firebase-config.js).
