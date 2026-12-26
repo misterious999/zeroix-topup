@@ -226,16 +226,32 @@ input:disabled {
   flex-shrink: 0;
 }
 
+.header-actions .zx-status-wrap {
+  order: 1;
+}
+
+.header-actions .mobile-menu-btn {
+  order: 2;
+}
+
+.header-actions .zx-notif-wrap {
+  order: 3;
+}
+
+.header-actions .auth-header-btn {
+  order: 4;
+}
+
 .auth-header-btn {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 44px;
-  max-width: 112px;
-  padding: 8px 9px;
+  min-height: 42px;
+  max-width: 118px;
+  padding: 7px 10px;
   font-family: inherit;
   font-size: 0.82rem;
-  font-weight: 700;
+  font-weight: 800;
   text-decoration: none;
   color: var(--ink-primary);
   background: var(--accent-yellow);
@@ -285,8 +301,8 @@ input:disabled {
   align-items: center;
   justify-content: center;
   gap: 5px;
-  min-height: 44px;
-  padding: 8px 10px;
+  min-height: 42px;
+  padding: 7px 11px;
   font-family: inherit;
   font-size: 0.82rem;
   font-weight: 800;
@@ -3244,14 +3260,14 @@ input:disabled {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 42px;
+  height: 42px;
   padding: 0;
-  border-radius: 12px;
-  border: 2px solid var(--ink-primary);
+  border-radius: var(--radius-sm);
+  border: var(--border-ink);
   background: #FFFFFF;
   color: var(--ink-primary);
-  box-shadow: 0 3px 0 var(--ink-primary);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
 }
@@ -4054,16 +4070,17 @@ body.is-hero-entered .hero-cube-area {
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 6px 11px;
+  min-height: 42px;
+  padding: 7px 11px;
   font-family: inherit;
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   font-weight: 800;
   line-height: 1;
   color: var(--ink-primary);
   background: #F4F2FC;
-  border: 2.5px solid var(--ink-primary);
-  border-radius: 10px;
-  box-shadow: 2px 2px 0 var(--ink-primary);
+  border: var(--border-ink);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-sm);
   cursor: pointer;
   white-space: nowrap;
   transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
@@ -4181,7 +4198,7 @@ body.is-hero-entered .hero-cube-area {
     flex-wrap: wrap;
     align-items: center;
     row-gap: 8px;
-    padding-block: 8px;
+    padding-block: 8px 10px;
     min-height: auto;
   }
 
@@ -4189,7 +4206,9 @@ body.is-hero-entered .hero-cube-area {
     flex: 1 1 100%;
     justify-content: center;
     text-align: center;
-    min-height: 38px;
+    min-height: 36px;
+    padding-bottom: 6px;
+    border-bottom: 1.5px dashed rgba(22, 18, 59, 0.16);
     max-width: 100%;
   }
 
@@ -4203,17 +4222,31 @@ body.is-hero-entered .hero-cube-area {
     width: 100%;
     flex: 1 1 100%;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: space-between;
+    align-items: center;
     gap: 6px;
     min-width: 0;
   }
 
-  .header-actions:has(.zx-status-wrap) {
-    justify-content: flex-end;
+  .header-actions .mobile-menu-btn {
+    order: 1;
   }
 
   .header-actions .zx-status-wrap {
-    margin-right: auto;
+    order: 2;
+    margin-inline: auto;
+  }
+
+  .header-actions .zx-notif-wrap {
+    order: 3;
+  }
+
+  .header-actions .auth-header-btn {
+    order: 4;
+  }
+
+  .header-actions:not(:has(.zx-status-wrap)):not(:has(.mobile-menu-btn)) {
+    justify-content: center;
   }
 
   .zx-status-wrap,
@@ -4234,35 +4267,41 @@ body.is-hero-entered .hero-cube-area {
   .zx-notif-btn,
   .auth-header-btn,
   .mobile-menu-btn {
-    min-height: 40px;
+    min-height: 38px;
+    border-width: 2px;
     border-radius: 10px;
+    box-shadow: 2px 2px 0 var(--ink-primary);
   }
 
   .zx-status-box {
-    padding: 6px 10px;
+    padding: 5px 10px;
     font-size: 0.74rem;
     gap: 5px;
   }
 
   .zx-notif-btn {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
   }
 
   .auth-header-btn {
-    padding: 6px 10px;
+    padding: 5px 10px;
     font-size: 0.78rem;
-    max-width: 132px;
+    max-width: 124px;
   }
 
   .mobile-menu-btn {
-    padding: 6px 10px;
+    padding: 5px 10px;
     font-size: 0.78rem;
   }
 
   .zx-menu-theme-row {
     flex-wrap: wrap;
   }
+}
+
+html[data-theme="dark"] .brand-mark {
+  border-bottom-color: rgba(241, 242, 255, 0.16);
 }
 
 @media (max-width: 360px) {
