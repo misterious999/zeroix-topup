@@ -300,14 +300,14 @@
     const maxAmt = Math.max(10000, ...series.map((p) => Number(p.amount || 0)));
     const gridSteps = 4;
     const isDark = document.documentElement.dataset.theme === 'dark';
-    const baseLineColor = isDark ? '#584EB8' : '#16123B';
-    const gridLineColor = isDark ? 'rgba(241, 242, 255, 0.16)' : 'rgba(22, 18, 59, 0.14)';
-    const yLabelColor = isDark ? '#C5C1ED' : '#4B4572';
-    const xLabelColor = isDark ? '#F1F2FF' : '#16123B';
-    const activeBarColor = '#F6CF4E';
-    const filledBarColor = isDark ? '#7B6BFF' : '#5B46E5';
-    const zeroBarColor = isDark ? 'rgba(241, 242, 255, 0.16)' : 'rgba(22, 18, 59, 0.15)';
-    const barStrokeColor = isDark ? '#050412' : '#16123B';
+    const baseLineColor = isDark ? '#3B3F5E' : '#16123B';
+    const gridLineColor = isDark ? 'rgba(228, 230, 242, 0.12)' : 'rgba(22, 18, 59, 0.14)';
+    const yLabelColor = isDark ? '#9EA3BF' : '#4B4572';
+    const xLabelColor = isDark ? '#D9DCEF' : '#16123B';
+    const activeBarColor = isDark ? '#D9B74A' : '#F6CF4E';
+    const filledBarColor = isDark ? '#685DD1' : '#5B46E5';
+    const zeroBarColor = isDark ? 'rgba(228, 230, 242, 0.12)' : 'rgba(22, 18, 59, 0.15)';
+    const barStrokeColor = isDark ? '#0B0C16' : '#16123B';
 
     ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
     ctx.textBaseline = 'middle';
