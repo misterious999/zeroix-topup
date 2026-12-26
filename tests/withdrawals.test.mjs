@@ -1585,7 +1585,7 @@ test('26. Login hardening rejects unverified email, disabled user, and non-Googl
 });
 
 test('27. CORS enforcement blocks disallowed browser Origin (403) while allowing exact origin and server-to-server calls', async () => {
-  const env = makeEnv({ ALLOWED_ORIGIN: 'https://zeroix-topup.vercel.app' });
+  const env = makeEnv({ ALLOWED_ORIGIN: 'https://idmerchant.zeroixdarkmarket.web.id,https://zeroix-topup.vercel.app' });
 
   const evilRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
     method: 'POST',
@@ -1595,6 +1595,16 @@ test('27. CORS enforcement blocks disallowed browser Origin (403) while allowing
     }
   }), env, makeCtx());
   assert.equal(evilRes.status, 403);
+
+  const customOriginRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'POST',
+    headers: {
+      Origin: 'https://idmerchant.zeroixdarkmarket.web.id',
+      Authorization: 'Bearer merchant-token'
+    }
+  }), env, makeCtx());
+  assert.equal(customOriginRes.status, 200);
+  assert.equal(customOriginRes.headers.get('Access-Control-Allow-Origin'), 'https://idmerchant.zeroixdarkmarket.web.id');
 
   const okOriginRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
     method: 'POST',

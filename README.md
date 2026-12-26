@@ -22,4 +22,4 @@ Platform automasi pembayaran & pencatatan **QRIS Dinamis Otomatis** milik **Zero
 
 1. Hubungkan repository ini ke [Vercel Dashboard](https://vercel.com/new) dengan **Framework Preset: Other** (Output Directory `.`).
 2. Deploy `cloudflare-worker/worker.js` di Cloudflare Workers dan pasang Secrets sesuai panduan di [cloudflare-worker/README.md](cloudflare-worker/README.md) (termasuk secret opsional `ADMIN_TELEGRAM_BOT_TOKEN` & `ADMIN_TELEGRAM_CHAT_ID` untuk notif Telegram saat ada tarikan baru).
-3. Pastikan domain `*.vercel.app` terdaftar di **Firebase Console -> Authentication -> Settings -> Authorized domains**.
+3. Pastikan domain `idmerchant.zeroixdarkmarket.web.id` (dan `zeroix-topup.vercel.app` bila masih dipakai) terdaftar di **Firebase Console -> Authentication -> Settings -> Authorized domains**.

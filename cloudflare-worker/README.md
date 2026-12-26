@@ -15,7 +15,7 @@ Masuk ke Worker Anda -> **Settings -> Variables and Secrets -> Add**:
 ### Cara "Tempelkan beberapa sekaligus" (Format `KEY=nilai` per baris di App/HP)
 Jika memakai mode **Tempelkan beberapa sekaligus (`KEY=nilai` per baris)**, pastikan tiap entri hanya **1 baris** (tanpa enter di dalam nilai) dengan pola:
 - `FIREBASE_CONFIG_JSON={"apiKey":...}` *(1 baris)*
-- `ALLOWED_ORIGIN=https://*.vercel.app`
+- `ALLOWED_ORIGIN=https://idmerchant.zeroixdarkmarket.web.id`
 - `JAGOBAYAR_MODE=test`
 - `JAGOBAYAR_OPEN_LIVE=false`
 - Untuk Service Account RTDB (pilih salah satu agar 1 baris):
@@ -28,7 +28,7 @@ Cukup buat **1 Secret** bernama `ZEROIX_SECRETS_JSON` berisi gabungan konfiguras
 
 ```json
 {
-  "allowedOrigin": "https://zeroix-topup.vercel.app",
+  "allowedOrigin": "https://idmerchant.zeroixdarkmarket.web.id",
   "jagobayarMode": "test",
   "jagobayarOpenLive": false,
   "keyTest": "byr_test_...",
@@ -59,7 +59,7 @@ Semua baca/tulis database sensitif (`users`, `premium_users`, `qris_invoices`, `
 
 1. Buka **Firebase Console -> Realtime Database -> Rules**.
 2. Salin seluruh isi [../database.rules.json](../database.rules.json) (`".read": false, ".write": false`) lalu klik **Publish**.
-3. Pastikan **`ALLOWED_ORIGIN`** di Cloudflare Worker disetel ke domain produksi persis (misal `https://zeroix-topup.vercel.app`) — **hindari** wildcard `https://*.vercel.app` di produksi.
+3. Pastikan **`ALLOWED_ORIGIN`** di Cloudflare Worker disetel ke domain produksi persis (misal `https://idmerchant.zeroixdarkmarket.web.id`, atau pisahkan koma bila masih melayani `https://zeroix-topup.vercel.app`) — **hindari** wildcard `https://*.vercel.app` di produksi.
 
 ## 3. Sambungkan URL Worker ke Website
 

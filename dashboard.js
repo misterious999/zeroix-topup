@@ -789,7 +789,7 @@
     if (!targetId) return '';
     const baseOrigin = window.location.origin && window.location.origin !== 'null'
       ? window.location.origin
-      : 'https://zeroix-topup.vercel.app';
+      : 'https://idmerchant.zeroixdarkmarket.web.id';
     return `${baseOrigin}/pay.html?id=${encodeURIComponent(targetId)}`;
   }
 

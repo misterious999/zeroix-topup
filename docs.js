@@ -6,7 +6,7 @@
     'https://websitetopup.benak211.workers.dev';
   const siteBase = (window.location.origin && window.location.origin !== 'null')
     ? window.location.origin
-    : 'https://zeroix-topup.vercel.app';
+    : 'https://idmerchant.zeroixdarkmarket.web.id';
 
   const envBlock = document.getElementById('docs-env-block');
   const copyEnvBtn = document.getElementById('docs-copy-env-btn');

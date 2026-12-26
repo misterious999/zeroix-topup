@@ -3,8 +3,8 @@ main = "worker.js"
 compatibility_date = "2026-12-01"
 
 [vars]
-# Pisahkan dengan koma untuk beberapa domain (misal Vercel produksi + localhost pengujian)
-ALLOWED_ORIGIN = "https://zeroix-topup.vercel.app"
+# Pisahkan dengan koma untuk beberapa domain (domain produksi utama + preview Vercel jika masih dipakai)
+ALLOWED_ORIGIN = "https://idmerchant.zeroixdarkmarket.web.id,https://zeroix-topup.vercel.app"
 # Mode default JagoBayar: "live" untuk semua akun; "test" (Sandbox) khusus Premium / Admin
 JAGOBAYAR_MODE = "live"
 # "false" agar mode Sandbox (test) hanya dipakai Admin / Merchant Premium aktif
