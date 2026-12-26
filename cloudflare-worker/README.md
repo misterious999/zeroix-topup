@@ -1,4 +1,4 @@
-# Cloudflare Worker Zeroix Gateway (Opsi 1)
+# Cloudflare Worker ZeroixID Merchant (Opsi 1)
 
 Worker ini menyimpan seluruh API Key dan Secret di sisi Cloudflare sehingga tidak ada satu pun API Key yang menempel di file frontend atau repository GitHub.
 

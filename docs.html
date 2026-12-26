@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="generator" content="Create by Pstar7 &amp; Antigravity">
-  <meta name="description" content="Panduan menghubungkan bot atau aplikasi Node.js yang sudah Anda miliki ke Zeroix Gateway sebagai payment gateway QRIS otomatis.">
-  <title>Panduan Koneksi Bot | Zeroix Gateway</title>
+  <meta name="description" content="Panduan menghubungkan bot atau aplikasi Node.js yang sudah Anda miliki ke ZeroixID Merchant untuk QRIS otomatis &amp; webhook.">
+  <title>Panduan Koneksi Bot | ZeroixID Merchant</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Cpath d='M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z' fill='%235B46E5' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M18 2L32 9.8L18 17.6L4 9.8L18 2Z' fill='%23F6CF4E' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M4 9.8L18 17.6V34L4 26.2V9.8Z' fill='%23FF7854' stroke='%2316123B' stroke-width='2.4' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%2316123B' stroke-width='5.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Cpath d='M12 13.5H24L12 24.5H24' fill='none' stroke='%23FFFFFF' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
 
   <header class="site-header">
     <div class="container header-inner">
-      <a href="index.html" class="brand-mark" aria-label="Zeroix Gateway Beranda">
+      <a href="index.html" class="brand-mark" aria-label="ZeroixID Merchant Beranda">
         <span class="brand-cube" aria-hidden="true">
           <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
             <path d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
@@ -27,7 +27,7 @@
             <path d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
           </svg>
         </span>
-        <span class="brand-text">Zeroix Gateway</span>
+        <span class="brand-text">ZeroixID Merchant</span>
       </a>
 
       <nav class="desktop-nav" aria-label="Navigasi utama">
@@ -86,7 +86,7 @@
           <span class="role-badge role-badge-inline" style="margin-bottom:12px;">Integrasi Bot yang Sudah Ada · Node.js 18+</span>
           <h1 class="hero-title" style="max-width:780px;">
             Hubungkan Bot Anda ke
-            <span class="hero-highlight">Zeroix Gateway</span>
+            <span class="hero-highlight">ZeroixID Merchant</span>
           </h1>
           <p class="hero-subtitle" style="max-width:740px;">
             Panduan ini khusus untuk menambahkan <strong>fitur pembayaran QRIS otomatis</strong> ke bot WhatsApp, Telegram, Discord, atau aplikasi yang <strong>sudah Anda miliki</strong> &mdash; tanpa perlu membuat bot dari nol. Cukup tambahkan 1 file penghubung (<code>zeroix.js</code>).
@@ -102,7 +102,7 @@
             <span class="docs-step-badge">1 · Kunci Akses</span>
             <h2 class="feature-title" style="font-size:1.1rem;margin-bottom:6px;">Cukup 1 API Key Rahasia</h2>
             <p class="feature-desc">
-              Ambil kunci berawalan <code>zix_bot_...</code> dari menu <strong>Dasbor &rarr; Integrasi Bot</strong>. Kunci ini menghubungkan bot Anda langsung ke akun Zeroix Gateway tanpa login ulang.
+              Ambil kunci berawalan <code>zix_bot_...</code> dari menu <strong>Dasbor &rarr; Integrasi Bot</strong>. Kunci ini menghubungkan bot Anda langsung ke akun ZeroixID Merchant tanpa login ulang.
             </p>
           </article>
 
@@ -291,13 +291,13 @@
         <!-- Kamus Endpoint API -->
         <article class="surface-card">
           <span class="section-tag">Referensi Ringkas</span>
-          <h2 class="section-title" style="font-size:1.5rem;">Daftar Alamat API Zeroix Gateway</h2>
+          <h2 class="section-title" style="font-size:1.5rem;">Daftar Alamat API ZeroixID Merchant</h2>
           <p class="section-desc" style="margin-bottom:14px;">
             Cocok juga bila bot Anda ditulis dengan bahasa lain (Python, PHP, Go). Kirim permintaan ke Base URL berikut dengan header <code>X-API-Key: zix_bot_...</code>.
           </p>
 
           <div class="copy-row" style="margin-bottom:18px;">
-            <input type="text" id="docs-base-url-input" class="text-input" readonly aria-label="Base URL API Zeroix Gateway">
+            <input type="text" id="docs-base-url-input" class="text-input" readonly aria-label="Base URL API ZeroixID Merchant">
             <button type="button" id="docs-copy-base-btn" class="btn-mini">Salin Base URL</button>
           </div>
 
@@ -394,7 +394,7 @@
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <p class="footer-brand">Zeroix Gateway · Panduan Integrasi Payment Gateway</p>
+      <p class="footer-brand">ZeroixID Merchant · Panduan Integrasi API &amp; Webhook</p>
       <div class="footer-links">
         <a href="bantuan.html">Bantuan &amp; Syarat</a>
         <a href="dashboard.html?tab=api">Ambil API Key Bot</a>

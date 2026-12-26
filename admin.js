@@ -748,6 +748,9 @@
       const metaParts = [`Merchant: ${wd.email || wd.uid}`, createdTxt];
       if (wd.transferRef) metaParts.push(`Ref: ${wd.transferRef}`);
       if (wd.adminNote) metaParts.push(wd.adminNote);
+      if (wd.status === 'PENDING') {
+        metaParts.push('Tinjau riwayat transaksi merchant sebelum konfirmasi 20.00 WIB');
+      }
       metaEl.textContent = metaParts.join(' · ');
 
       info.append(topRow, titleEl, metaEl);
@@ -1192,6 +1195,17 @@
           : 'MEMBER';
 
       head.append(nameEl, roleBadge);
+
+      const hasPendingWd = Number(m.pendingWithdrawTotal || 0) > 0;
+      const hasHighBalance = Number(m.availableBalance || 0) >= 1000000;
+      if (hasPendingWd || hasHighBalance) {
+        const riskBadge = document.createElement('span');
+        riskBadge.className = 'role-badge role-badge-inline is-risk-review';
+        riskBadge.textContent = hasPendingWd
+          ? 'ANTREAN CAIR · TINJAU AKUN'
+          : 'SALDO TINGGI · TINJAU';
+        head.appendChild(riskBadge);
+      }
 
       const emailEl = document.createElement('p');
       emailEl.className = 'admin-item-note';

@@ -95,6 +95,8 @@
   const storeWaInput = document.getElementById('store-wa-input');
   const saveStoreProfileBtn = document.getElementById('save-store-profile-btn');
   const storeProfileStatus = document.getElementById('store-profile-status');
+  const storeIdentityNudge = document.getElementById('store-identity-nudge');
+  const nudgeSetStoreBtn = document.getElementById('nudge-set-store-btn');
 
   const callbackSecretInput = document.getElementById('callback-secret-input');
   const copyCbSecretBtn = document.getElementById('copy-cb-secret-btn');
@@ -281,6 +283,27 @@
     ].join('\n');
   }
 
+  function updateStoreIdentityNudge(storeName) {
+    if (!storeIdentityNudge) return;
+    const trimmed = String(storeName || '').trim();
+    const usesDefaultName =
+      !trimmed ||
+      trimmed === 'ZeroixID Merchant' ||
+      trimmed === 'ZeroixDark Marketplace';
+    storeIdentityNudge.hidden = !usesDefaultName;
+  }
+
+  if (nudgeSetStoreBtn) {
+    nudgeSetStoreBtn.addEventListener('click', () => {
+      switchTab('api');
+      if (storeNameInput) {
+        storeNameInput.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        storeNameInput.focus();
+        storeNameInput.select();
+      }
+    });
+  }
+
   async function syncBotKeyFromWorker() {
     // Hapus sisa botApiKey plaintext dari localStorage bila ada dari versi lama
     saveMerchantSettings({ botApiKey: '' });
@@ -295,6 +318,7 @@
       const prof = res.profile || {};
       if (botKeyLabelInput && prof.label) botKeyLabelInput.value = prof.label;
       if (storeNameInput && prof.storeName) storeNameInput.value = prof.storeName;
+      updateStoreIdentityNudge(prof.storeName || storeNameInput?.value || '');
       if (storeWaInput && prof.storeWhatsapp) storeWaInput.value = prof.storeWhatsapp;
       if (callbackSecretInput && prof.callbackSecretMasked) {
         callbackSecretInput.value = prof.callbackSecretMasked;
@@ -512,9 +536,9 @@
       if (!workerUrl) {
         gwWorkerStatus.textContent = 'URL Cloudflare Worker belum disetel di firebase-config.js (ZEROIX_WORKER_URL).';
       } else if (!isPremium()) {
-        gwWorkerStatus.textContent = 'Akun biasa aktif pada Mode Live Zeroix Gateway. Upgrade ke Role Premium untuk membuka Mode Sandbox Test.';
+        gwWorkerStatus.textContent = 'Akun biasa aktif pada Mode Live ZeroixID Merchant. Upgrade ke Role Premium untuk membuka Mode Sandbox Test.';
       } else {
-        gwWorkerStatus.textContent = `Terhubung ke server Zeroix Gateway (${isTest ? 'Mode Sandbox Test' : 'Mode Live Produksi'}).`;
+        gwWorkerStatus.textContent = `Terhubung ke server ZeroixID Merchant (${isTest ? 'Mode Sandbox Test' : 'Mode Live Produksi'}).`;
       }
     }
     updateSummary();
@@ -577,7 +601,7 @@
         const d = res.data || {};
         showBoxFeedback(
           invoiceFeedback,
-          `Zeroix Gateway (${res.mode}): ${d.merchant_name || d.project?.name || 'Terhubung'} · Metode ${d.pay_method || 'QRIS'} · QRIS Ready: ${d.qris_ready ? 'Ya' : 'Belum'}.`,
+          `ZeroixID Merchant (${res.mode}): ${d.merchant_name || d.project?.name || 'Terhubung'} · Metode ${d.pay_method || 'QRIS'} · QRIS Ready: ${d.qris_ready ? 'Ya' : 'Belum'}.`,
           'success'
         );
       } catch (err) {
@@ -633,13 +657,13 @@
       note.className = 'promo-hint';
       note.style.margin = '0';
       note.textContent = inv.status === 'PAID'
-        ? 'Tagihan sudah lunas. Klik Detail untuk melihat struk Zeroix Gateway.'
+        ? 'Tagihan sudah lunas. Klik Detail untuk melihat struk ZeroixID Merchant.'
         : 'QR tidak tersedia untuk status invoice ini.';
       latestQrisCanvasWrap.appendChild(note);
     }
   }
 
-  /* Invoice Creation via Zeroix Gateway Worker */
+  /* Invoice Creation via ZeroixID Merchant Worker */
   if (invoiceForm) {
     invoiceForm.addEventListener('submit', async (event) => {
       event.preventDefault();
@@ -728,7 +752,7 @@
           );
         }
       } catch (err) {
-        showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat tagihan melalui Zeroix Gateway.', 'error');
+        showBoxFeedback(invoiceFeedback, err.message || 'Gagal membuat tagihan melalui ZeroixID Merchant.', 'error');
       } finally {
         if (createInvoiceBtn) {
           createInvoiceBtn.disabled = false;
@@ -810,7 +834,7 @@
   }
   if (saveStoreProfileBtn && storeNameInput && storeWaInput) {
     saveStoreProfileBtn.addEventListener('click', async () => {
-      const storeName = storeNameInput.value.trim() || 'ZeroixDark Marketplace';
+      const storeName = storeNameInput.value.trim() || 'ZeroixID Merchant';
       const storeWhatsapp = storeWaInput.value.replace(/[^0-9]/g, '') || '62895416479539';
       saveStoreProfileBtn.disabled = true;
       saveStoreProfileBtn.textContent = 'Menyimpan...';
@@ -820,6 +844,7 @@
           body: { storeName, storeWhatsapp }
         });
         storeNameInput.value = res.storeName || storeName;
+        updateStoreIdentityNudge(storeNameInput.value);
         storeWaInput.value = res.storeWhatsapp || storeWhatsapp;
         if (storeProfileStatus) {
           storeProfileStatus.textContent = `Tersimpan! Link bayar menampilkan "${res.storeName}" · CS WA ${res.storeWhatsapp}.`;
@@ -1383,7 +1408,7 @@
     if (inv.dynamicQris && inv.status === 'PENDING') {
       const payloadLabel = document.createElement('span');
       payloadLabel.className = 'field-label';
-      payloadLabel.textContent = 'String QRIS Dinamis Zeroix Gateway:';
+      payloadLabel.textContent = 'String QRIS Dinamis ZeroixID Merchant:';
 
       const payloadCode = document.createElement('pre');
       payloadCode.className = 'code-block';
@@ -1429,7 +1454,7 @@
       qrWrap.hidden = true;
       const receiptLabel = document.createElement('span');
       receiptLabel.className = 'field-label';
-      receiptLabel.textContent = 'Struk Digital Zeroix Gateway:';
+      receiptLabel.textContent = 'Struk Digital ZeroixID Merchant:';
 
       const receiptCode = document.createElement('pre');
       receiptCode.className = 'code-block';
@@ -2430,7 +2455,7 @@
       if (authGate) authGate.hidden = false;
       if (authGateTitle) authGateTitle.textContent = 'Login Diperlukan untuk Dashboard Gateway';
       if (authGateDesc) {
-        authGateDesc.textContent = 'Dashboard Zeroix Gateway hanya dapat diakses setelah Anda masuk dengan akun Google.';
+        authGateDesc.textContent = 'Dashboard ZeroixID Merchant hanya dapat diakses setelah Anda masuk dengan akun Google.';
       }
       const nextTarget = 'dashboard.html' + (window.location.search || '');
       const loginDest = `login.html?reason=auth-required&next=${encodeURIComponent(nextTarget)}`;

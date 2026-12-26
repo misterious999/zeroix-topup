@@ -134,7 +134,7 @@
     if (invoiceIdEl) {
       invoiceIdEl.textContent = `Invoice: ${payment.id}${payment.gatewayOrderId ? ` · Ref: ${payment.gatewayOrderId}` : ''}`;
     }
-    const storeName = payment.merchant?.name || 'ZeroixDark Marketplace';
+    const storeName = payment.merchant?.name || 'ZeroixID Merchant';
     const storeWa = String(payment.merchant?.whatsapp || '62895416479539').replace(/[^0-9]/g, '') || '62895416479539';
     if (merchantBadgeEl) {
       merchantBadgeEl.textContent = `Toko: ${storeName} · Owner: ${payment.merchant?.owner || 'Pstar7'}`;
@@ -229,7 +229,7 @@
       }
     } catch {
       if (!currentPayment) {
-        showError('Gagal terhubung ke server Zeroix Gateway.');
+        showError('Gagal terhubung ke server ZeroixID Merchant.');
       } else if (manual) {
         showFeedback('Koneksi gagal saat memeriksa status pembayaran.', 'error');
       }

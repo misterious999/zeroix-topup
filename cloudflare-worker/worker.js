@@ -1,4 +1,4 @@
-// Cloudflare Worker Backend untuk Zeroix Gateway
+// Cloudflare Worker Backend untuk ZeroixID Merchant
 // Menyimpan seluruh API key & secret di Environment Cloudflare Workers (env),
 // tidak pernah menempel di repository atau file browser publik.
 
@@ -355,7 +355,7 @@ async function verifyBotApiKey(rawKey, env) {
   const keyHash = await sha256Hex(key);
   const res = await rtdbRequest(env, `bot_api_keys/${encodeURIComponent(keyHash)}`);
   if (!res.ok) {
-    throw { status: 502, error: 'Gagal memverifikasi API Key Bot ke database Zeroix Gateway.' };
+    throw { status: 502, error: 'Gagal memverifikasi API Key Bot ke database ZeroixID Merchant.' };
   }
   const rec = res.data;
   if (!rec || rec.active === false || !rec.uid) {
@@ -732,7 +732,7 @@ const DEFAULT_PREMIUM_PLAN_PRICES = Object.freeze({
   30: 50000,
   90: 120000
 });
-const DEFAULT_STORE_NAME = 'ZeroixDark Marketplace';
+const DEFAULT_STORE_NAME = 'ZeroixID Merchant';
 const DEFAULT_STORE_OWNER = 'Pstar7';
 const DEFAULT_STORE_WHATSAPP = '62895416479539';
 
@@ -1890,7 +1890,7 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
     issuer: order.issuer || existing.issuer || '',
     paidBy: order.paid_by || existing.paidBy || '',
     paidByListener: zeroixStatus === 'PAID'
-      ? `Zeroix Gateway (${order.paid_by || 'otomatis'}${order.issuer ? ` · ${order.issuer}` : ''})`
+      ? `ZeroixID Merchant (${order.paid_by || 'otomatis'}${order.issuer ? ` · ${order.issuer}` : ''})`
       : (existing.paidByListener || ''),
     status: zeroixStatus,
     createdAt: Number.isNaN(createdMs) ? Date.now() : createdMs,
@@ -2371,7 +2371,7 @@ async function notifyAdminNewWithdrawal(env, record, ctx) {
     minute: '2-digit'
   });
   const msg = [
-    '💸 Pengajuan Penarikan Baru (Zeroix Gateway)',
+    '💸 Pengajuan Penarikan Baru (ZeroixID Merchant)',
     `ID: ${record.id}`,
     `Member: ${record.email || record.uid}`,
     `E-Wallet: ${record.ewallet} · ${record.accountNumber} (${record.accountName})`,
@@ -3060,7 +3060,7 @@ export default {
     const pathname = url.pathname.replace(/\/+$/, '') || '/';
 
     if (isBrowserOriginRejected(request, env, pathname)) {
-      return jsonResponse({ ok: false, error: 'Origin tidak diizinkan oleh kebijakan CORS Zeroix Gateway.' }, 403, corsHeaders);
+      return jsonResponse({ ok: false, error: 'Origin tidak diizinkan oleh kebijakan CORS ZeroixID Merchant.' }, 403, corsHeaders);
     }
 
     try {
@@ -3070,7 +3070,7 @@ export default {
         const maintenance = await getMaintenanceState(env);
         return jsonResponse({
           ok: true,
-          service: 'Zeroix Gateway Cloudflare Worker',
+          service: 'ZeroixID Merchant Cloudflare Worker',
           securityVersion: '2026-12-26-r3',
           jagobayarMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
           maintenance,
@@ -3109,7 +3109,7 @@ export default {
         }, 200, corsHeaders);
       }
 
-      // 3. Zeroix Gateway Webhook Receiver (HMAC-SHA256 Raw Body)
+      // 3. ZeroixID Merchant Webhook Receiver (HMAC-SHA256 Raw Body)
       if (request.method === 'POST' && (pathname === '/gateway/webhook' || pathname === '/jagobayar/webhook')) {
         return await handleJagoBayarWebhook(request, env, corsHeaders, ctx);
       }
@@ -3427,7 +3427,7 @@ export default {
             const delivery = await deliverCallbackWithLog(env, googleCaller.uid, cbCheck.url, 'callback.test', {
               test: true,
               uid: googleCaller.uid,
-              message: 'Ping tes callback dari Dashboard Zeroix Gateway',
+              message: 'Ping tes callback dari Dashboard ZeroixID Merchant',
               sentAt: Date.now()
             }, String(profData.callbackSecret || '').trim());
             return jsonResponse({ ok: true, delivery }, 200, corsHeaders);
@@ -3566,7 +3566,7 @@ export default {
             ok: true,
             mode,
             data: {
-              merchant_name: jData.merchant_name || 'Zeroix Merchant',
+              merchant_name: jData.merchant_name || 'ZeroixID Merchant',
               pay_method: jData.pay_method || 'qris',
               qris_ready: Boolean(jData.qris_ready),
               plan_active: Boolean(jData.plan_active)

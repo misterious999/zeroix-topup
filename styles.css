@@ -4160,3 +4160,75 @@ body.is-hero-entered .hero-cube-area {
     gap: 5px;
   }
 }
+
+/* First-Visit S&K Announcement Modal */
+.zx-tos-backdrop {
+  z-index: 995;
+  padding: 16px;
+}
+
+.zx-tos-panel {
+  max-width: 560px;
+  background: #FFFFFF;
+}
+
+.zx-tos-head {
+  margin-bottom: 14px;
+}
+
+.zx-tos-intro {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  line-height: 1.45;
+}
+
+.zx-tos-list {
+  list-style: none;
+  margin: 0 0 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.zx-tos-item {
+  padding: 12px 14px;
+  background: #FAF9FE;
+  border: 2px solid var(--ink-primary);
+  border-radius: 14px;
+  box-shadow: 2px 2px 0 var(--ink-primary);
+}
+
+.zx-tos-item-title {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 0.88rem;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.zx-tos-item-body {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--ink-secondary);
+}
+
+.zx-tos-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.zx-tos-actions .btn {
+  flex: 1 1 200px;
+}
+
+.role-badge.is-risk-review {
+  background: #FFE5D6;
+  color: #9A3412;
+  border-color: var(--ink-primary);
+}

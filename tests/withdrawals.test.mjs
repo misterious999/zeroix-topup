@@ -1492,7 +1492,7 @@ test('24. GET /gateway/admin/users/:uid returns account balance, invoices, and w
 test('25. Store profile defaults, X-Zeroix-Signature HMAC callbacks, and admin audit logs work end-to-end', async () => {
   const env = makeEnv();
 
-  // Create order -> check public checkout defaults to ZeroixDark Marketplace / Pstar7 / 62895416479539
+  // Create order -> check public checkout defaults to ZeroixID Merchant / Pstar7 / 62895416479539
   const ordRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
     method: 'POST',
     headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
@@ -1504,7 +1504,7 @@ test('25. Store profile defaults, X-Zeroix-Signature HMAC callbacks, and admin a
     method: 'GET'
   }), env, makeCtx());
   const pubDefJson = await pubDefaultRes.json();
-  assert.equal(pubDefJson.payment.merchant.name, 'ZeroixDark Marketplace');
+  assert.equal(pubDefJson.payment.merchant.name, 'ZeroixID Merchant');
   assert.equal(pubDefJson.payment.merchant.owner, 'Pstar7');
   assert.equal(pubDefJson.payment.merchant.whatsapp, '62895416479539');
 

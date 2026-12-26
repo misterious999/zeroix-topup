@@ -1394,7 +1394,7 @@
         cls: 'is-disconnected',
         label: 'Terputus',
         title: 'Koneksi Terputus',
-        desc: 'Tidak dapat terhubung ke server Zeroix Gateway atau perangkat Anda sedang offline.'
+        desc: 'Tidak dapat terhubung ke server ZeroixID Merchant atau perangkat Anda sedang offline.'
       };
     }
     if (state.siteStatus === 'connected') {
@@ -1402,14 +1402,14 @@
         cls: 'is-connected',
         label: 'Terhubung',
         title: 'Website Terhubung',
-        desc: 'Seluruh layanan Zeroix Gateway (Login, QRIS, API, dan Database) terhubung dan berjalan normal.'
+        desc: 'Seluruh layanan ZeroixID Merchant (Login, QRIS, API, dan Database) terhubung dan berjalan normal.'
       };
     }
     return {
       cls: 'is-checking',
       label: 'Memeriksa...',
       title: 'Memeriksa Koneksi',
-      desc: 'Sedang mengecek status koneksi server Zeroix Gateway...'
+      desc: 'Sedang mengecek status koneksi server ZeroixID Merchant...'
     };
   }
 
@@ -1647,8 +1647,159 @@
     });
   }
 
+  function initFirstVisitTermsAnnouncement() {
+    const TOS_ACK_KEY = 'zeroix_tos_ack_v1';
+    const pathLower = String(window.location.pathname || '').toLowerCase();
+    // Biarkan pay.html (checkout pembeli) dan login.html (tetap 1 layar ringkas) tanpa popup blocking
+    if (
+      pathLower.endsWith('/pay') ||
+      pathLower.endsWith('/pay.html') ||
+      pathLower.endsWith('/login') ||
+      pathLower.endsWith('/login.html')
+    ) {
+      return;
+    }
+
+    try {
+      if (window.localStorage.getItem(TOS_ACK_KEY)) return;
+    } catch {
+      // tetap tampilkan bila localStorage tidak tersedia
+    }
+
+    const mountModal = () => {
+      if (document.getElementById('zx-terms-notice-modal')) return;
+
+      const backdrop = document.createElement('div');
+      backdrop.id = 'zx-terms-notice-modal';
+      backdrop.className = 'modal-backdrop zx-tos-backdrop';
+      backdrop.setAttribute('role', 'dialog');
+      backdrop.setAttribute('aria-modal', 'true');
+      backdrop.setAttribute('aria-labelledby', 'zx-tos-title');
+
+      const panel = document.createElement('div');
+      panel.className = 'modal-panel zx-tos-panel';
+
+      const header = document.createElement('div');
+      header.className = 'zx-tos-head';
+
+      const badge = document.createElement('span');
+      badge.className = 'role-badge role-badge-inline is-admin';
+      badge.textContent = 'PERHATIAN & SYARAT LAYANAN';
+
+      const title = document.createElement('h2');
+      title.id = 'zx-tos-title';
+      title.className = 'modal-title';
+      title.style.marginTop = '8px';
+      title.textContent = 'Selamat Datang di ZeroixID Merchant';
+
+      const intro = document.createElement('p');
+      intro.className = 'zx-tos-intro';
+      intro.textContent = 'Sebelum mengakses platform, harap baca dan pahami Syarat & Ketentuan penggunaan layanan ZeroixID Merchant berikut:';
+
+      header.append(badge, title, intro);
+
+      const list = document.createElement('ul');
+      list.className = 'zx-tos-list';
+
+      const points = [
+        {
+          head: '1. Status Alat Bantu Merchant Independen',
+          body: 'ZeroixID Merchant adalah alat bantu automasi & pencatatan tagihan QRIS merchant, BUKAN bank, dompet elektronik, maupun Penyelenggara Jasa Pembayaran (PJP) berizin Bank Indonesia / OJK.'
+        },
+        {
+          head: '2. Tanggung Jawab Legalitas Produk',
+          body: 'Merchant bertanggung jawab penuh atas legalitas barang/jasa yang dijual. Dilarang digunakan untuk penipuan, judi online, pencucian uang, atau transaksi ilegal sesuai hukum RI.'
+        },
+        {
+          head: '3. Wewenang Moderasi & Pencairan Dana',
+          body: 'Admin berhak meninjau akun, menahan/menolak pengajuan tarik dana, atau membekukan akun jika ditemukan penyalahgunaan/sengketa. Konfirmasi tarik dana rutin pukul 20.00 WIB.'
+        }
+      ];
+
+      points.forEach((item) => {
+        const li = document.createElement('li');
+        li.className = 'zx-tos-item';
+        const strong = document.createElement('strong');
+        strong.className = 'zx-tos-item-title';
+        strong.textContent = item.head;
+        const p = document.createElement('p');
+        p.className = 'zx-tos-item-body';
+        p.textContent = item.body;
+        li.append(strong, p);
+        list.appendChild(li);
+      });
+
+      const footer = document.createElement('div');
+      footer.className = 'zx-tos-actions';
+
+      const acceptBtn = document.createElement('button');
+      acceptBtn.type = 'button';
+      acceptBtn.id = 'zx-tos-accept-btn';
+      acceptBtn.className = 'btn btn-primary';
+      acceptBtn.textContent = 'Saya Mengerti & Setuju';
+
+      const detailLink = document.createElement('a');
+      detailLink.href = 'bantuan.html#syarat';
+      detailLink.className = 'btn btn-secondary';
+      detailLink.textContent = 'Baca S&K Lengkap';
+
+      const closeNotice = () => {
+        backdrop.remove();
+        document.body.style.overflow = '';
+      };
+
+      acceptBtn.addEventListener('click', () => {
+        try {
+          window.localStorage.setItem(TOS_ACK_KEY, JSON.stringify({
+            version: '2026-12-26',
+            acceptedAt: Date.now()
+          }));
+        } catch {
+          // ignore storage error
+        }
+        closeNotice();
+      });
+
+      detailLink.addEventListener('click', (event) => {
+        if (pathLower.endsWith('/bantuan') || pathLower.endsWith('/bantuan.html')) {
+          event.preventDefault();
+          closeNotice();
+          document.getElementById('syarat')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+
+      footer.append(acceptBtn, detailLink);
+      panel.append(header, list, footer);
+      backdrop.appendChild(panel);
+      document.body.appendChild(backdrop);
+      document.body.style.overflow = 'hidden';
+      acceptBtn.focus();
+    };
+
+    const introEl = document.getElementById('zx-logo-intro');
+    if (introEl && !introEl.classList.contains('is-leaving')) {
+      let attempts = 0;
+      const timer = window.setInterval(() => {
+        attempts += 1;
+        const hiddenOrDone =
+          !document.body.contains(introEl) ||
+          introEl.classList.contains('is-leaving') ||
+          window.getComputedStyle(introEl).visibility === 'hidden' ||
+          attempts >= 8;
+        if (hiddenOrDone) {
+          window.clearInterval(timer);
+          mountModal();
+        }
+      }, 280);
+      return;
+    }
+
+    mountModal();
+  }
+
   initSharedNavigation();
   initThemedSelects();
+  initFirstVisitTermsAnnouncement();
   startSiteStatusMonitor();
   startBroadcastPolling();
   subscribe((user, _resolved, role) => renderHeaderAuthUI(user, role));
