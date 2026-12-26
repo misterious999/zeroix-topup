@@ -299,6 +299,15 @@
 
     const maxAmt = Math.max(10000, ...series.map((p) => Number(p.amount || 0)));
     const gridSteps = 4;
+    const isDark = document.documentElement.dataset.theme === 'dark';
+    const baseLineColor = isDark ? '#584EB8' : '#16123B';
+    const gridLineColor = isDark ? 'rgba(241, 242, 255, 0.16)' : 'rgba(22, 18, 59, 0.14)';
+    const yLabelColor = isDark ? '#C5C1ED' : '#4B4572';
+    const xLabelColor = isDark ? '#F1F2FF' : '#16123B';
+    const activeBarColor = '#F6CF4E';
+    const filledBarColor = isDark ? '#7B6BFF' : '#5B46E5';
+    const zeroBarColor = isDark ? 'rgba(241, 242, 255, 0.16)' : 'rgba(22, 18, 59, 0.15)';
+    const barStrokeColor = isDark ? '#050412' : '#16123B';
 
     ctx.font = '700 11px "Plus Jakarta Sans", sans-serif';
     ctx.textBaseline = 'middle';
@@ -308,14 +317,14 @@
       const y = padTop + plotH - ratio * plotH;
       const gridVal = Math.round(maxAmt * ratio);
 
-      ctx.strokeStyle = i === 0 ? '#16123B' : 'rgba(22, 18, 59, 0.14)';
+      ctx.strokeStyle = i === 0 ? baseLineColor : gridLineColor;
       ctx.lineWidth = i === 0 ? 2 : 1;
       ctx.beginPath();
       ctx.moveTo(padLeft, y);
       ctx.lineTo(padLeft + plotW, y);
       ctx.stroke();
 
-      ctx.fillStyle = '#4B4572';
+      ctx.fillStyle = yLabelColor;
       ctx.textAlign = 'right';
       ctx.fillText(formatCompactRupiah(gridVal), padLeft - 8, y);
     }
@@ -338,8 +347,8 @@
       linePoints.push({ x: cx, y: cy });
 
       const isActive = idx === state.activeBarIdx;
-      ctx.fillStyle = isActive ? '#F6CF4E' : (val > 0 ? '#5B46E5' : 'rgba(22, 18, 59, 0.15)');
-      ctx.strokeStyle = '#16123B';
+      ctx.fillStyle = isActive ? activeBarColor : (val > 0 ? filledBarColor : zeroBarColor);
+      ctx.strokeStyle = barStrokeColor;
       ctx.lineWidth = isActive ? 2.4 : 1.6;
       const radius = Math.min(6, barW / 2);
 
@@ -357,7 +366,7 @@
       state.barHitboxes.push({ x: padLeft + idx * slotW, w: slotW, cx, cy: Math.max(padTop + 10, cy), item, idx });
 
       if (idx % labelStep === 0 || idx === series.length - 1) {
-        ctx.fillStyle = '#16123B';
+        ctx.fillStyle = xLabelColor;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'top';
         ctx.fillText(String(item.label || item.key), cx, padTop + plotH + 10);
@@ -378,7 +387,7 @@
 
       linePoints.forEach((pt, idx) => {
         const isActive = idx === state.activeBarIdx;
-        ctx.fillStyle = isActive ? '#16123B' : '#FFFFFF';
+        ctx.fillStyle = isActive ? activeBarColor : (isDark ? '#181438' : '#FFFFFF');
         ctx.strokeStyle = '#FF7854';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -583,6 +592,12 @@
     if (state.analytics) {
       drawRevenueChart();
       updateTooltipForIndex(-1);
+    }
+  });
+
+  window.addEventListener('zeroix:themechange', () => {
+    if (state.analytics) {
+      drawRevenueChart();
     }
   });
 

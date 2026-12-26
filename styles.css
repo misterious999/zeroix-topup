@@ -2,6 +2,7 @@
   --bg-canvas: #F2F3FC;
   --bg-surface: #FFFFFF;
   --ink-primary: #16123B;
+  --ink-secondary: #39355B;
   --ink-muted: #524F6E;
   --ink-on-dark-muted: #D2CEF0;
 
@@ -4175,10 +4176,21 @@ body.is-hero-entered .hero-cube-area {
   }
 }
 
-/* First-Visit S&K Announcement Modal */
+/* First-Visit S&K Announcement & Theme Onboarding Modal Lock */
+html.zx-modal-lock,
+body.zx-modal-lock {
+  overflow: hidden !important;
+  height: 100dvh !important;
+  overscroll-behavior: none !important;
+  touch-action: none !important;
+}
+
 .zx-tos-backdrop {
-  z-index: 995;
+  z-index: 2500;
   padding: 16px;
+  background: rgba(8, 6, 22, 0.84);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
 }
 
 .zx-tos-panel {
@@ -4419,6 +4431,7 @@ html[data-theme="dark"] {
   --bg-canvas: #0E0B22;
   --bg-surface: #181438;
   --ink-primary: #F1F2FF;
+  --ink-secondary: #D4D1F4;
   --ink-muted: #B6B2E0;
   --ink-on-dark-muted: #D5D2F5;
   --border-ink: 2.5px solid #4E43A8;
@@ -4428,11 +4441,30 @@ html[data-theme="dark"] {
   color-scheme: dark;
 }
 
+html[data-theme="dark"] a {
+  color: #ABA0FF;
+}
+
+html[data-theme="dark"] code {
+  background: #241F52;
+  color: #D2CCFF;
+  padding: 1px 5px;
+  border-radius: 5px;
+}
+
+html[data-theme="dark"] .code-block code,
+html[data-theme="dark"] pre code {
+  background: transparent;
+  color: inherit;
+  padding: 0;
+}
+
 html[data-theme="dark"] .site-header,
 html[data-theme="dark"] .mobile-nav,
 html[data-theme="dark"] .modal-panel,
 html[data-theme="dark"] .zx-tos-panel {
   background-color: var(--bg-surface);
+  color: var(--ink-primary);
 }
 
 html[data-theme="dark"] .desktop-nav {
@@ -4450,6 +4482,7 @@ html[data-theme="dark"] .mobile-nav-links a:active,
 html[data-theme="dark"] .mobile-nav-action:hover,
 html[data-theme="dark"] .mobile-nav-action:active,
 html[data-theme="dark"] .btn-mini:hover,
+html[data-theme="dark"] .zx-notif-btn:hover,
 html[data-theme="dark"] .zx-saved-ewallet-fill:hover,
 html[data-theme="dark"] .zx-theme-switch:hover {
   background-color: var(--accent-yellow);
@@ -4468,9 +4501,23 @@ html[data-theme="dark"] .hero-highlight,
 html[data-theme="dark"] .role-badge.is-admin,
 html[data-theme="dark"] .nominal-tag,
 html[data-theme="dark"] .duration-chip.is-active,
+html[data-theme="dark"] .service-tab.is-active,
+html[data-theme="dark"] .payment-option-btn.is-selected,
+html[data-theme="dark"] .zx-select-option[aria-selected="true"],
+html[data-theme="dark"] .docs-step-badge,
+html[data-theme="dark"] .docs-method.is-post,
 html[data-theme="dark"] .zx-prem-plan-card.is-selected,
+html[data-theme="dark"] .zx-prem-plan-card.is-selected .zx-prem-plan-name,
+html[data-theme="dark"] .zx-prem-plan-card.is-selected .zx-prem-plan-price,
+html[data-theme="dark"] .pay-merchant-badge,
 html[data-theme="dark"] .skip-link {
   background-color: var(--accent-yellow);
+  color: #16123B;
+}
+
+html[data-theme="dark"] .docs-method,
+html[data-theme="dark"] .nominal-btn.is-selected {
+  background-color: var(--color-mint);
   color: #16123B;
 }
 
@@ -4482,6 +4529,8 @@ html[data-theme="dark"] .auth-header-btn.is-signed-in {
 html[data-theme="dark"] .btn-secondary:hover,
 html[data-theme="dark"] .chip-filter:hover,
 html[data-theme="dark"] .duration-chip:hover,
+html[data-theme="dark"] .service-tab:hover,
+html[data-theme="dark"] .nominal-btn:hover,
 html[data-theme="dark"] .btn-google:hover,
 html[data-theme="dark"] .zx-select-trigger:hover,
 html[data-theme="dark"] .zx-select-option:hover,
@@ -4494,10 +4543,14 @@ html[data-theme="dark"] .text-input,
 html[data-theme="dark"] .zx-select-trigger,
 html[data-theme="dark"] .zx-select-menu,
 html[data-theme="dark"] .zx-notif-popover,
+html[data-theme="dark"] .zx-notif-btn,
+html[data-theme="dark"] .zx-notif-close,
 html[data-theme="dark"] .zx-status-popover,
 html[data-theme="dark"] .docs-endpoint-card,
 html[data-theme="dark"] .docs-param-item,
 html[data-theme="dark"] .zx-prem-plan-card,
+html[data-theme="dark"] .zx-saved-ewallet-chip,
+html[data-theme="dark"] .pay-qr-section,
 html[data-theme="dark"] .review-surface-card,
 html[data-theme="dark"] .auth-gate-card,
 html[data-theme="dark"] .login-card-panel,
@@ -4513,8 +4566,14 @@ html[data-theme="dark"] .step-card:hover,
 html[data-theme="dark"] .step-card.is-active,
 html[data-theme="dark"] .zx-tos-item,
 html[data-theme="dark"] .zx-cb-log-item,
+html[data-theme="dark"] .zx-notif-head,
 html[data-theme="dark"] .zx-notif-item,
 html[data-theme="dark"] .zx-notif-item.is-unread,
+html[data-theme="dark"] .zx-saved-ewallet-wrap,
+html[data-theme="dark"] .zx-acc-head-box,
+html[data-theme="dark"] .stats-canvas-shell,
+html[data-theme="dark"] .stats-breakdown-row,
+html[data-theme="dark"] .pay-amount-box,
 html[data-theme="dark"] .receipt-box,
 html[data-theme="dark"] .code-block,
 html[data-theme="dark"] pre.code-block,
@@ -4524,8 +4583,37 @@ html[data-theme="dark"] .empty-state-box {
   color: var(--ink-primary);
 }
 
+html[data-theme="dark"] .stats-tooltip {
+  background: #2B2466;
+  color: #F1F2FF;
+  border: 2px solid var(--accent-yellow);
+}
+
+html[data-theme="dark"] .stats-progress-track {
+  background: rgba(241, 242, 255, 0.14);
+}
+
+html[data-theme="dark"] .zx-cb-log-empty {
+  border-color: rgba(241, 242, 255, 0.28);
+  color: var(--ink-muted);
+}
+
+html[data-theme="dark"] .summary-row {
+  border-bottom-color: rgba(241, 242, 255, 0.22);
+}
+
 html[data-theme="dark"] .text-input::placeholder {
   color: #8D88BA;
+}
+
+html[data-theme="dark"] .star-btn svg path {
+  fill: #2A2557;
+  stroke: #ABA0FF;
+}
+
+html[data-theme="dark"] .star-btn.is-active svg path {
+  fill: var(--accent-yellow);
+  stroke: #16123B;
 }
 
 html[data-theme="dark"] .step-badge,
@@ -4567,9 +4655,11 @@ html[data-theme="dark"] .review-surface-card {
   box-shadow: 5px 5px 0 #050412;
 }
 
+html[data-theme="dark"] .info-pill-box,
+html[data-theme="dark"] .ewallet-pill,
+html[data-theme="dark"] .docs-inline-note,
 html[data-theme="dark"] .auth-notice-box,
 html[data-theme="dark"] .zx-theme-menu-tip,
-html[data-theme="dark"] .zx-maint-banner-inner,
 html[data-theme="dark"] .zx-bc-banner-inner {
   background: #231D54;
   color: var(--ink-primary);
@@ -4599,9 +4689,18 @@ html[data-theme="dark"] .zx-bc-level-pill.is-promo,
 html[data-theme="dark"] .timer-pill,
 html[data-theme="dark"] .zx-status-box.is-connected,
 html[data-theme="dark"] .status-badge.is-paid,
-html[data-theme="dark"] .status-badge.is-completed {
+html[data-theme="dark"] .status-badge.is-completed,
+html[data-theme="dark"] .form-feedback.is-success,
+html[data-theme="dark"] .wallet-stat-box.is-primary,
+html[data-theme="dark"] .saldo-strip-card.is-ready,
+html[data-theme="dark"] .pay-result-box.is-paid {
   background: #113C34;
-  color: #8CF5DC;
+  color: #B9FDEE;
+}
+
+html[data-theme="dark"] .wallet-stat-box.is-primary .wallet-stat-label,
+html[data-theme="dark"] .saldo-strip-card.is-ready .saldo-strip-note {
+  color: #9EEFD9;
 }
 
 html[data-theme="dark"] .zx-bc-level-pill.is-warning,
@@ -4609,6 +4708,10 @@ html[data-theme="dark"] .timer-pill.is-expired,
 html[data-theme="dark"] .zx-status-box.is-disconnected,
 html[data-theme="dark"] .status-badge.is-expired,
 html[data-theme="dark"] .status-badge.is-rejected,
+html[data-theme="dark"] .status-badge.is-cancelled,
+html[data-theme="dark"] .form-feedback.is-error,
+html[data-theme="dark"] .review-state-box.is-error,
+html[data-theme="dark"] .pay-result-box.is-expired,
 html[data-theme="dark"] .btn-danger-mini,
 html[data-theme="dark"] .zx-saved-ewallet-del,
 html[data-theme="dark"] .role-badge.is-risk-review {
@@ -4618,9 +4721,18 @@ html[data-theme="dark"] .role-badge.is-risk-review {
 
 html[data-theme="dark"] .zx-status-box.is-maintenance,
 html[data-theme="dark"] .status-badge.is-pending,
+html[data-theme="dark"] .star-btn.is-active,
+html[data-theme="dark"] .auth-redirect-alert,
+html[data-theme="dark"] .wallet-stat-box.is-accent,
+html[data-theme="dark"] .saldo-strip-card.is-incoming,
 html[data-theme="dark"] .premium-banner {
   background: #3B2E12;
-  color: #FFE49E;
+  color: #FFE8AA;
+}
+
+html[data-theme="dark"] .wallet-stat-box.is-accent .wallet-stat-label,
+html[data-theme="dark"] .saldo-strip-card.is-incoming .saldo-strip-note {
+  color: #F7DC91;
 }
 
 html[data-theme="dark"] .premium-banner.is-standard {
@@ -4631,6 +4743,18 @@ html[data-theme="dark"] .premium-banner.is-standard {
 html[data-theme="dark"] .zx-status-box.is-checking {
   background: #252052;
   color: var(--ink-primary);
+}
+
+html[data-theme="dark"] .section-tag,
+html[data-theme="dark"] .history-ref,
+html[data-theme="dark"] .footer-links a,
+html[data-theme="dark"] .docs-param-item code,
+html[data-theme="dark"] .stats-breakdown-val,
+html[data-theme="dark"] .pay-total-val,
+html[data-theme="dark"] a[style*="color:var(--color-indigo)"],
+html[data-theme="dark"] a[style*="color: var(--color-indigo)"],
+html[data-theme="dark"] p[style*="var(--color-indigo)"] {
+  color: #ABA0FF !important;
 }
 
 html[data-theme="dark"] .qris-canvas-wrap,

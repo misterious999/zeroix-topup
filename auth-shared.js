@@ -54,6 +54,11 @@
       }
     }
     updateThemeSwitchUI(nextTheme);
+    try {
+      window.dispatchEvent(new CustomEvent('zeroix:themechange', { detail: { theme: nextTheme } }));
+    } catch {
+      // ignore CustomEvent fallback issues
+    }
     return nextTheme;
   }
 
@@ -1769,6 +1774,114 @@
     });
   }
 
+  let onboardingLockCleanup = null;
+
+  function lockOnboardingBackground(backdropEl, panelEl) {
+    if (typeof onboardingLockCleanup === 'function') {
+      onboardingLockCleanup();
+    }
+
+    const menuBtn = document.getElementById('menu-toggle-btn');
+    const mobileNav = document.getElementById('mobile-nav');
+    if (menuBtn && mobileNav) {
+      menuBtn.setAttribute('aria-expanded', 'false');
+      mobileNav.hidden = true;
+    }
+
+    document.documentElement.classList.add('zx-modal-lock');
+    document.body.classList.add('zx-modal-lock');
+
+    const savedSiblings = [];
+    Array.from(document.body.children).forEach((el) => {
+      if (el === backdropEl || el.tagName === 'SCRIPT') return;
+      savedSiblings.push({
+        el,
+        prevInert: el.inert,
+        hadAriaHidden: el.hasAttribute('aria-hidden'),
+        prevAriaHidden: el.getAttribute('aria-hidden')
+      });
+      try {
+        el.inert = true;
+      } catch {
+        // ignore if inert is unsupported
+      }
+      el.setAttribute('aria-hidden', 'true');
+    });
+
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        return;
+      }
+      if (event.key !== 'Tab' || !panelEl) return;
+      const focusables = Array.from(
+        panelEl.querySelectorAll('a[href], button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex="-1"])')
+      ).filter((el) => !el.hidden && el.offsetParent !== null);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey) {
+        if (document.activeElement === first || !panelEl.contains(document.activeElement)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (document.activeElement === last || !panelEl.contains(document.activeElement)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+
+    const stopBackdropInteraction = (event) => {
+      if (event.target === backdropEl) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+
+    backdropEl.addEventListener('keydown', onKeyDown, true);
+    backdropEl.addEventListener('pointerdown', stopBackdropInteraction);
+    backdropEl.addEventListener('click', stopBackdropInteraction);
+    backdropEl.addEventListener('wheel', (event) => {
+      if (!panelEl || !panelEl.contains(event.target)) {
+        event.preventDefault();
+      }
+    }, { passive: false });
+    backdropEl.addEventListener('touchmove', (event) => {
+      if (!panelEl || !panelEl.contains(event.target)) {
+        event.preventDefault();
+      }
+    }, { passive: false });
+
+    onboardingLockCleanup = () => {
+      document.documentElement.classList.remove('zx-modal-lock');
+      document.body.classList.remove('zx-modal-lock');
+      savedSiblings.forEach(({ el, prevInert, hadAriaHidden, prevAriaHidden }) => {
+        try {
+          el.inert = Boolean(prevInert);
+        } catch {
+          // ignore
+        }
+        if (hadAriaHidden && prevAriaHidden !== null) {
+          el.setAttribute('aria-hidden', prevAriaHidden);
+        } else {
+          el.removeAttribute('aria-hidden');
+        }
+      });
+      backdropEl.removeEventListener('keydown', onKeyDown, true);
+      onboardingLockCleanup = null;
+    };
+  }
+
+  function releaseOnboardingLock() {
+    if (typeof onboardingLockCleanup === 'function') {
+      onboardingLockCleanup();
+    } else {
+      document.documentElement.classList.remove('zx-modal-lock');
+      document.body.classList.remove('zx-modal-lock');
+    }
+  }
+
   function openDefaultThemeChoiceModal() {
     if (document.getElementById('zx-theme-choice-modal')) return;
 
@@ -1879,14 +1992,14 @@
       } catch {
         // ignore storage error
       }
+      releaseOnboardingLock();
       backdrop.remove();
-      document.body.style.overflow = '';
     });
 
     panel.append(header, grid, tipBox, confirmBtn);
     backdrop.appendChild(panel);
     document.body.appendChild(backdrop);
-    document.body.style.overflow = 'hidden';
+    lockOnboardingBackground(backdrop, panel);
     confirmBtn.focus();
   }
 
@@ -1993,8 +2106,8 @@
       detailLink.textContent = 'Baca S&K Lengkap';
 
       const closeNotice = () => {
+        releaseOnboardingLock();
         backdrop.remove();
-        document.body.style.overflow = '';
       };
 
       acceptBtn.addEventListener('click', () => {
@@ -2017,6 +2130,8 @@
           event.preventDefault();
           closeNotice();
           document.getElementById('syarat')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } else {
+          releaseOnboardingLock();
         }
       });
 
@@ -2024,7 +2139,7 @@
       panel.append(header, list, footer);
       backdrop.appendChild(panel);
       document.body.appendChild(backdrop);
-      document.body.style.overflow = 'hidden';
+      lockOnboardingBackground(backdrop, panel);
       acceptBtn.focus();
     };
 
