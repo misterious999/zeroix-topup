@@ -1,6 +1,15 @@
 (() => {
   'use strict';
 
+  try {
+    const savedTheme = String(window.localStorage.getItem('zeroix_theme_v1') || '').toLowerCase();
+    const theme = savedTheme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.style.colorScheme = theme;
+  } catch {
+    // ignore storage access error
+  }
+
   const loadingCard = document.getElementById('pay-loading-card');
   const errorCard = document.getElementById('pay-error-card');
   const errorMsg = document.getElementById('pay-error-msg');

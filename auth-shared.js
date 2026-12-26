@@ -3,6 +3,62 @@
 
   let cfg = { ...(window.ZEROIX_FIREBASE_CONFIG || {}) };
   let dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
+  const THEME_STORAGE_KEY = 'zeroix_theme_v1';
+  const THEME_CHOSEN_KEY = 'zeroix_theme_chosen_v1';
+  const TOS_ACK_KEY = 'zeroix_tos_ack_v1';
+
+  function getSavedTheme() {
+    try {
+      const saved = String(window.localStorage.getItem(THEME_STORAGE_KEY) || '').toLowerCase();
+      return saved === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  }
+
+  function hasChosenDefaultTheme() {
+    try {
+      return Boolean(window.localStorage.getItem(THEME_CHOSEN_KEY));
+    } catch {
+      return false;
+    }
+  }
+
+  function updateThemeSwitchUI(theme) {
+    const activeTheme = theme === 'dark' ? 'dark' : 'light';
+    const isDark = activeTheme === 'dark';
+    const switchBtn = document.getElementById('zx-menu-theme-switch');
+    const subEl = document.getElementById('zx-menu-theme-sub');
+    const labelEl = document.getElementById('zx-menu-theme-label');
+    if (switchBtn) {
+      switchBtn.classList.toggle('is-dark', isDark);
+      switchBtn.setAttribute('aria-checked', String(isDark));
+    }
+    if (labelEl) {
+      labelEl.textContent = isDark ? 'Gelap' : 'Terang';
+    }
+    if (subEl) {
+      subEl.textContent = isDark ? 'Mode Gelap aktif' : 'Mode Terang aktif';
+    }
+  }
+
+  function applyTheme(theme, persist = false) {
+    const nextTheme = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = nextTheme;
+    document.documentElement.style.colorScheme = nextTheme;
+    if (persist) {
+      try {
+        window.localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
+      } catch {
+        // ignore storage error
+      }
+    }
+    updateThemeSwitchUI(nextTheme);
+    return nextTheme;
+  }
+
+  applyTheme(getSavedTheme(), false);
+
   const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 
   const DEFAULT_GATEWAY_SETTINGS = Object.freeze({
@@ -1064,7 +1120,64 @@
     }
   }
 
+  function ensureMenuThemeSwitch() {
+    const mobileNavLinks = document.querySelector('#mobile-nav .mobile-nav-links');
+    if (!mobileNavLinks || document.getElementById('zx-menu-theme-row')) return;
+
+    const row = document.createElement('div');
+    row.id = 'zx-menu-theme-row';
+    row.className = 'zx-menu-theme-row';
+
+    const meta = document.createElement('div');
+    meta.className = 'zx-menu-theme-meta';
+
+    const title = document.createElement('span');
+    title.className = 'zx-menu-theme-title';
+    title.textContent = 'Tema Tampilan';
+
+    const sub = document.createElement('span');
+    sub.id = 'zx-menu-theme-sub';
+    sub.className = 'zx-menu-theme-sub';
+
+    meta.append(title, sub);
+
+    const switchBtn = document.createElement('button');
+    switchBtn.type = 'button';
+    switchBtn.id = 'zx-menu-theme-switch';
+    switchBtn.className = 'zx-theme-switch';
+    switchBtn.setAttribute('role', 'switch');
+    switchBtn.setAttribute('aria-label', 'Saklar tema gelap atau terang');
+
+    const pill = document.createElement('span');
+    pill.className = 'zx-theme-switch-pill';
+    pill.setAttribute('aria-hidden', 'true');
+    const thumb = document.createElement('span');
+    thumb.className = 'zx-theme-switch-thumb';
+    pill.appendChild(thumb);
+
+    const label = document.createElement('span');
+    label.id = 'zx-menu-theme-label';
+
+    switchBtn.append(pill, label);
+    switchBtn.addEventListener('click', (event) => {
+      event.stopPropagation();
+      const current = getSavedTheme();
+      const next = current === 'dark' ? 'light' : 'dark';
+      applyTheme(next, true);
+      try {
+        window.localStorage.setItem(THEME_CHOSEN_KEY, '1');
+      } catch {
+        // ignore storage error
+      }
+    });
+
+    row.append(meta, switchBtn);
+    mobileNavLinks.prepend(row);
+    updateThemeSwitchUI(getSavedTheme());
+  }
+
   function initSharedNavigation() {
+    ensureMenuThemeSwitch();
     const menuBtn = document.getElementById('menu-toggle-btn');
     const mobileNav = document.getElementById('mobile-nav');
     if (menuBtn && mobileNav) {
@@ -1078,6 +1191,15 @@
       });
       mobileNav.addEventListener('click', (event) => {
         if (event.target.closest('a')) setOpen(false);
+      });
+      document.addEventListener('click', (event) => {
+        if (
+          menuBtn.getAttribute('aria-expanded') === 'true' &&
+          !event.target.closest('#mobile-nav') &&
+          !event.target.closest('#menu-toggle-btn')
+        ) {
+          setOpen(false);
+        }
       });
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') setOpen(false);
@@ -1647,8 +1769,128 @@
     });
   }
 
+  function openDefaultThemeChoiceModal() {
+    if (document.getElementById('zx-theme-choice-modal')) return;
+
+    let selectedTheme = getSavedTheme();
+
+    const backdrop = document.createElement('div');
+    backdrop.id = 'zx-theme-choice-modal';
+    backdrop.className = 'modal-backdrop zx-tos-backdrop';
+    backdrop.setAttribute('role', 'dialog');
+    backdrop.setAttribute('aria-modal', 'true');
+    backdrop.setAttribute('aria-labelledby', 'zx-theme-choice-title');
+
+    const panel = document.createElement('div');
+    panel.className = 'modal-panel zx-tos-panel';
+
+    const header = document.createElement('div');
+    header.className = 'zx-tos-head';
+
+    const badge = document.createElement('span');
+    badge.className = 'role-badge role-badge-inline is-premium';
+    badge.textContent = 'ATUR TEMA DEFAULT WEBSITE';
+
+    const title = document.createElement('h2');
+    title.id = 'zx-theme-choice-title';
+    title.className = 'modal-title';
+    title.style.marginTop = '8px';
+    title.textContent = 'Pilih Tema Interaksi Anda';
+
+    const intro = document.createElement('p');
+    intro.className = 'zx-tos-intro';
+    intro.textContent = 'Pilih tema default yang ingin digunakan saat berinteraksi dengan website ZeroixID Merchant:';
+
+    header.append(badge, title, intro);
+
+    const grid = document.createElement('div');
+    grid.className = 'zx-theme-choice-grid';
+
+    const makeOptionCard = (themeKey, badgeTxt, nameTxt, descTxt) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'zx-theme-choice-card';
+      btn.dataset.themeOption = themeKey;
+
+      const pill = document.createElement('span');
+      pill.className = 'zx-theme-choice-badge';
+      pill.textContent = badgeTxt;
+
+      const name = document.createElement('span');
+      name.className = 'zx-theme-choice-name';
+      name.textContent = nameTxt;
+
+      const desc = document.createElement('p');
+      desc.className = 'zx-theme-choice-desc';
+      desc.textContent = descTxt;
+
+      btn.append(pill, name, desc);
+      return btn;
+    };
+
+    const lightCard = makeOptionCard(
+      'light',
+      'CERAH',
+      'Tema Terang (Light)',
+      'Tampilan terang klasik dengan kontras tajam dan nyaman di ruangan terang.'
+    );
+    const darkCard = makeOptionCard(
+      'dark',
+      'GELAP',
+      'Tema Gelap (Dark)',
+      'Latar belakang malam indigo yang lebih teduh dan nyaman di mata.'
+    );
+
+    const syncSelectedCards = () => {
+      lightCard.classList.toggle('is-selected', selectedTheme === 'light');
+      darkCard.classList.toggle('is-selected', selectedTheme === 'dark');
+      lightCard.setAttribute('aria-pressed', String(selectedTheme === 'light'));
+      darkCard.setAttribute('aria-pressed', String(selectedTheme === 'dark'));
+    };
+
+    lightCard.addEventListener('click', () => {
+      selectedTheme = 'light';
+      applyTheme('light', true);
+      syncSelectedCards();
+    });
+
+    darkCard.addEventListener('click', () => {
+      selectedTheme = 'dark';
+      applyTheme('dark', true);
+      syncSelectedCards();
+    });
+
+    grid.append(lightCard, darkCard);
+    syncSelectedCards();
+
+    const tipBox = document.createElement('p');
+    tipBox.className = 'zx-theme-menu-tip';
+    tipBox.textContent = 'Info: Anda bisa mengganti Tema Gelap / Terang kapan saja lewat saklar yang tersedia di dalam tombol "Menu" pada header website.';
+
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.id = 'zx-theme-confirm-btn';
+    confirmBtn.className = 'btn btn-primary btn-full';
+    confirmBtn.textContent = 'Gunakan Tema Ini & Mulai';
+    confirmBtn.addEventListener('click', () => {
+      applyTheme(selectedTheme, true);
+      try {
+        window.localStorage.setItem(THEME_CHOSEN_KEY, '1');
+      } catch {
+        // ignore storage error
+      }
+      backdrop.remove();
+      document.body.style.overflow = '';
+    });
+
+    panel.append(header, grid, tipBox, confirmBtn);
+    backdrop.appendChild(panel);
+    document.body.appendChild(backdrop);
+    document.body.style.overflow = 'hidden';
+    confirmBtn.focus();
+  }
+
   function initFirstVisitTermsAnnouncement() {
-    const TOS_ACK_KEY = 'zeroix_tos_ack_v1';
     const pathLower = String(window.location.pathname || '').toLowerCase();
     // Biarkan pay.html (checkout pembeli) dan login.html (tetap 1 layar ringkas) tanpa popup blocking
     if (
@@ -1660,13 +1902,20 @@
       return;
     }
 
+    let tosAlreadyAck = false;
     try {
-      if (window.localStorage.getItem(TOS_ACK_KEY)) return;
+      tosAlreadyAck = Boolean(window.localStorage.getItem(TOS_ACK_KEY));
     } catch {
-      // tetap tampilkan bila localStorage tidak tersedia
+      tosAlreadyAck = false;
     }
 
     const mountModal = () => {
+      if (tosAlreadyAck) {
+        if (!hasChosenDefaultTheme()) {
+          openDefaultThemeChoiceModal();
+        }
+        return;
+      }
       if (document.getElementById('zx-terms-notice-modal')) return;
 
       const backdrop = document.createElement('div');
@@ -1758,6 +2007,9 @@
           // ignore storage error
         }
         closeNotice();
+        if (!hasChosenDefaultTheme()) {
+          openDefaultThemeChoiceModal();
+        }
       });
 
       detailLink.addEventListener('click', (event) => {
@@ -1858,6 +2110,9 @@
     buildDashboardUrl,
     buildTopUpUrl: buildDashboardUrl,
     getSafeNextUrl,
-    formatAuthError
+    formatAuthError,
+    getTheme: getSavedTheme,
+    setTheme: (theme) => applyTheme(theme, true),
+    openThemePicker: openDefaultThemeChoiceModal
   };
 })();
