@@ -4222,23 +4222,23 @@ body.is-hero-entered .hero-cube-area {
     width: 100%;
     flex: 1 1 100%;
     flex-wrap: wrap;
-    justify-content: flex-end;
+    justify-content: space-between;
     align-items: center;
     gap: 6px;
     min-width: 0;
   }
 
-  .header-actions .zx-status-wrap {
+  .header-actions .auth-header-btn {
     order: 1;
-    margin-right: auto;
   }
 
   .header-actions .zx-notif-wrap {
     order: 2;
   }
 
-  .header-actions .auth-header-btn {
+  .header-actions .zx-status-wrap {
     order: 3;
+    margin-inline: auto;
   }
 
   .header-actions .mobile-menu-btn {
