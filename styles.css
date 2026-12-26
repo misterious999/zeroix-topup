@@ -4187,12 +4187,14 @@ body.is-hero-entered .hero-cube-area {
 
   .brand-mark {
     flex: 1 1 100%;
-    min-height: 36px;
+    justify-content: center;
+    text-align: center;
+    min-height: 38px;
     max-width: 100%;
   }
 
   .brand-text {
-    font-size: 0.96rem;
+    font-size: 1rem;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -4201,9 +4203,13 @@ body.is-hero-entered .hero-cube-area {
     width: 100%;
     flex: 1 1 100%;
     flex-wrap: wrap;
-    justify-content: flex-start;
+    justify-content: center;
     gap: 6px;
     min-width: 0;
+  }
+
+  .header-actions:has(.zx-status-wrap) {
+    justify-content: flex-end;
   }
 
   .header-actions .zx-status-wrap {
