@@ -607,6 +607,16 @@ function isPrivateOrLocalHost(hostname) {
   return false;
 }
 
+function isRawOrEncodedIpHost(hostname) {
+  const host = String(hostname || '').toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return true;
+  if (host.includes(':')) return true; // IPv6 literal
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true; // IPv4 literal
+  if (/^(0x[0-9a-f]+|0[0-7]+|\d+)$/i.test(host)) return true; // Single integer/hex/octal IP
+  if (/^(0x[0-9a-f]+|0[0-7]+|\d+)(\.(0x[0-9a-f]+|0[0-7]+|\d+)){1,3}$/i.test(host)) return true;
+  return false;
+}
+
 function validateSafeCallbackUrl(raw) {
   const trimmed = String(raw ?? '').trim();
   if (!trimmed) return { ok: true, url: '' };
@@ -619,14 +629,17 @@ function validateSafeCallbackUrl(raw) {
   } catch {
     return { ok: false, error: 'Format URL callback tidak valid.' };
   }
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    return { ok: false, error: 'URL callback harus menggunakan http:// atau https://.' };
+  if (parsed.protocol !== 'https:') {
+    return { ok: false, error: 'URL callback wajib menggunakan HTTPS (https://) demi keamanan.' };
+  }
+  if (parsed.port && parsed.port !== '443') {
+    return { ok: false, error: 'URL callback hanya mengizinkan port HTTPS standar (443).' };
   }
   if (parsed.username || parsed.password) {
     return { ok: false, error: 'URL callback tidak boleh mengandung kredensial.' };
   }
-  if (isPrivateOrLocalHost(parsed.hostname)) {
-    return { ok: false, error: 'URL callback tidak boleh mengarah ke localhost atau IP privat.' };
+  if (isPrivateOrLocalHost(parsed.hostname) || isRawOrEncodedIpHost(parsed.hostname)) {
+    return { ok: false, error: 'URL callback harus berupa domain publik HTTPS (bukan localhost atau IP langsung).' };
   }
   return { ok: true, url: parsed.toString() };
 }
@@ -790,6 +803,60 @@ function normalizeGatewaySettings(raw = {}) {
   };
 }
 
+function getRoleLimits(role, gatewaySettings = DEFAULT_GATEWAY_SETTINGS) {
+  const s = normalizeGatewaySettings(gatewaySettings || {});
+  if (role === 'admin') {
+    return {
+      role: 'admin',
+      canSandbox: true,
+      maxPendingInvoices: null,
+      maxDailyInvoices: null,
+      minNominal: 100,
+      maxInvoiceAmount: 9999901,
+      maxSavedEwallets: null,
+      maxPendingWithdrawals: null,
+      maxWithdrawalAmount: 100000000
+    };
+  }
+  if (role === 'premium') {
+    return {
+      role: 'premium',
+      canSandbox: true,
+      maxPendingInvoices: 50,
+      maxDailyInvoices: 300,
+      minNominal: s.minNominal,
+      maxInvoiceAmount: 9999901,
+      maxSavedEwallets: 10,
+      maxPendingWithdrawals: 10,
+      maxWithdrawalAmount: 50000000
+    };
+  }
+  if (role === 'member') {
+    return {
+      role: 'member',
+      canSandbox: false,
+      maxPendingInvoices: s.regularMaxPending > 0 ? s.regularMaxPending : 5,
+      maxDailyInvoices: 20,
+      minNominal: s.minNominal,
+      maxInvoiceAmount: 2000000,
+      maxSavedEwallets: 3,
+      maxPendingWithdrawals: 2,
+      maxWithdrawalAmount: 2000000
+    };
+  }
+  return {
+    role: 'guest',
+    canSandbox: false,
+    maxPendingInvoices: 0,
+    maxDailyInvoices: 0,
+    minNominal: s.minNominal,
+    maxInvoiceAmount: 0,
+    maxSavedEwallets: 0,
+    maxPendingWithdrawals: 0,
+    maxWithdrawalAmount: 0
+  };
+}
+
 async function resolveCallerRoleServer(caller, env) {
   if (!caller || !caller.email) {
     return { role: 'guest', premiumExpiresAt: null, premiumExpired: false };
@@ -844,6 +911,7 @@ async function handleAuthSession(request, env, corsHeaders) {
   const gatewaySettings = (settingsRes.ok && settingsRes.data && typeof settingsRes.data === 'object')
     ? normalizeGatewaySettings(settingsRes.data)
     : normalizeGatewaySettings({});
+  const limits = getRoleLimits(roleInfo.role, gatewaySettings);
 
   return jsonResponse({
     ok: true,
@@ -857,7 +925,8 @@ async function handleAuthSession(request, env, corsHeaders) {
     role: roleInfo.role,
     premiumExpiresAt: roleInfo.premiumExpiresAt,
     premiumExpired: roleInfo.premiumExpired,
-    gatewaySettings
+    gatewaySettings,
+    limits
   }, 200, corsHeaders);
 }
 
@@ -1145,6 +1214,22 @@ async function handlePublicComments(request, env, corsHeaders) {
     if (!saveRes.ok) {
       return jsonResponse({ ok: false, error: `Gagal menyimpan komentar${formatRtdbErrorDetail(saveRes)}.` }, 502, corsHeaders);
     }
+    // Auto-prune komentar terlama di atas 100 entri untuk mencegah pembengkakan RTDB/DoS
+    const allRes = await rtdbRequest(env, 'comments', { requireAdminAuth: true }).catch(() => null);
+    if (allRes?.ok && allRes.data && typeof allRes.data === 'object') {
+      const sortedIds = Object.entries(allRes.data)
+        .map(([k, v]) => ({ id: k, at: Number(v?.createdAt || 0) || 0 }))
+        .sort((a, b) => b.at - a.at);
+      const stale = sortedIds.slice(100);
+      if (stale.length > 0) {
+        await Promise.allSettled(
+          stale.map((item) => rtdbRequest(env, `comments/${encodeURIComponent(item.id)}`, {
+            method: 'DELETE',
+            requireAdminAuth: true
+          }))
+        );
+      }
+    }
     return jsonResponse({ ok: true, comment: { id, ...entry } }, 201, corsHeaders);
   }
 
@@ -1404,13 +1489,18 @@ async function isCallerPremiumOrAdmin(caller, env) {
   return !exp || Date.now() <= exp;
 }
 
-async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
-  const res = await rtdbRequest(env, 'gateway_settings', {}, caller?.idToken || '');
-  if (!res.ok || !res.data || typeof res.data !== 'object') {
-    return { fee: 0, expiryMinutes: null };
+async function computeGatewayBillingAndLimits(caller, baseAmount, env) {
+  const [roleInfo, res] = await Promise.all([
+    resolveCallerRoleServer(caller, env),
+    rtdbRequest(env, 'gateway_settings', {}, caller?.idToken || '')
+  ]);
+  const rawSettings = (res.ok && res.data && typeof res.data === 'object') ? res.data : null;
+  const limits = getRoleLimits(roleInfo.role, rawSettings || DEFAULT_GATEWAY_SETTINGS);
+  if (!rawSettings) {
+    return { fee: 0, expiryMinutes: null, role: roleInfo.role, limits };
   }
-  const s = res.data;
-  const isPrem = await isCallerPremiumOrAdmin(caller, env);
+  const s = rawSettings;
+  const isPrem = roleInfo.role === 'admin' || roleInfo.role === 'premium';
   const feeType = isPrem ? s.premiumFeeType : s.regularFeeType;
   const feeVal = Math.max(0, Number(isPrem ? s.premiumFeeValue : s.regularFeeValue) || 0);
   const fee = feeType === 'percent'
@@ -1419,7 +1509,29 @@ async function computeGatewayFeeFromSettings(caller, baseAmount, env) {
   const expiryMinutes = s.invoiceExpiryMinutes
     ? Math.min(1440, Math.max(1, parseInt(s.invoiceExpiryMinutes, 10) || 15))
     : null;
-  return { fee, expiryMinutes };
+  return { fee, expiryMinutes, role: roleInfo.role, limits };
+}
+
+async function verifyOrderOwnership(env, caller, orderId, fallbackToken = '') {
+  const safeOrderId = sanitizeRtdbKey(orderId);
+  const idxRes = await rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(safeOrderId)}`, {}, fallbackToken);
+  if (idxRes.ok && idxRes.data && idxRes.data.uid) {
+    if (String(idxRes.data.uid) !== caller.uid) {
+      throw { status: 403, error: 'Akses ditolak. Tagihan ini bukan milik akun Anda.' };
+    }
+    return true;
+  }
+
+  const invRes = await rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}`, {}, fallbackToken);
+  if (invRes.ok && invRes.data && typeof invRes.data === 'object') {
+    const found = Object.entries(invRes.data).some(([key, inv]) => (
+      key === safeOrderId ||
+      (inv && typeof inv === 'object' && (inv.id === orderId || inv.gatewayOrderId === orderId))
+    ));
+    if (found) return true;
+  }
+
+  throw { status: 404, error: 'Tagihan tidak ditemukan pada akun Anda.' };
 }
 
 function getWibDateParts(ts = Date.now()) {
@@ -2242,6 +2354,18 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders,
   }
 
   const { ewallet, rawPhone, accountName, amount, idempotencyKey } = parsed;
+  const [roleInfo, settingsRes] = await Promise.all([
+    resolveCallerRoleServer(caller, env),
+    rtdbRequest(env, 'gateway_settings', {}, caller.idToken)
+  ]);
+  const limits = getRoleLimits(roleInfo.role, (settingsRes.ok && settingsRes.data) ? settingsRes.data : DEFAULT_GATEWAY_SETTINGS);
+  if (amount > limits.maxWithdrawalAmount) {
+    return jsonResponse({
+      ok: false,
+      error: `Batas maksimal penarikan untuk role ${roleInfo.role} adalah Rp${limits.maxWithdrawalAmount.toLocaleString('id-ID')} per pengajuan.`
+    }, 400, corsHeaders);
+  }
+
   const now = Date.now();
   const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
   const wdId = `WD-${String(now).slice(-6)}-${randSuffix}`;
@@ -2271,6 +2395,14 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders,
       if (existing) {
         return jsonResponse({ ok: true, idempotent: true, withdrawal: existing, summary: ledger.summary }, 200, corsHeaders);
       }
+    }
+
+    const pendingWdCount = Object.values(ledger.wdMap).filter((w) => w && w.status === 'PENDING').length;
+    if (limits.maxPendingWithdrawals !== null && pendingWdCount >= limits.maxPendingWithdrawals) {
+      return jsonResponse({
+        ok: false,
+        error: `Role ${roleInfo.role} maksimal memiliki ${limits.maxPendingWithdrawals} antrean penarikan PENDING secara bersamaan.`
+      }, 429, corsHeaders);
     }
 
     if (amount > ledger.summary.availableBalance) {
@@ -2348,12 +2480,19 @@ async function handleMerchantEwalletDestinations(request, subPath, caller, env, 
       return jsonResponse({ ok: false, error: 'Nama pemilik akun E-Wallet harus 2 sampai 60 karakter.' }, 400, corsHeaders);
     }
 
-    const existingRes = await rtdbRequest(env, basePath, {}, caller.idToken);
+    const [existingRes, roleInfo] = await Promise.all([
+      rtdbRequest(env, basePath, {}, caller.idToken),
+      resolveCallerRoleServer(caller, env)
+    ]);
+    const limits = getRoleLimits(roleInfo.role);
     const rawMap = (existingRes.ok && existingRes.data && typeof existingRes.data === 'object') ? existingRes.data : {};
     const destId = sanitizeRtdbKey(`EW_${ewallet}_${accountNumber}`);
     const existingList = Object.keys(rawMap);
-    if (!rawMap[destId] && existingList.length >= 10) {
-      return jsonResponse({ ok: false, error: 'Maksimal 10 rekening E-Wallet tersimpan per akun.' }, 400, corsHeaders);
+    if (!rawMap[destId] && limits.maxSavedEwallets !== null && existingList.length >= limits.maxSavedEwallets) {
+      return jsonResponse({
+        ok: false,
+        error: `Role ${roleInfo.role} maksimal menyimpan ${limits.maxSavedEwallets} rekening E-Wallet favorit.`
+      }, 400, corsHeaders);
     }
 
     const record = {
@@ -3374,16 +3513,82 @@ export default {
           }
 
           const { mode, apiKey } = await resolveJagoBayarKey(body.mode, caller, env);
-          const serverBilling = await computeGatewayFeeFromSettings(caller, baseAmount, env);
+          const serverBilling = await computeGatewayBillingAndLimits(caller, baseAmount, env);
+          const limits = serverBilling.limits;
+
+          if (baseAmount < limits.minNominal) {
+            return jsonResponse({
+              ok: false,
+              error: `Nominal minimal tagihan adalah Rp${limits.minNominal.toLocaleString('id-ID')}.`
+            }, 400, corsHeaders);
+          }
+          if (baseAmount > limits.maxInvoiceAmount) {
+            return jsonResponse({
+              ok: false,
+              error: `Batas maksimal nominal tagihan untuk role ${limits.role} adalah Rp${limits.maxInvoiceAmount.toLocaleString('id-ID')}.`
+            }, 400, corsHeaders);
+          }
+
           const fee = serverBilling.fee;
           const chargeAmount = baseAmount + fee;
           if (chargeAmount < 100 || chargeAmount > 9999901) {
             return jsonResponse({ ok: false, error: 'Total pokok + biaya melebihi batas transaksi (Rp9.999.901).' }, 400, corsHeaders);
           }
 
-          const safeRef = String(body.reference_id || `INV-${Date.now()}`)
-            .replace(/[^a-zA-Z0-9._:#/-]/g, '-')
-            .slice(0, 64);
+          const hasExplicitRef = Boolean(String(body.reference_id || '').trim());
+          const safeRef = hasExplicitRef
+            ? String(body.reference_id).replace(/[^a-zA-Z0-9._:#/-]/g, '-').slice(0, 64)
+            : `INV-${Date.now()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+          const candidateKey = sanitizeRtdbKey(safeRef);
+
+          const [callerInvsRes, existingIdxRes] = await Promise.all([
+            rtdbRequest(env, `qris_invoices/${encodeURIComponent(caller.uid)}`, {}, caller.idToken),
+            rtdbRequest(env, `qris_invoice_index/${encodeURIComponent(candidateKey)}`, {}, caller.idToken)
+          ]);
+
+          if (existingIdxRes.ok && existingIdxRes.data && existingIdxRes.data.uid && String(existingIdxRes.data.uid) !== caller.uid) {
+            return jsonResponse({
+              ok: false,
+              error: 'Referensi order sudah digunakan oleh merchant lain. Gunakan reference_id yang unik.'
+            }, 409, corsHeaders);
+          }
+
+          const callerInvs = (callerInvsRes.ok && callerInvsRes.data && typeof callerInvsRes.data === 'object')
+            ? callerInvsRes.data
+            : {};
+          if (hasExplicitRef && callerInvs[candidateKey]) {
+            return jsonResponse({
+              ok: false,
+              error: `Referensi ${safeRef} sudah pernah dipakai pada akun Anda. Gunakan reference_id baru.`
+            }, 409, corsHeaders);
+          }
+
+          const now = Date.now();
+          const todayWibKey = getWibDateParts(now).dayKey;
+          let activePendingCount = 0;
+          let todayInvoiceCount = 0;
+          Object.values(callerInvs).forEach((inv) => {
+            if (!inv || typeof inv !== 'object') return;
+            if (String(inv.status || '').toUpperCase() === 'PENDING' && (!inv.expiresAt || Number(inv.expiresAt) > now)) {
+              activePendingCount += 1;
+            }
+            if (inv.createdAt && getWibDateParts(inv.createdAt).dayKey === todayWibKey) {
+              todayInvoiceCount += 1;
+            }
+          });
+
+          if (limits.maxPendingInvoices !== null && activePendingCount >= limits.maxPendingInvoices) {
+            return jsonResponse({
+              ok: false,
+              error: `Role ${limits.role} dibatasi maksimal ${limits.maxPendingInvoices} invoice PENDING aktif. Lunasi atau batalkan tagihan lama terlebih dahulu.`
+            }, 429, corsHeaders);
+          }
+          if (limits.maxDailyInvoices !== null && todayInvoiceCount >= limits.maxDailyInvoices) {
+            return jsonResponse({
+              ok: false,
+              error: `Batas harian (${limits.maxDailyInvoices} invoice/hari WIB) untuk role ${limits.role} telah tercapai.`
+            }, 429, corsHeaders);
+          }
 
           const payload = {
             amount: chargeAmount,
@@ -3394,7 +3599,7 @@ export default {
             metadata: {
               merchantUid: caller.uid,
               merchantEmail: caller.email,
-              invoiceKey: sanitizeRtdbKey(safeRef)
+              invoiceKey: candidateKey
             }
           };
           const reqExpiry = serverBilling.expiryMinutes || (body.expires_in ? Math.min(1440, Math.max(1, parseInt(body.expires_in, 10) || 15)) : null);
@@ -3457,7 +3662,11 @@ export default {
         // POST /gateway/orders/:id/simulate (khusus key test / sandbox)
         const simMatch = subPath.match(/^\/orders\/([^/]+)\/simulate$/);
         if (request.method === 'POST' && simMatch) {
-          const orderId = decodeURIComponent(simMatch[1]);
+          const orderId = safeDecodeUriSegment(simMatch[1]);
+          if (!orderId) {
+            return jsonResponse({ ok: false, error: 'ID order tidak valid.' }, 400, corsHeaders);
+          }
+          await verifyOrderOwnership(env, caller, orderId, caller.idToken);
           const { apiKey } = await resolveJagoBayarKey('test', caller, env);
           const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/simulate`, {
             method: 'POST',
@@ -3466,6 +3675,9 @@ export default {
           const jJson = await jRes.json().catch(() => ({}));
           if (!jRes.ok || !jJson?.data) {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal simulasi order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
+          }
+          if (jJson.data.metadata?.type === 'premium_upgrade' || (jJson.data.metadata?.merchantUid && String(jJson.data.metadata.merchantUid) !== caller.uid)) {
+            return jsonResponse({ ok: false, error: 'Akses ditolak. Tagihan ini bukan milik akun Anda.' }, 403, corsHeaders);
           }
 
           const rawInvKey = jJson.data.reference_id || orderId;
@@ -3488,7 +3700,11 @@ export default {
         // POST /gateway/orders/:id/cancel
         const cancelMatch = subPath.match(/^\/orders\/([^/]+)\/cancel$/);
         if (request.method === 'POST' && cancelMatch) {
-          const orderId = decodeURIComponent(cancelMatch[1]);
+          const orderId = safeDecodeUriSegment(cancelMatch[1]);
+          if (!orderId) {
+            return jsonResponse({ ok: false, error: 'ID order tidak valid.' }, 400, corsHeaders);
+          }
+          await verifyOrderOwnership(env, caller, orderId, caller.idToken);
           const body = await request.json().catch(() => ({}));
           const { apiKey } = await resolveJagoBayarKey(body.mode, caller, env);
           const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}/cancel`, {
@@ -3498,6 +3714,9 @@ export default {
           const jJson = await jRes.json().catch(() => ({}));
           if (!jRes.ok || !jJson?.data) {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal membatalkan order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
+          }
+          if (jJson.data.metadata?.type === 'premium_upgrade' || (jJson.data.metadata?.merchantUid && String(jJson.data.metadata.merchantUid) !== caller.uid)) {
+            return jsonResponse({ ok: false, error: 'Akses ditolak. Tagihan ini bukan milik akun Anda.' }, 403, corsHeaders);
           }
           const rawInvKey = jJson.data.reference_id || orderId;
           const { invoiceKey, existing } = await findExistingInvoice(
@@ -3518,7 +3737,11 @@ export default {
         // GET /gateway/orders/:id?mode=test|live
         const orderMatch = subPath.match(/^\/orders\/([^/]+)$/);
         if (request.method === 'GET' && orderMatch) {
-          const orderId = decodeURIComponent(orderMatch[1]);
+          const orderId = safeDecodeUriSegment(orderMatch[1]);
+          if (!orderId) {
+            return jsonResponse({ ok: false, error: 'ID order tidak valid.' }, 400, corsHeaders);
+          }
+          await verifyOrderOwnership(env, caller, orderId, caller.idToken);
           const reqMode = url.searchParams.get('mode') || '';
           const { apiKey } = await resolveJagoBayarKey(reqMode, caller, env);
           const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders/${encodeURIComponent(orderId)}`, {
@@ -3528,6 +3751,9 @@ export default {
           const jJson = await jRes.json().catch(() => ({}));
           if (!jRes.ok || !jJson?.data) {
             return jsonResponse({ ok: false, error: jJson?.error || `Gagal memeriksa order (HTTP ${jRes.status}).`, code: jJson?.code }, jRes.status || 502, corsHeaders);
+          }
+          if (jJson.data.metadata?.type === 'premium_upgrade' || (jJson.data.metadata?.merchantUid && String(jJson.data.metadata.merchantUid) !== caller.uid)) {
+            return jsonResponse({ ok: false, error: 'Akses ditolak. Tagihan ini bukan milik akun Anda.' }, 403, corsHeaders);
           }
 
           const rawInvKey = jJson.data.reference_id || orderId;
@@ -3574,5 +3800,6 @@ export {
   normalizeJagoOrderToInvoice,
   validateSafeCallbackUrl,
   getWibDateParts,
-  buildWibAnalytics
+  buildWibAnalytics,
+  getRoleLimits
 };

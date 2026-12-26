@@ -167,7 +167,8 @@
     pendingCancelInvoiceId: '',
     selectedPremDays: 7,
     activePremOrder: null,
-    premPollTimer: null
+    premPollTimer: null,
+    sessionBotApiKey: ''
   };
 
   const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
@@ -281,12 +282,13 @@
   }
 
   async function syncBotKeyFromWorker() {
-    const localSettings = loadMerchantSettings();
-    const cachedPlain = String(localSettings.botApiKey || '');
-    if (merchantApiKeyInput && cachedPlain.startsWith('zix_bot_')) {
-      merchantApiKeyInput.value = cachedPlain;
+    // Hapus sisa botApiKey plaintext dari localStorage bila ada dari versi lama
+    saveMerchantSettings({ botApiKey: '' });
+    const sessionPlain = String(state.sessionBotApiKey || '');
+    if (merchantApiKeyInput && sessionPlain.startsWith('zix_bot_')) {
+      merchantApiKeyInput.value = sessionPlain;
     }
-    updateBotEnvSample(cachedPlain);
+    updateBotEnvSample(sessionPlain);
 
     try {
       const res = await callWorkerApi('/gateway/bot-key');
@@ -305,9 +307,9 @@
         saveMerchantSettings({ callbackUrl: prof.callbackUrl });
       }
       if (res.hasKey) {
-        if (cachedPlain.startsWith('zix_bot_') && (!prof.prefix || cachedPlain.startsWith(prof.prefix))) {
-          if (merchantApiKeyInput) merchantApiKeyInput.value = cachedPlain;
-          updateBotEnvSample(cachedPlain);
+        if (sessionPlain.startsWith('zix_bot_') && (!prof.prefix || sessionPlain.startsWith(prof.prefix))) {
+          if (merchantApiKeyInput) merchantApiKeyInput.value = sessionPlain;
+          updateBotEnvSample(sessionPlain);
           if (botKeyStatus) {
             botKeyStatus.textContent = `Aktif di Server Zeroix · Label: ${prof.label || 'Bot Node.js Utama'} · Siap dipakai di WhatsApp / Telegram / Discord.`;
           }
@@ -315,11 +317,11 @@
           if (merchantApiKeyInput) merchantApiKeyInput.value = prof.maskedKey || '';
           updateBotEnvSample('');
           if (botKeyStatus) {
-            botKeyStatus.textContent = `Aktif di Server (${prof.maskedKey}). Untuk menyalin key utuh di perangkat ini, klik Buat / Reset Key.`;
+            botKeyStatus.textContent = `Aktif di Server (${prof.maskedKey}). Untuk menyalin key utuh, klik Buat / Reset Key.`;
           }
         }
       } else {
-        saveMerchantSettings({ botApiKey: '' });
+        state.sessionBotApiKey = '';
         if (merchantApiKeyInput) merchantApiKeyInput.value = '';
         updateBotEnvSample('');
         if (botKeyStatus) {
@@ -658,20 +660,32 @@
       }
 
       const billing = getBillingSettings();
+      const roleLimits = authApi.getRoleLimits ? authApi.getRoleLimits(state.role) : null;
       const baseAmount = parseInt(invAmountInput?.value || '0', 10);
-      const minNominal = Math.max(100, billing.minNominal);
+      const minNominal = Math.max(100, roleLimits?.minNominal ?? billing.minNominal);
+      const maxNominal = roleLimits?.maxInvoiceAmount ?? 9999901;
       if (Number.isNaN(baseAmount) || baseAmount < minNominal) {
         showBoxFeedback(invoiceFeedback, `Nominal pokok minimal ${formatRupiah(minNominal)}.`, 'error');
+        invAmountInput?.focus();
+        return;
+      }
+      if (baseAmount > maxNominal) {
+        showBoxFeedback(
+          invoiceFeedback,
+          `Batas maksimal nominal untuk role Anda adalah ${formatRupiah(maxNominal)}. Upgrade Premium untuk batas lebih tinggi.`,
+          'error'
+        );
         invAmountInput?.focus();
         return;
       }
 
       const invoices = loadInvoices();
       const pendingCount = invoices.filter((i) => i.status === 'PENDING').length;
-      if (!isPremium() && billing.regularMaxPending > 0 && pendingCount >= billing.regularMaxPending) {
+      const maxPending = roleLimits?.maxPendingInvoices ?? (isPremium() ? 50 : billing.regularMaxPending);
+      if (maxPending !== null && pendingCount >= maxPending) {
         showBoxFeedback(
           invoiceFeedback,
-          `Merchant Reguler dibatasi maksimal ${billing.regularMaxPending} invoice PENDING. Lunasi atau bersihkan invoice lama, atau gunakan akun Role Premium.`,
+          `Role Anda dibatasi maksimal ${maxPending} invoice PENDING. Lunasi atau bersihkan invoice lama terlebih dahulu.`,
           'error'
         );
         return;
@@ -864,11 +878,12 @@
           body: { label }
         });
         const newKey = res.apiKey || '';
-        saveMerchantSettings({ botApiKey: newKey, botLabel: label });
+        state.sessionBotApiKey = newKey;
+        saveMerchantSettings({ botLabel: label });
         merchantApiKeyInput.value = newKey;
         updateBotEnvSample(newKey);
         if (botKeyStatus) {
-          botKeyStatus.textContent = 'API Key Bot baru aktif! Key lama otomatis dimatikan. Simpan kunci ini di file .env bot Anda.';
+          botKeyStatus.textContent = 'API Key Bot baru aktif! Key lama otomatis dimatikan. Segera salin kunci ini ke file .env bot Anda (tidak disimpan permanen di browser).';
         }
       } catch (err) {
         if (botKeyStatus) {
@@ -885,6 +900,7 @@
       revokeApiKeyBtn.disabled = true;
       try {
         await callWorkerApi('/gateway/bot-key', { method: 'DELETE' });
+        state.sessionBotApiKey = '';
         saveMerchantSettings({ botApiKey: '' });
         merchantApiKeyInput.value = '';
         updateBotEnvSample('');
@@ -903,8 +919,8 @@
   if (saveCallbackBtn && merchantCallbackInput && callbackStatus) {
     saveCallbackBtn.addEventListener('click', async () => {
       const urlVal = merchantCallbackInput.value.trim();
-      if (urlVal && !/^https?:\/\/.+/.test(urlVal)) {
-        callbackStatus.textContent = 'URL callback harus diawali http:// atau https://';
+      if (urlVal && !/^https:\/\/.+/.test(urlVal)) {
+        callbackStatus.textContent = 'URL callback wajib diawali https:// demi keamanan.';
         return;
       }
       saveCallbackBtn.disabled = true;
@@ -1538,19 +1554,30 @@
 
     if (premiumBanner && premiumBannerTitle && premiumBannerDesc) {
       const billing = getBillingSettings();
+      const roleLimits = authApi.getRoleLimits ? authApi.getRoleLimits(role) : null;
       const premRule = formatFeeTierSummary(billing.premiumFeeType, billing.premiumFeeValue);
       const regRule = formatFeeTierSummary(billing.regularFeeType, billing.regularFeeValue);
-      const quotaText = billing.regularMaxPending === 0 ? 'tanpa batas' : `maksimal ${billing.regularMaxPending} invoice PENDING`;
+      const maxPending = roleLimits?.maxPendingInvoices;
+      const maxDaily = roleLimits?.maxDailyInvoices;
+      const maxInvAmt = roleLimits?.maxInvoiceAmount;
+      const maxWdAmt = roleLimits?.maxWithdrawalAmount;
+      const quotaText = maxPending === null ? 'tanpa batas' : `maks ${maxPending} PENDING`;
+      const dailyText = maxDaily === null ? 'tanpa batas/hari' : `maks ${maxDaily}/hari`;
+      const amtText = maxInvAmt ? `maks ${formatRupiah(maxInvAmt)}/invoice` : '';
+      const wdText = maxWdAmt ? `tarik maks ${formatRupiah(maxWdAmt)}` : '';
       premiumBanner.classList.toggle('is-standard', !premiumActive);
-      if (premiumActive) {
-        premiumBannerTitle.textContent = isAdmin ? 'Status: Administrator Utama (Merchant Premium Aktif)' : 'Status: Merchant Premium Aktif';
-        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live Zeroix Gateway · Biaya layanan ${premRule} per invoice, berlaku ${billing.invoiceExpiryMinutes} menit.`;
+      if (isAdmin) {
+        premiumBannerTitle.textContent = 'Status: Administrator Utama (Akses Penuh Tanpa Batas)';
+        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live · Biaya ${premRule}/invoice · Tanpa batas kuota harian/PENDING.`;
+      } else if (premiumActive) {
+        premiumBannerTitle.textContent = 'Status: Merchant Premium Aktif';
+        premiumBannerDesc.textContent = `Mode Sandbox & Live · Biaya ${premRule}/invoice · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
       } else if (isExpired) {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler (Masa Premium Berakhir)';
-        premiumBannerDesc.textContent = `Hanya Mode Live Zeroix Gateway · Tarif Reguler (${regRule} per invoice, ${quotaText}). Hubungi admin untuk memperpanjang Sandbox.`;
+        premiumBannerDesc.textContent = `Mode Live saja · Tarif ${regRule}/invoice · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
       } else {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler';
-        premiumBannerDesc.textContent = `Hanya Mode Live Zeroix Gateway · Biaya ${regRule} per invoice (${quotaText}, berlaku ${billing.invoiceExpiryMinutes} menit). Mode Sandbox khusus Merchant Premium.`;
+        premiumBannerDesc.textContent = `Mode Live saja · Tarif ${regRule}/invoice · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
       }
     }
 
@@ -2024,6 +2051,13 @@
       }
       if (!/^\d+$/.test(rawAmount) || !Number.isInteger(amount) || amount < 10000) {
         showBoxFeedback(withdrawFeedback, 'Nominal penarikan minimal Rp10.000 berupa angka bulat.', 'error');
+        wdAmountInput?.focus();
+        return;
+      }
+      const roleLimits = authApi.getRoleLimits ? authApi.getRoleLimits(state.role) : null;
+      const maxWdAmt = roleLimits?.maxWithdrawalAmount ?? 100000000;
+      if (amount > maxWdAmt) {
+        showBoxFeedback(withdrawFeedback, `Batas maksimal penarikan untuk role Anda adalah ${formatRupiah(maxWdAmt)} per pengajuan.`, 'error');
         wdAmountInput?.focus();
         return;
       }

@@ -398,20 +398,4 @@ echo json_encode(['ok' => true]);`;
   switchWhTab('node');
   switchFeatTab('create');
   renderEnvExample('');
-
-  if (authApi && typeof authApi.subscribe === 'function') {
-    authApi.subscribe((user) => {
-      if (!user) {
-        renderEnvExample('');
-        return;
-      }
-      try {
-        const raw = window.localStorage.getItem(`zeroix_gw_settings_${user.uid}`);
-        const parsed = raw ? JSON.parse(raw) : {};
-        renderEnvExample(parsed.botApiKey || '');
-      } catch {
-        renderEnvExample('');
-      }
-    });
-  }
 })();

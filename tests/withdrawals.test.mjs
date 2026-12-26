@@ -10,7 +10,8 @@ import worker, {
   normalizeJagoOrderToInvoice,
   validateSafeCallbackUrl,
   getWibDateParts,
-  buildWibAnalytics
+  buildWibAnalytics,
+  getRoleLimits
 } from '../cloudflare-worker/worker.js';
 
 const RTDB_ORIGIN = 'https://mock-rtdb.firebaseio.com';
@@ -186,8 +187,8 @@ function createRtdbSimulator() {
             pay_method: 'qris',
             status: 'pending',
             test: false,
-            created_at: '2026-12-17T10:00:00.000Z',
-            expires_at: '2026-12-17T10:15:00.000Z'
+            created_at: new Date(Date.now()).toISOString(),
+            expires_at: new Date(Date.now() + 15 * 60000).toISOString()
           }
         }, 201);
       }
@@ -719,7 +720,8 @@ test('8. POST /gateway/orders + webhook sanitizes RTDB key with . and # and reco
   assert.equal(earning.mode, 'live');
   assert.equal(sim.callbacks[0].event, 'invoice.paid');
 
-  // Verify GET /orders/:id also records merchant_live_earnings on PAID
+  // Verify GET /orders/:id also records merchant_live_earnings on PAID (for owned order)
+  sim.seed('qris_invoice_index/ORD_GET_2', { uid: 'merchant-1', invoiceKey: 'ORD_GET_2' });
   const getOrderRes = await worker.fetch(new Request('https://worker.example/gateway/orders/ORD.GET%232?mode=live', {
     method: 'GET',
     headers: { Authorization: 'Bearer merchant-token' }
@@ -920,6 +922,7 @@ test('13. Balance ledger counts lowercase paid status and zero baseAmount fallba
   assert.equal(ledger.summary.totalSandboxPaid, 50000);
   assert.equal(ledger.summary.availableBalance, 30000);
 
+  sim.seed('qris_invoice_index/jb_ord_get_1', { uid: 'merchant-1', invoiceKey: 'jb_ord_get_1' });
   sim.setHook(({ url, method }) => {
     if (method === 'PUT' && url.pathname.startsWith('/qris_invoices/merchant-1/')) {
       return new Response(JSON.stringify({ error: 'Permission denied' }), { status: 401 });
@@ -1732,4 +1735,219 @@ test('30. /gateway/public/comments validates input and /gateway/admin/comments/:
     headers: { Authorization: 'Bearer admin-token' }
   }), env, makeCtx());
   assert.equal(okDel.status, 200);
+});
+
+test('31. IDOR protection blocks cross-merchant order inspection, cancellation, simulation, and earning theft', async () => {
+  const env = makeEnv();
+
+  // Merchant 1 creates an order
+  const cRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 50000, reference_id: 'IDOR-VICTIM-1', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(cRes.status, 201);
+  const cJson = await cRes.json();
+  const victimGwId = cJson.invoice.gatewayOrderId;
+
+  // Attacker (merchant-2 / other-token) tries to GET victim's order to steal PAID earnings
+  const stealRes = await worker.fetch(new Request(`https://worker.example/gateway/orders/${encodeURIComponent(victimGwId)}?mode=live`, {
+    method: 'GET',
+    headers: { Authorization: 'Bearer other-token' }
+  }), env, makeCtx());
+  assert.equal(stealRes.status, 403);
+  assert.equal(sim.get('merchant_live_earnings/merchant-2'), undefined);
+
+  // Attacker tries to cancel victim's order
+  const cancelRes = await worker.fetch(new Request(`https://worker.example/gateway/orders/${encodeURIComponent(victimGwId)}/cancel`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer other-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(cancelRes.status, 403);
+
+  // Unowned/unknown order ID returns 404 (not credited)
+  const unknownRes = await worker.fetch(new Request('https://worker.example/gateway/orders/ORD_UNKNOWN_999?mode=live', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer other-token' }
+  }), env, makeCtx());
+  assert.equal(unknownRes.status, 404);
+});
+
+test('32. POST /gateway/orders prevents cross-tenant index hijacking and duplicate reference overwrite', async () => {
+  const env = makeEnv();
+
+  const res1 = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 25000, reference_id: 'SHARED-REF-01', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(res1.status, 201);
+
+  // Same merchant reusing same reference_id -> 409
+  const dupSelf = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 15000, reference_id: 'SHARED-REF-01', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(dupSelf.status, 409);
+
+  // Another merchant trying to hijack Merchant 1's checkout index -> 409
+  const hijackRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer other-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 1000, reference_id: 'SHARED-REF-01', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(hijackRes.status, 409);
+  assert.equal(sim.get('qris_invoice_index/SHARED-REF-01').uid, 'merchant-1');
+});
+
+test('33. Role-based limits are enforced server-side for member and premium while admin has no caps', async () => {
+  const env = makeEnv();
+  sim.seed('gateway_settings', {
+    regularFeeType: 'fixed',
+    regularFeeValue: 1000,
+    premiumFeeType: 'fixed',
+    premiumFeeValue: 0,
+    regularMaxPending: 2,
+    invoiceExpiryMinutes: 15,
+    minNominal: 5000
+  });
+
+  // Check getRoleLimits contract
+  assert.equal(getRoleLimits('member').maxInvoiceAmount, 2000000);
+  assert.equal(getRoleLimits('premium').maxInvoiceAmount, 9999901);
+  assert.equal(getRoleLimits('admin').maxPendingInvoices, null);
+  assert.equal(getRoleLimits('admin').maxDailyInvoices, null);
+
+  // Member below minNominal (5000) -> 400
+  const lowAmt = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 1000, reference_id: 'LIM-LOW-1', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(lowAmt.status, 400);
+
+  // Member above maxInvoiceAmount (2,000,000) -> 400
+  const highAmt = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 3000000, reference_id: 'LIM-HIGH-1', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(highAmt.status, 400);
+
+  // Member maxPendingInvoices (2) -> 3rd pending returns 429
+  for (let i = 1; i <= 2; i += 1) {
+    const r = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: 10000, reference_id: `LIM-P-${i}`, mode: 'live' })
+    }), env, makeCtx());
+    assert.equal(r.status, 201);
+  }
+  const thirdPending = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 10000, reference_id: 'LIM-P-3', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(thirdPending.status, 429);
+
+  // Member maxSavedEwallets (3)
+  for (let i = 1; i <= 3; i += 1) {
+    const dRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/destinations', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ewallet: 'DANA', accountNumber: `08123456780${i}`, accountName: `User ${i}` })
+    }), env, makeCtx());
+    assert.equal(dRes.status, 201);
+  }
+  const fourthDest = await worker.fetch(new Request('https://worker.example/gateway/withdrawals/destinations', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ewallet: 'GOPAY', accountNumber: '081234567809', accountName: 'User 4' })
+  }), env, makeCtx());
+  assert.equal(fourthDest.status, 400);
+
+  // Member withdrawal limits: maxWithdrawalAmount (2,000,000) and maxPendingWithdrawals (2)
+  sim.seed('merchant_live_earnings/merchant-1/BIG_LIVE', { id: 'BIG-LIVE', mode: 'live', baseAmount: 10000000 });
+  const overWd = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ewallet: 'DANA', accountNumber: '081234567890', accountName: 'Budi', amount: 3000000 })
+  }), env, makeCtx());
+  assert.equal(overWd.status, 400);
+
+  for (let i = 1; i <= 2; i += 1) {
+    const wRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ewallet: 'DANA', accountNumber: '081234567890', accountName: 'Budi', amount: 50000 })
+    }), env, makeCtx());
+    assert.equal(wRes.status, 201);
+  }
+  const thirdWd = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ewallet: 'DANA', accountNumber: '081234567890', accountName: 'Budi', amount: 50000 })
+  }), env, makeCtx());
+  assert.equal(thirdWd.status, 429);
+
+  // Upgrade merchant-2 to premium -> higher invoice nominal (5,000,000) allowed
+  const b64Key = Buffer.from('merchant2@example.com').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  sim.seed(`premium_users/${b64Key}`, { email: 'merchant2@example.com', expiresAt: Date.now() + 86400000 });
+  const premHigh = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer other-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 5000000, reference_id: 'PREM-HIGH-1', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(premHigh.status, 201);
+
+  // Admin has no limits even below minNominal (e.g. 500) and above member cap (9,000,000)
+  const admLow = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 500, reference_id: 'ADM-LOW-1', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(admLow.status, 201);
+});
+
+test('34. validateSafeCallbackUrl enforces HTTPS, standard port 443, and blocks raw/encoded IP literals', () => {
+  const rejected = [
+    'http://bot.example.com/webhook',
+    'https://bot.example.com:8443/webhook',
+    'https://93.184.216.34/webhook',
+    'https://2130706433/webhook',
+    'https://0x7f000001/webhook',
+    'https://[::1]/webhook'
+  ];
+  for (const url of rejected) {
+    assert.equal(validateSafeCallbackUrl(url).ok, false, `Expected reject for ${url}`);
+  }
+  assert.equal(validateSafeCallbackUrl('https://bot.example.com/webhook').ok, true);
+  assert.equal(validateSafeCallbackUrl('https://bot.example.com:443/webhook').ok, true);
+});
+
+test('35. POST /gateway/public/comments auto-prunes comments beyond 100 entries', async () => {
+  const env = makeEnv();
+  const baseTs = Date.now() - 200000;
+  for (let i = 0; i < 103; i += 1) {
+    sim.seed(`comments/CMT_OLD_${i}`, {
+      name: `User ${i}`,
+      rating: 5,
+      comment: `Komentar lama nomor ${i}`,
+      createdAt: baseTs + i * 1000
+    });
+  }
+
+  const postRes = await worker.fetch(new Request('https://worker.example/gateway/public/comments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: 'User Baru', rating: 5, comment: 'Komentar terbaru!' })
+  }), env, makeCtx());
+  assert.equal(postRes.status, 201);
+
+  const stored = sim.get('comments') || {};
+  assert.equal(Object.keys(stored).length, 100);
+  assert.equal(stored.CMT_OLD_0, undefined);
+  assert.equal(stored.CMT_OLD_3, undefined);
 });

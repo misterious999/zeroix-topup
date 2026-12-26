@@ -28,6 +28,7 @@
     premiumExpired: false,
     gatewaySettings: { ...DEFAULT_GATEWAY_SETTINGS },
     gatewaySettingsLoaded: false,
+    roleLimits: null,
     gatewayCaps: {
       gatewayMode: 'live',
       sandboxAvailable: false,
@@ -101,13 +102,61 @@
 
   function getWorkerUrl() {
     const fromGlobal = String(window.ZEROIX_WORKER_URL || '').trim();
-    if (fromGlobal) return fromGlobal.replace(/\/+$/, '');
-    try {
-      const fromStorage = String(window.localStorage.getItem('zeroix_worker_url') || '').trim();
-      return fromStorage.replace(/\/+$/, '');
-    } catch {
-      return '';
+    return fromGlobal ? fromGlobal.replace(/\/+$/, '') : '';
+  }
+
+  function getRoleLimits(role = state.role, settingsOverride = state.gatewaySettings) {
+    const s = normalizeGatewaySettings(settingsOverride || DEFAULT_GATEWAY_SETTINGS);
+    if (role === 'admin') {
+      return {
+        role: 'admin',
+        canSandbox: true,
+        maxPendingInvoices: null,
+        maxDailyInvoices: null,
+        minNominal: 100,
+        maxInvoiceAmount: 9999901,
+        maxSavedEwallets: null,
+        maxPendingWithdrawals: null,
+        maxWithdrawalAmount: 100000000
+      };
     }
+    if (role === 'premium') {
+      return {
+        role: 'premium',
+        canSandbox: true,
+        maxPendingInvoices: 50,
+        maxDailyInvoices: 300,
+        minNominal: s.minNominal,
+        maxInvoiceAmount: 9999901,
+        maxSavedEwallets: 10,
+        maxPendingWithdrawals: 10,
+        maxWithdrawalAmount: 50000000
+      };
+    }
+    if (role === 'member') {
+      return {
+        role: 'member',
+        canSandbox: false,
+        maxPendingInvoices: s.regularMaxPending > 0 ? s.regularMaxPending : 5,
+        maxDailyInvoices: 20,
+        minNominal: s.minNominal,
+        maxInvoiceAmount: 2000000,
+        maxSavedEwallets: 3,
+        maxPendingWithdrawals: 2,
+        maxWithdrawalAmount: 2000000
+      };
+    }
+    return {
+      role: 'guest',
+      canSandbox: false,
+      maxPendingInvoices: 0,
+      maxDailyInvoices: 0,
+      minNominal: s.minNominal,
+      maxInvoiceAmount: 0,
+      maxSavedEwallets: 0,
+      maxPendingWithdrawals: 0,
+      maxWithdrawalAmount: 0
+    };
   }
 
   function formatRemainingCountdown(expiresAt) {
@@ -200,8 +249,11 @@
       state.gatewaySettingsLoaded = true;
     }
     const r = String(data.role || 'member');
-    if (r === 'admin' || r === 'premium' || r === 'member') return r;
-    return 'member';
+    const resolvedRole = (r === 'admin' || r === 'premium' || r === 'member') ? r : 'member';
+    state.roleLimits = (data.limits && typeof data.limits === 'object')
+      ? data.limits
+      : getRoleLimits(resolvedRole, state.gatewaySettings);
+    return resolvedRole;
   }
 
   async function syncAuthSession(user, { forceRefresh = false, method = 'POST' } = {}) {
@@ -1311,6 +1363,11 @@
       return cfg;
     },
     getWorkerUrl,
+    getRoleLimits: (roleOverride) => (
+      !roleOverride && state.roleLimits
+        ? { ...state.roleLimits }
+        : getRoleLimits(roleOverride || state.role, state.gatewaySettings)
+    ),
     getGatewayCapabilities: () => ({ ...state.gatewayCaps }),
     getGatewaySettings: () => ({ ...state.gatewaySettings }),
     defaultGatewaySettings: DEFAULT_GATEWAY_SETTINGS,
