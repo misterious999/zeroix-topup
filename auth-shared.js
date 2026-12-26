@@ -730,25 +730,45 @@
     return 'INFO';
   }
 
-  function alignHeaderPopover(wrapEl, anchorBtn, popoverEl) {
-    if (!wrapEl || !anchorBtn || !popoverEl || popoverEl.hidden) return;
+  function alignHeaderPopover(_wrapEl, anchorBtn, popoverEl) {
+    if (!anchorBtn || !popoverEl || popoverEl.hidden) return;
     const positionNow = () => {
       if (popoverEl.hidden) return;
       const vw = document.documentElement.clientWidth || window.innerWidth || 360;
-      const wrapRect = wrapEl.getBoundingClientRect();
       const btnRect = anchorBtn.getBoundingClientRect();
-      const popWidth = popoverEl.offsetWidth || Math.min(350, vw - 24);
+      const maxWidth = popoverEl.id === 'zx-site-status-popover' ? 300 : 350;
+      const popWidth = Math.min(maxWidth, Math.max(220, vw - 24));
       const btnCenter = btnRect.left + btnRect.width / 2;
       const idealLeft = btnCenter - popWidth / 2;
-      const clampedLeft = Math.max(12, Math.min(vw - popWidth - 12, idealLeft));
-      const relLeft = Math.round(clampedLeft - wrapRect.left);
+      const clampedLeft = Math.round(Math.max(12, Math.min(vw - popWidth - 12, idealLeft)));
+      const topPx = Math.round(btnRect.bottom + 10);
       const arrowX = Math.max(18, Math.min(popWidth - 18, Math.round(btnCenter - clampedLeft)));
-      popoverEl.style.left = `${relLeft}px`;
+      popoverEl.style.position = 'fixed';
+      popoverEl.style.top = `${topPx}px`;
+      popoverEl.style.left = `${clampedLeft}px`;
       popoverEl.style.right = 'auto';
+      popoverEl.style.width = `${popWidth}px`;
       popoverEl.style.setProperty('--zx-arrow-left', `${arrowX}px`);
     };
     positionNow();
     window.requestAnimationFrame(positionNow);
+  }
+
+  function realignOpenHeaderPopovers() {
+    if (state.broadcastsOpen) {
+      alignHeaderPopover(
+        document.getElementById('zx-notif-wrap'),
+        document.getElementById('header-notif-btn'),
+        document.getElementById('zx-notif-popover')
+      );
+    }
+    if (state.siteStatusOpen) {
+      alignHeaderPopover(
+        document.getElementById('zx-site-status-wrap'),
+        document.getElementById('zx-site-status-btn'),
+        document.getElementById('zx-site-status-popover')
+      );
+    }
   }
 
   function ensureHeaderNotifControls() {
@@ -2195,22 +2215,8 @@
     mountModal();
   }
 
-  window.addEventListener('resize', () => {
-    if (state.broadcastsOpen) {
-      alignHeaderPopover(
-        document.getElementById('zx-notif-wrap'),
-        document.getElementById('header-notif-btn'),
-        document.getElementById('zx-notif-popover')
-      );
-    }
-    if (state.siteStatusOpen) {
-      alignHeaderPopover(
-        document.getElementById('zx-site-status-wrap'),
-        document.getElementById('zx-site-status-btn'),
-        document.getElementById('zx-site-status-popover')
-      );
-    }
-  });
+  window.addEventListener('resize', realignOpenHeaderPopovers);
+  window.addEventListener('scroll', realignOpenHeaderPopovers, { passive: true });
 
   initSharedNavigation();
   initThemedSelects();

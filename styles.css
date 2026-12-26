@@ -3301,18 +3301,18 @@ input:disabled {
 }
 
 .zx-notif-popover {
-  position: absolute;
-  top: calc(100% + 9px);
-  right: 0;
+  position: fixed;
+  top: 68px;
+  right: 12px;
   width: min(350px, calc(100vw - 24px));
-  max-height: 440px;
+  max-height: calc(100dvh - 120px);
   display: flex;
   flex-direction: column;
   background: #FFFFFF;
   border: 2.5px solid var(--ink-primary);
   border-radius: 18px;
   box-shadow: 0 8px 0 var(--ink-primary), 0 16px 30px rgba(22, 18, 59, 0.22);
-  z-index: 120;
+  z-index: 125;
   overflow: visible;
 }
 
@@ -3559,16 +3559,6 @@ input:disabled {
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-}
-
-@media (max-width: 639px) {
-  .zx-notif-popover {
-    position: fixed;
-    top: 72px;
-    left: 12px;
-    right: 12px;
-    width: auto;
-  }
 }
 
 /* Public Payment Checkout Page (pay.html) */
@@ -4159,10 +4149,10 @@ body.is-hero-entered .hero-cube-area {
 }
 
 .zx-status-popover {
-  position: absolute;
-  top: calc(100% + 9px);
-  right: 0;
-  z-index: 115;
+  position: fixed;
+  top: 68px;
+  right: 12px;
+  z-index: 125;
   width: min(300px, calc(100vw - 24px));
   padding: 14px;
   background: var(--bg-surface);
