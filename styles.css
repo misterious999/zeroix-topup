@@ -3302,18 +3302,49 @@ input:disabled {
 
 .zx-notif-popover {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 9px);
   right: 0;
-  width: min(380px, calc(100vw - 24px));
-  max-height: 460px;
+  width: min(350px, calc(100vw - 24px));
+  max-height: 440px;
   display: flex;
   flex-direction: column;
   background: #FFFFFF;
   border: 2.5px solid var(--ink-primary);
   border-radius: 18px;
-  box-shadow: 0 10px 0 var(--ink-primary), 0 18px 34px rgba(22, 18, 59, 0.22);
+  box-shadow: 0 8px 0 var(--ink-primary), 0 16px 30px rgba(22, 18, 59, 0.22);
   z-index: 120;
-  overflow: hidden;
+  overflow: visible;
+}
+
+.zx-notif-popover::before,
+.zx-status-popover::before {
+  content: '';
+  position: absolute;
+  top: -10px;
+  left: var(--zx-arrow-left, calc(100% - 22px));
+  transform: translateX(-50%);
+  border-width: 0 9px 10px 9px;
+  border-style: solid;
+  border-color: transparent transparent var(--ink-primary) transparent;
+}
+
+.zx-notif-popover::after,
+.zx-status-popover::after {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: var(--zx-arrow-left, calc(100% - 22px));
+  transform: translateX(-50%);
+  border-width: 0 7px 8px 7px;
+  border-style: solid;
+}
+
+.zx-notif-popover::after {
+  border-color: transparent transparent #F7F5FF transparent;
+}
+
+.zx-status-popover::after {
+  border-color: transparent transparent var(--bg-surface) transparent;
 }
 
 .zx-notif-popover[hidden] {
@@ -3327,6 +3358,7 @@ input:disabled {
   gap: 10px;
   padding: 12px 14px;
   border-bottom: 2px solid var(--ink-primary);
+  border-radius: 15px 15px 0 0;
   background: #F7F5FF;
 }
 
@@ -3370,7 +3402,9 @@ input:disabled {
   padding: 10px;
   display: grid;
   gap: 8px;
+  max-height: 360px;
   overflow-y: auto;
+  border-radius: 0 0 15px 15px;
 }
 
 .zx-notif-item {
@@ -4126,10 +4160,10 @@ body.is-hero-entered .hero-cube-area {
 
 .zx-status-popover {
   position: absolute;
-  top: calc(100% + 10px);
+  top: calc(100% + 9px);
   right: 0;
-  z-index: 95;
-  width: min(300px, calc(100vw - 28px));
+  z-index: 115;
+  width: min(300px, calc(100vw - 24px));
   padding: 14px;
   background: var(--bg-surface);
   border: var(--border-ink);
@@ -4247,20 +4281,6 @@ body.is-hero-entered .hero-cube-area {
 
   .header-actions:not(:has(.zx-status-wrap)):not(:has(.mobile-menu-btn)) {
     justify-content: center;
-  }
-
-  .zx-status-wrap,
-  .zx-notif-wrap {
-    position: static;
-  }
-
-  .zx-status-popover,
-  .zx-notif-popover {
-    left: 12px;
-    right: 12px;
-    top: calc(100% + 6px);
-    width: auto;
-    max-width: none;
   }
 
   .zx-status-box,
@@ -4736,6 +4756,24 @@ html[data-theme="dark"] .step-card:hover,
 html[data-theme="dark"] .step-card.is-active,
 html[data-theme="dark"] .zx-tos-item,
 html[data-theme="dark"] .zx-cb-log-item,
+html[data-theme="dark"] .zx-notif-popover {
+  background-color: #212437;
+  box-shadow: 0 6px 0 #090A14, 0 14px 28px rgba(5, 6, 14, 0.45);
+}
+
+html[data-theme="dark"] .zx-notif-popover::before,
+html[data-theme="dark"] .zx-status-popover::before {
+  border-color: transparent transparent #353854 transparent;
+}
+
+html[data-theme="dark"] .zx-notif-popover::after {
+  border-color: transparent transparent #171928 transparent;
+}
+
+html[data-theme="dark"] .zx-status-popover::after {
+  border-color: transparent transparent #212437 transparent;
+}
+
 html[data-theme="dark"] .zx-notif-head,
 html[data-theme="dark"] .zx-notif-item,
 html[data-theme="dark"] .zx-notif-item.is-unread,

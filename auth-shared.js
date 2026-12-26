@@ -730,6 +730,27 @@
     return 'INFO';
   }
 
+  function alignHeaderPopover(wrapEl, anchorBtn, popoverEl) {
+    if (!wrapEl || !anchorBtn || !popoverEl || popoverEl.hidden) return;
+    const positionNow = () => {
+      if (popoverEl.hidden) return;
+      const vw = document.documentElement.clientWidth || window.innerWidth || 360;
+      const wrapRect = wrapEl.getBoundingClientRect();
+      const btnRect = anchorBtn.getBoundingClientRect();
+      const popWidth = popoverEl.offsetWidth || Math.min(350, vw - 24);
+      const btnCenter = btnRect.left + btnRect.width / 2;
+      const idealLeft = btnCenter - popWidth / 2;
+      const clampedLeft = Math.max(12, Math.min(vw - popWidth - 12, idealLeft));
+      const relLeft = Math.round(clampedLeft - wrapRect.left);
+      const arrowX = Math.max(18, Math.min(popWidth - 18, Math.round(btnCenter - clampedLeft)));
+      popoverEl.style.left = `${relLeft}px`;
+      popoverEl.style.right = 'auto';
+      popoverEl.style.setProperty('--zx-arrow-left', `${arrowX}px`);
+    };
+    positionNow();
+    window.requestAnimationFrame(positionNow);
+  }
+
   function ensureHeaderNotifControls() {
     const headerActions = document.querySelector('.header-actions');
     if (!headerActions) return null;
@@ -769,6 +790,10 @@
 
       btn.addEventListener('click', (event) => {
         event.stopPropagation();
+        if (!state.broadcastsOpen && state.siteStatusOpen) {
+          state.siteStatusOpen = false;
+          renderSiteStatusUI();
+        }
         state.broadcastsOpen = !state.broadcastsOpen;
         renderBroadcastUI();
       });
@@ -928,6 +953,7 @@
             });
             popover.appendChild(list);
           }
+          alignHeaderPopover(wrap, btn, popover);
         }
       }
     }
@@ -1577,6 +1603,10 @@
 
       btn.addEventListener('click', (event) => {
         event.stopPropagation();
+        if (!state.siteStatusOpen && state.broadcastsOpen) {
+          state.broadcastsOpen = false;
+          renderBroadcastUI();
+        }
         state.siteStatusOpen = !state.siteStatusOpen;
         renderSiteStatusUI();
       });
@@ -1678,6 +1708,7 @@
 
           foot.append(timeEl, recheckBtn);
           popover.append(head, descEl, foot);
+          alignHeaderPopover(wrap, btn, popover);
         }
       }
     }
@@ -2163,6 +2194,23 @@
 
     mountModal();
   }
+
+  window.addEventListener('resize', () => {
+    if (state.broadcastsOpen) {
+      alignHeaderPopover(
+        document.getElementById('zx-notif-wrap'),
+        document.getElementById('header-notif-btn'),
+        document.getElementById('zx-notif-popover')
+      );
+    }
+    if (state.siteStatusOpen) {
+      alignHeaderPopover(
+        document.getElementById('zx-site-status-wrap'),
+        document.getElementById('zx-site-status-btn'),
+        document.getElementById('zx-site-status-popover')
+      );
+    }
+  });
 
   initSharedNavigation();
   initThemedSelects();
