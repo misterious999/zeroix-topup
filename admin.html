@@ -161,6 +161,39 @@
             </div>
           </section>
 
+          <section class="surface-card" style="margin-bottom:24px;" aria-label="Kontrol Status Website dan Mode Maintenance">
+            <div class="history-header" style="margin-bottom:12px;">
+              <div>
+                <h2 class="review-card-heading" style="margin-bottom:4px;">Status Website &amp; Mode Maintenance</h2>
+                <p class="promo-hint" style="margin:0;">
+                  Status <strong>Terhubung</strong> &amp; <strong>Terputus</strong> dideteksi otomatis oleh sistem. Gunakan tombol di bawah untuk mengaktifkan atau menonaktifkan tanda <strong>Maintenance</strong> di seluruh halaman website.
+                </p>
+              </div>
+              <span id="adm-maint-badge" class="zx-status-box is-connected" style="cursor:default;">
+                <span class="zx-status-dot" aria-hidden="true"></span>
+                <span id="adm-maint-badge-text">Normal (Terhubung)</span>
+              </span>
+            </div>
+
+            <div class="field-group" style="margin-bottom:12px;">
+              <label for="adm-maint-msg" class="field-label">Pesan Info Maintenance (Opsional, maks 200 karakter)</label>
+              <input
+                type="text"
+                id="adm-maint-msg"
+                class="text-input"
+                maxlength="200"
+                placeholder="Contoh: Sedang pemeliharaan server &amp; QRIS pukul 21.00–21.30 WIB."
+              >
+            </div>
+
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
+              <button type="button" id="adm-maint-on-btn" class="btn btn-secondary" style="background:#FFF4C8;">Aktifkan Maintenance</button>
+              <button type="button" id="adm-maint-off-btn" class="btn btn-primary" style="background:#D7F9EE;color:#16123B;">Nonaktifkan (Terhubung)</button>
+            </div>
+
+            <div id="adm-maint-feedback" class="form-feedback" role="status" aria-live="polite" hidden style="margin-top:12px;"></div>
+          </section>
+
           <div class="admin-grid">
             <form id="add-premium-form" class="surface-card admin-form-card" novalidate>
               <h2 class="review-card-heading">Tambah Akun Premium</h2>

@@ -1162,6 +1162,66 @@ async function handleAdminSettings(request, env, corsHeaders) {
   return jsonResponse({ ok: false, error: 'Metode tidak diizinkan.' }, 405, corsHeaders);
 }
 
+async function getMaintenanceState(env) {
+  const res = await rtdbRequest(env, 'system_status/maintenance', { requireAdminAuth: true }).catch(() => null);
+  const raw = (res && res.ok && res.data && typeof res.data === 'object') ? res.data : {};
+  return {
+    enabled: Boolean(raw.enabled),
+    message: String(raw.message || '').trim().slice(0, 200),
+    updatedAt: Number(raw.updatedAt || 0) || null
+  };
+}
+
+async function handleAdminMaintenance(request, env, corsHeaders) {
+  const googleCaller = await verifyAdminCaller(request, env);
+  if (request.method === 'GET') {
+    const maintenance = await getMaintenanceState(env);
+    return jsonResponse({ ok: true, maintenance }, 200, corsHeaders);
+  }
+  if (request.method === 'PUT' || request.method === 'POST') {
+    const body = await readJsonObject(request);
+    if (typeof body.enabled !== 'boolean') {
+      return jsonResponse({ ok: false, error: 'Parameter enabled harus bernilai boolean (true/false).' }, 400, corsHeaders);
+    }
+    const enabled = body.enabled;
+    const message = String(body.message || '').replace(/\s+/g, ' ').trim().slice(0, 200);
+    const now = Date.now();
+    const record = {
+      enabled,
+      message,
+      updatedAt: now,
+      updatedBy: googleCaller.email
+    };
+    const saveRes = await rtdbRequest(env, 'system_status/maintenance', {
+      method: 'PUT',
+      body: record,
+      requireAdminAuth: true
+    });
+    if (!saveRes.ok) {
+      return jsonResponse({
+        ok: false,
+        error: `Gagal menyimpan status maintenance${formatRtdbErrorDetail(saveRes)}.`
+      }, 502, corsHeaders);
+    }
+    await recordAdminAuditLog(
+      env,
+      googleCaller.email,
+      enabled ? 'maintenance.enable' : 'maintenance.disable',
+      'system_status/maintenance',
+      message || (enabled ? 'Mode maintenance diaktifkan' : 'Mode maintenance dinonaktifkan')
+    );
+    return jsonResponse({
+      ok: true,
+      maintenance: {
+        enabled: record.enabled,
+        message: record.message,
+        updatedAt: record.updatedAt
+      }
+    }, 200, corsHeaders);
+  }
+  return jsonResponse({ ok: false, error: 'Metode tidak diizinkan.' }, 405, corsHeaders);
+}
+
 async function handlePublicComments(request, env, corsHeaders) {
   if (request.method === 'GET') {
     const res = await rtdbRequest(env, 'comments', { requireAdminAuth: true });
@@ -3007,10 +3067,13 @@ export default {
       // 1. Health Check
       if (request.method === 'GET' && (pathname === '/' || pathname === '/health')) {
         const fb = getFirebasePublicConfig(env);
+        const maintenance = await getMaintenanceState(env);
         return jsonResponse({
           ok: true,
           service: 'Zeroix Gateway Cloudflare Worker',
+          securityVersion: '2026-12-26-r3',
           jagobayarMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
+          maintenance,
           configured: {
             firebaseConfig: hasCompleteFirebaseConfig(fb),
             rtdbAdminAuth: Boolean(getServiceAccountCredentials(env) || env.FIREBASE_RTDB_SECRET),
@@ -3032,9 +3095,11 @@ export default {
             error: 'Konfigurasi Firebase belum disetel di Environment Variables Cloudflare Worker.'
           }, 503, corsHeaders);
         }
+        const maintenance = await getMaintenanceState(env);
         return jsonResponse({
           ok: true,
           firebase: fb,
+          maintenance,
           gateway: {
             gatewayMode: String(env.JAGOBAYAR_MODE || 'live').toLowerCase() === 'test' ? 'test' : 'live',
             sandboxAvailable: Boolean(env.JAGOBAYAR_KEY_TEST),
@@ -3406,6 +3471,11 @@ export default {
             }, googleCaller.idToken);
             return jsonResponse({ ok: true, revoked: true }, 200, corsHeaders);
           }
+        }
+
+        // Administrator Utama: kontrol mode maintenance website
+        if (subPath === '/admin/maintenance') {
+          return await handleAdminMaintenance(request, env, corsHeaders);
         }
 
         // Administrator Utama: manajemen akun Premium

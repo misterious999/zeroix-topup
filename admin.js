@@ -84,6 +84,12 @@
   const admKpiTxSub = document.getElementById('adm-kpi-tx-sub');
   const admKpiWdPending = document.getElementById('adm-kpi-wd-pending');
   const admKpiTgSub = document.getElementById('adm-kpi-tg-sub');
+  const admMaintBadge = document.getElementById('adm-maint-badge');
+  const admMaintBadgeText = document.getElementById('adm-maint-badge-text');
+  const admMaintMsgInput = document.getElementById('adm-maint-msg');
+  const admMaintOnBtn = document.getElementById('adm-maint-on-btn');
+  const admMaintOffBtn = document.getElementById('adm-maint-off-btn');
+  const admMaintFeedback = document.getElementById('adm-maint-feedback');
   const adminMembersCountPill = document.getElementById('admin-members-count-pill');
   const refreshAdminMembersBtn = document.getElementById('refresh-admin-members-btn');
   const adminMemberSearch = document.getElementById('admin-member-search');
@@ -133,6 +139,7 @@
   let wdFilter = 'all';
   let isMutating = false;
   let isBroadcastMutating = false;
+  let isMaintMutating = false;
   let pendingDeleteKey = '';
   let pendingDeleteBroadcastId = '';
   let pendingWdAction = null;
@@ -1682,6 +1689,99 @@
     });
   }
 
+  /* Kontrol Mode Maintenance Website (Khusus sayasukaduid@gmail.com) */
+  function renderAdminMaintenanceUI(maint) {
+    const enabled = Boolean(maint?.enabled);
+    if (admMaintBadge && admMaintBadgeText) {
+      admMaintBadge.className = `zx-status-box ${enabled ? 'is-maintenance' : 'is-connected'}`;
+      admMaintBadgeText.textContent = enabled ? 'Maintenance Aktif' : 'Normal (Terhubung)';
+    }
+    if (admMaintMsgInput && maint && typeof maint.message === 'string') {
+      admMaintMsgInput.value = maint.message;
+    }
+    if (admMaintOnBtn) admMaintOnBtn.disabled = isMaintMutating || enabled;
+    if (admMaintOffBtn) admMaintOffBtn.disabled = isMaintMutating || !enabled;
+  }
+
+  function showAdminMaintFeedback(message, type) {
+    if (!admMaintFeedback) return;
+    admMaintFeedback.textContent = message;
+    admMaintFeedback.className = `form-feedback ${type === 'error' ? 'is-error' : 'is-success'}`;
+    admMaintFeedback.hidden = false;
+  }
+
+  async function loadAdminMaintenance() {
+    if (!currentAdminUser || !admMaintBadge) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) return;
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const res = await fetch(`${workerUrl}/gateway/admin/maintenance`, {
+        headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data?.ok && data.maintenance) {
+        renderAdminMaintenanceUI(data.maintenance);
+      }
+    } catch {
+      // Abaikan jika gagal memuat awal
+    }
+  }
+
+  async function updateAdminMaintenance(enabled) {
+    if (!currentAdminUser || isMaintMutating) return;
+    const workerUrl = authApi.getWorkerUrl ? authApi.getWorkerUrl() : '';
+    if (!workerUrl) {
+      showAdminMaintFeedback('URL Cloudflare Worker belum dikonfigurasi.', 'error');
+      return;
+    }
+    if (admMaintFeedback) admMaintFeedback.hidden = true;
+    isMaintMutating = true;
+    if (admMaintOnBtn) admMaintOnBtn.disabled = true;
+    if (admMaintOffBtn) admMaintOffBtn.disabled = true;
+
+    try {
+      const token = await currentAdminUser.getIdToken();
+      const message = String(admMaintMsgInput?.value || '').trim().slice(0, 200);
+      const res = await fetch(`${workerUrl}/gateway/admin/maintenance`, {
+        method: 'PUT',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({ enabled: Boolean(enabled), message })
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        throw new Error(data?.error || `Gagal memperbarui status maintenance (HTTP ${res.status})`);
+      }
+      renderAdminMaintenanceUI(data.maintenance);
+      showAdminMaintFeedback(
+        enabled
+          ? 'Mode Maintenance berhasil DIAKTIFKAN di seluruh halaman website.'
+          : 'Mode Maintenance DINONAKTIFKAN. Status website kembali normal.',
+        'success'
+      );
+      if (typeof authApi.refreshSiteStatus === 'function') {
+        authApi.refreshSiteStatus().catch(() => {});
+      }
+      loadAdminAuditLogs();
+    } catch (err) {
+      showAdminMaintFeedback(err?.message || 'Gagal memperbarui mode maintenance.', 'error');
+    } finally {
+      isMaintMutating = false;
+      loadAdminMaintenance();
+    }
+  }
+
+  if (admMaintOnBtn) {
+    admMaintOnBtn.addEventListener('click', () => updateAdminMaintenance(true));
+  }
+  if (admMaintOffBtn) {
+    admMaintOffBtn.addEventListener('click', () => updateAdminMaintenance(false));
+  }
+
   authApi.subscribe((user, resolved, role) => {
     if (!resolved) {
       if (adminGate) adminGate.hidden = false;
@@ -1736,6 +1836,7 @@
       }, 1000);
     }
     if (firstUnlock) {
+      loadAdminMaintenance();
       loadAdminOverview();
       loadPremiumAccounts();
       loadAdminBroadcasts();

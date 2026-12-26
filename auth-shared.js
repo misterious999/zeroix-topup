@@ -45,7 +45,12 @@
     broadcasts: [],
     broadcastUid: '',
     broadcastsOpen: false,
-    broadcastPollTimer: null
+    broadcastPollTimer: null,
+    siteStatus: 'checking', // 'checking' | 'connected' | 'disconnected' | 'maintenance'
+    maintenance: { enabled: false, message: '', updatedAt: null },
+    lastHealthCheckAt: null,
+    siteStatusOpen: false,
+    siteStatusTimer: null
   };
 
   function clampNum(val, min, max, fallback) {
@@ -380,11 +385,17 @@
       if (data.gateway && typeof data.gateway === 'object') {
         state.gatewayCaps = { ...state.gatewayCaps, ...data.gateway };
       }
+      if (data.maintenance && typeof data.maintenance === 'object') {
+        applyMaintenanceState(data.maintenance, true);
+      } else {
+        applyMaintenanceState(state.maintenance, true);
+      }
       state.configError = '';
       state.configLoaded = true;
       return hasValidAuthConfig();
     } catch {
       state.configError = 'worker-unreachable';
+      applyMaintenanceState(state.maintenance, false);
       return false;
     } finally {
       if (timeoutId !== null) window.clearTimeout(timeoutId);
@@ -1348,8 +1359,297 @@
     });
   }
 
+  function applyMaintenanceState(maintObj, serverReachable) {
+    if (maintObj && typeof maintObj === 'object') {
+      state.maintenance = {
+        enabled: Boolean(maintObj.enabled),
+        message: String(maintObj.message || '').trim(),
+        updatedAt: maintObj.updatedAt ? Number(maintObj.updatedAt) : null
+      };
+    }
+    state.lastHealthCheckAt = Date.now();
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      state.siteStatus = 'disconnected';
+    } else if (!serverReachable) {
+      state.siteStatus = 'disconnected';
+    } else if (state.maintenance.enabled) {
+      state.siteStatus = 'maintenance';
+    } else {
+      state.siteStatus = 'connected';
+    }
+    renderSiteStatusUI();
+  }
+
+  function getSiteStatusMeta() {
+    if (state.siteStatus === 'maintenance') {
+      return {
+        cls: 'is-maintenance',
+        label: 'Maintenance',
+        title: 'Mode Maintenance Aktif',
+        desc: state.maintenance.message || 'Sistem sedang dalam pemeliharaan oleh Administrator. Beberapa layanan mungkin sementara terbatas.'
+      };
+    }
+    if (state.siteStatus === 'disconnected') {
+      return {
+        cls: 'is-disconnected',
+        label: 'Terputus',
+        title: 'Koneksi Terputus',
+        desc: 'Tidak dapat terhubung ke server Zeroix Gateway atau perangkat Anda sedang offline.'
+      };
+    }
+    if (state.siteStatus === 'connected') {
+      return {
+        cls: 'is-connected',
+        label: 'Terhubung',
+        title: 'Website Terhubung',
+        desc: 'Seluruh layanan Zeroix Gateway (Login, QRIS, API, dan Database) terhubung dan berjalan normal.'
+      };
+    }
+    return {
+      cls: 'is-checking',
+      label: 'Memeriksa...',
+      title: 'Memeriksa Koneksi',
+      desc: 'Sedang mengecek status koneksi server Zeroix Gateway...'
+    };
+  }
+
+  function ensureHeaderStatusControls() {
+    const headerActions = document.querySelector('.header-actions');
+    if (!headerActions) return null;
+
+    let wrap = document.getElementById('zx-site-status-wrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'zx-site-status-wrap';
+      wrap.className = 'zx-status-wrap';
+
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.id = 'zx-site-status-btn';
+      btn.className = 'zx-status-box is-checking';
+      btn.setAttribute('aria-label', 'Status koneksi website');
+      btn.setAttribute('aria-expanded', 'false');
+      btn.setAttribute('aria-controls', 'zx-site-status-popover');
+
+      const dot = document.createElement('span');
+      dot.className = 'zx-status-dot';
+      dot.setAttribute('aria-hidden', 'true');
+
+      const text = document.createElement('span');
+      text.id = 'zx-site-status-label';
+      text.textContent = 'Memeriksa...';
+
+      btn.append(dot, text);
+
+      const popover = document.createElement('div');
+      popover.id = 'zx-site-status-popover';
+      popover.className = 'zx-status-popover';
+      popover.setAttribute('role', 'dialog');
+      popover.setAttribute('aria-label', 'Info Status Website');
+      popover.hidden = true;
+
+      btn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        state.siteStatusOpen = !state.siteStatusOpen;
+        renderSiteStatusUI();
+      });
+
+      wrap.append(btn, popover);
+
+      const notifWrap = document.getElementById('zx-notif-wrap');
+      const authLink = document.getElementById('header-auth-link');
+      if (notifWrap && notifWrap.parentElement === headerActions) {
+        headerActions.insertBefore(wrap, notifWrap);
+      } else if (authLink && authLink.parentElement === headerActions) {
+        headerActions.insertBefore(wrap, authLink);
+      } else {
+        headerActions.prepend(wrap);
+      }
+
+      document.addEventListener('click', (event) => {
+        if (state.siteStatusOpen && !event.target.closest('#zx-site-status-wrap')) {
+          state.siteStatusOpen = false;
+          renderSiteStatusUI();
+        }
+      });
+
+      document.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape' && state.siteStatusOpen) {
+          state.siteStatusOpen = false;
+          renderSiteStatusUI();
+        }
+      });
+    }
+
+    return wrap;
+  }
+
+  function renderSiteStatusUI() {
+    const wrap = ensureHeaderStatusControls();
+    const meta = getSiteStatusMeta();
+
+    if (wrap) {
+      const btn = document.getElementById('zx-site-status-btn');
+      const label = document.getElementById('zx-site-status-label');
+      const popover = document.getElementById('zx-site-status-popover');
+
+      if (btn) {
+        btn.className = `zx-status-box ${meta.cls}`;
+        btn.setAttribute('aria-expanded', String(Boolean(state.siteStatusOpen)));
+      }
+      if (label) {
+        label.textContent = meta.label;
+      }
+      if (popover) {
+        popover.hidden = !state.siteStatusOpen;
+        if (state.siteStatusOpen) {
+          popover.replaceChildren();
+
+          const head = document.createElement('div');
+          head.className = 'zx-status-pop-head';
+
+          const titleEl = document.createElement('p');
+          titleEl.className = 'zx-status-pop-title';
+          titleEl.textContent = meta.title;
+
+          const closeBtn = document.createElement('button');
+          closeBtn.type = 'button';
+          closeBtn.className = 'zx-notif-close';
+          closeBtn.setAttribute('aria-label', 'Tutup info status');
+          closeBtn.textContent = '✕';
+          closeBtn.addEventListener('click', () => {
+            state.siteStatusOpen = false;
+            renderSiteStatusUI();
+          });
+
+          head.append(titleEl, closeBtn);
+
+          const descEl = document.createElement('p');
+          descEl.className = 'zx-status-pop-desc';
+          descEl.textContent = meta.desc;
+
+          const foot = document.createElement('div');
+          foot.className = 'zx-status-pop-foot';
+
+          const timeEl = document.createElement('span');
+          timeEl.textContent = state.lastHealthCheckAt
+            ? `Dicek ${new Date(state.lastHealthCheckAt).toLocaleTimeString('id-ID', { timeZone: 'Asia/Jakarta', hour: '2-digit', minute: '2-digit', second: '2-digit' })} WIB`
+            : 'Belum dicek';
+
+          const recheckBtn = document.createElement('button');
+          recheckBtn.type = 'button';
+          recheckBtn.className = 'btn-mini';
+          recheckBtn.textContent = 'Cek Ulang';
+          recheckBtn.addEventListener('click', () => {
+            recheckBtn.disabled = true;
+            recheckBtn.textContent = 'Mengecek...';
+            checkSiteStatus().finally(() => {
+              recheckBtn.disabled = false;
+              recheckBtn.textContent = 'Cek Ulang';
+            });
+          });
+
+          foot.append(timeEl, recheckBtn);
+          popover.append(head, descEl, foot);
+        }
+      }
+    }
+
+    const isLoginPage = /\/login(\.html)?$/.test(window.location.pathname);
+    const existingBanner = document.getElementById('zx-maintenance-banner');
+    if (isLoginPage || state.siteStatus !== 'maintenance') {
+      if (existingBanner) existingBanner.remove();
+      return;
+    }
+
+    const headerEl = document.querySelector('.site-header');
+    let banner = existingBanner;
+    if (!banner && headerEl && headerEl.parentElement) {
+      banner = document.createElement('section');
+      banner.id = 'zx-maintenance-banner';
+      banner.className = 'zx-maint-banner';
+      banner.setAttribute('aria-label', 'Informasi Maintenance');
+      headerEl.insertAdjacentElement('afterend', banner);
+    }
+    if (!banner) return;
+
+    banner.replaceChildren();
+    const inner = document.createElement('div');
+    inner.className = 'container zx-maint-banner-inner';
+
+    const txt = document.createElement('p');
+    txt.className = 'zx-maint-banner-text';
+    txt.textContent = `MODE MAINTENANCE: ${meta.desc}`;
+
+    const badge = document.createElement('span');
+    badge.className = 'zx-bc-level-pill is-warning';
+    badge.textContent = 'MAINTENANCE';
+
+    inner.append(txt, badge);
+    banner.appendChild(inner);
+  }
+
+  async function checkSiteStatus() {
+    if (window.location.protocol === 'file:') {
+      applyMaintenanceState(state.maintenance, false);
+      return state.siteStatus;
+    }
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      applyMaintenanceState(state.maintenance, false);
+      return state.siteStatus;
+    }
+    const workerUrl = getWorkerUrl();
+    if (!workerUrl) {
+      applyMaintenanceState(state.maintenance, false);
+      return state.siteStatus;
+    }
+
+    const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+    const timeoutId = controller ? window.setTimeout(() => controller.abort(), 5000) : null;
+    try {
+      const res = await fetch(`${workerUrl}/health`, {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' },
+        ...(controller ? { signal: controller.signal } : {})
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) {
+        applyMaintenanceState(state.maintenance, false);
+        return state.siteStatus;
+      }
+      applyMaintenanceState(data.maintenance || { enabled: false, message: '' }, true);
+      return state.siteStatus;
+    } catch {
+      applyMaintenanceState(state.maintenance, false);
+      return state.siteStatus;
+    } finally {
+      if (timeoutId !== null) window.clearTimeout(timeoutId);
+    }
+  }
+
+  function startSiteStatusMonitor() {
+    renderSiteStatusUI();
+    checkSiteStatus().catch(() => {});
+    if (!state.siteStatusTimer) {
+      state.siteStatusTimer = window.setInterval(() => {
+        if (!document.hidden) {
+          checkSiteStatus().catch(() => {});
+        }
+      }, 30000);
+    }
+    window.addEventListener('online', () => { checkSiteStatus().catch(() => {}); });
+    window.addEventListener('offline', () => { applyMaintenanceState(state.maintenance, false); });
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        checkSiteStatus().catch(() => {});
+      }
+    });
+  }
+
   initSharedNavigation();
   initThemedSelects();
+  startSiteStatusMonitor();
   startBroadcastPolling();
   subscribe((user, _resolved, role) => renderHeaderAuthUI(user, role));
   ensureFirebaseAuth();
@@ -1390,6 +1690,12 @@
     ensureFirebaseAuth,
     refreshUserRole,
     refreshBroadcasts: () => loadBroadcastsForUser(state.user),
+    getSiteStatus: () => ({
+      status: state.siteStatus,
+      maintenance: { ...state.maintenance },
+      lastCheckedAt: state.lastHealthCheckAt
+    }),
+    refreshSiteStatus: () => checkSiteStatus(),
     signInWithGoogle,
     signOutGoogle,
     subscribe,

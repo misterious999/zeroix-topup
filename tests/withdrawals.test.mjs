@@ -1951,3 +1951,47 @@ test('35. POST /gateway/public/comments auto-prunes comments beyond 100 entries'
   assert.equal(stored.CMT_OLD_0, undefined);
   assert.equal(stored.CMT_OLD_3, undefined);
 });
+
+test('36. Maintenance mode is admin-only (sayasukaduid@gmail.com) and exposed in /health and /config', async () => {
+  const env = makeEnv();
+
+  // Default: maintenance off
+  const h1 = await worker.fetch(new Request('https://worker.example/health'), env, makeCtx());
+  const h1Json = await h1.json();
+  assert.equal(h1Json.maintenance.enabled, false);
+
+  // Non-admin cannot toggle maintenance (403)
+  const denyPut = await worker.fetch(new Request('https://worker.example/gateway/admin/maintenance', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: true, message: 'Hack' })
+  }), env, makeCtx());
+  assert.equal(denyPut.status, 403);
+
+  // Admin enables maintenance
+  const onRes = await worker.fetch(new Request('https://worker.example/gateway/admin/maintenance', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: true, message: 'Pemeliharaan sistem pukul 21.00 WIB' })
+  }), env, makeCtx());
+  assert.equal(onRes.status, 200);
+  const onJson = await onRes.json();
+  assert.equal(onJson.maintenance.enabled, true);
+
+  // Reflected in /health and /config
+  const h2 = await (await worker.fetch(new Request('https://worker.example/health'), env, makeCtx())).json();
+  assert.equal(h2.maintenance.enabled, true);
+  assert.equal(h2.maintenance.message, 'Pemeliharaan sistem pukul 21.00 WIB');
+
+  const cfg2 = await (await worker.fetch(new Request('https://worker.example/config'), env, makeCtx())).json();
+  assert.equal(cfg2.maintenance.enabled, true);
+
+  // Admin disables maintenance
+  const offRes = await worker.fetch(new Request('https://worker.example/gateway/admin/maintenance', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ enabled: false, message: '' })
+  }), env, makeCtx());
+  assert.equal(offRes.status, 200);
+  assert.equal((await offRes.json()).maintenance.enabled, false);
+});

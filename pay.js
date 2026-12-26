@@ -296,6 +296,70 @@
     checkStatusBtn.addEventListener('click', () => fetchPaymentStatus(true));
   }
 
+  function initPayStatusBox() {
+    const headerActions = document.querySelector('.header-actions');
+    if (!headerActions) return;
+
+    const wrap = document.createElement('div');
+    wrap.id = 'zx-site-status-wrap';
+    wrap.className = 'zx-status-wrap';
+
+    const btn = document.createElement('span');
+    btn.id = 'zx-site-status-btn';
+    btn.className = 'zx-status-box is-checking';
+    btn.style.cursor = 'default';
+
+    const dot = document.createElement('span');
+    dot.className = 'zx-status-dot';
+    dot.setAttribute('aria-hidden', 'true');
+
+    const label = document.createElement('span');
+    label.id = 'zx-site-status-label';
+    label.textContent = 'Memeriksa...';
+
+    btn.append(dot, label);
+    wrap.appendChild(btn);
+    headerActions.prepend(wrap);
+
+    const applyPayStatus = (stateName) => {
+      if (stateName === 'maintenance') {
+        btn.className = 'zx-status-box is-maintenance';
+        label.textContent = 'Maintenance';
+      } else if (stateName === 'disconnected') {
+        btn.className = 'zx-status-box is-disconnected';
+        label.textContent = 'Terputus';
+      } else {
+        btn.className = 'zx-status-box is-connected';
+        label.textContent = 'Terhubung';
+      }
+    };
+
+    const checkPayHealth = async () => {
+      const workerUrl = getWorkerUrl();
+      if (!workerUrl || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+        applyPayStatus('disconnected');
+        return;
+      }
+      try {
+        const res = await fetch(`${workerUrl}/health`, { method: 'GET', cache: 'no-store' });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          applyPayStatus('disconnected');
+          return;
+        }
+        applyPayStatus(data.maintenance?.enabled ? 'maintenance' : 'connected');
+      } catch {
+        applyPayStatus('disconnected');
+      }
+    };
+
+    checkPayHealth();
+    window.addEventListener('online', checkPayHealth);
+    window.addEventListener('offline', () => applyPayStatus('disconnected'));
+  }
+
+  initPayStatusBox();
+
   fetchPaymentStatus(false).then(() => {
     if (currentPayment && currentPayment.status === 'PENDING') {
       countdownTimer = window.setInterval(updateCountdown, 1000);
