@@ -108,6 +108,8 @@
     broadcastsOpen: false,
     broadcastPollTimer: null,
     siteStatus: 'checking', // 'checking' | 'connected' | 'disconnected' | 'maintenance'
+    siteStatusFailStreak: 0,
+    activeWorkerUrl: '',
     maintenance: { enabled: false, message: '', updatedAt: null },
     lastHealthCheckAt: null,
     siteStatusOpen: false,
@@ -166,9 +168,36 @@
     return `Rp${Math.round(val).toLocaleString('id-ID')}`;
   }
 
-  function getWorkerUrl() {
+  function getDirectWorkerUrl() {
     const fromGlobal = String(window.ZEROIX_WORKER_URL || '').trim();
     return fromGlobal ? fromGlobal.replace(/\/+$/, '') : '';
+  }
+
+  function getWorkerCandidates() {
+    const direct = getDirectWorkerUrl();
+    const list = [];
+    const loc = window.location;
+    const isLocal = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(String(loc?.hostname || ''));
+    const canProxySameOrigin =
+      loc &&
+      (loc.protocol === 'https:' || loc.protocol === 'http:') &&
+      loc.origin &&
+      loc.origin !== 'null' &&
+      !isLocal;
+    const proxyUrl = canProxySameOrigin ? `${loc.origin.replace(/\/+$/, '')}/api-gw` : '';
+
+    if (state.activeWorkerUrl) {
+      list.push(state.activeWorkerUrl);
+    }
+    // Di domain produksi (misal Vercel/custom domain), utamakan proxy same-origin /api-gw
+    // agar HP yang operator/DNS-nya memblokir atau melambatkan *.workers.dev tetap Terhubung.
+    if (proxyUrl && !list.includes(proxyUrl)) list.push(proxyUrl);
+    if (direct && !list.includes(direct)) list.push(direct);
+    return list;
+  }
+
+  function getWorkerUrl() {
+    return state.activeWorkerUrl || getWorkerCandidates()[0] || getDirectWorkerUrl();
   }
 
   function getRoleLimits(role = state.role, settingsOverride = state.gatewaySettings) {
@@ -420,47 +449,54 @@
       return true;
     }
 
-    const workerUrl = getWorkerUrl();
-    if (!workerUrl) {
+    const candidates = getWorkerCandidates();
+    if (candidates.length === 0) {
       state.configError = 'missing-worker';
       return false;
     }
 
-    const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
-    const timeoutId = controller ? window.setTimeout(() => controller.abort(), 5000) : null;
-
-    try {
-      const res = await fetch(`${workerUrl}/config`, {
-        method: 'GET',
-        headers: { Accept: 'application/json' },
-        ...(controller ? { signal: controller.signal } : {})
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok || !data?.firebase) {
-        state.configError = 'worker-config-error';
-        return false;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidateUrl = candidates[i];
+      const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+      const timeoutId = controller ? window.setTimeout(() => controller.abort(), 9000) : null;
+      try {
+        const res = await fetch(`${candidateUrl}/config`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          ...(controller ? { signal: controller.signal } : {})
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok || !data?.firebase) {
+          if (i < candidates.length - 1) continue;
+          state.configError = 'worker-config-error';
+          return false;
+        }
+        state.activeWorkerUrl = candidateUrl;
+        cfg = { ...data.firebase };
+        window.ZEROIX_FIREBASE_CONFIG = cfg;
+        dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
+        if (data.gateway && typeof data.gateway === 'object') {
+          state.gatewayCaps = { ...state.gatewayCaps, ...data.gateway };
+        }
+        if (data.maintenance && typeof data.maintenance === 'object') {
+          applyMaintenanceState(data.maintenance, true);
+        } else {
+          applyMaintenanceState(state.maintenance, true);
+        }
+        state.configError = '';
+        state.configLoaded = true;
+        return hasValidAuthConfig();
+      } catch {
+        // lanjut coba kandidat URL berikutnya (proxy /api-gw <-> direct workers.dev)
+      } finally {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
       }
-      cfg = { ...data.firebase };
-      window.ZEROIX_FIREBASE_CONFIG = cfg;
-      dbUrl = String(cfg.databaseURL || '').trim().replace(/\/+$/, '');
-      if (data.gateway && typeof data.gateway === 'object') {
-        state.gatewayCaps = { ...state.gatewayCaps, ...data.gateway };
-      }
-      if (data.maintenance && typeof data.maintenance === 'object') {
-        applyMaintenanceState(data.maintenance, true);
-      } else {
-        applyMaintenanceState(state.maintenance, true);
-      }
-      state.configError = '';
-      state.configLoaded = true;
-      return hasValidAuthConfig();
-    } catch {
-      state.configError = 'worker-unreachable';
-      applyMaintenanceState(state.maintenance, false);
-      return false;
-    } finally {
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
     }
+
+    state.configError = 'worker-unreachable';
+    applyMaintenanceState(state.maintenance, false);
+    return false;
   }
 
   function ensureFirebaseAuth() {
@@ -1720,7 +1756,7 @@
           recheckBtn.addEventListener('click', () => {
             recheckBtn.disabled = true;
             recheckBtn.textContent = 'Mengecek...';
-            checkSiteStatus().finally(() => {
+            checkSiteStatus(true).finally(() => {
               recheckBtn.disabled = false;
               recheckBtn.textContent = 'Cek Ulang';
             });
@@ -1767,43 +1803,56 @@
     banner.appendChild(inner);
   }
 
-  async function checkSiteStatus() {
+  async function checkSiteStatus(forceImmediate = false) {
     if (window.location.protocol === 'file:') {
+      state.siteStatusFailStreak = 0;
       applyMaintenanceState(state.maintenance, false);
       return state.siteStatus;
     }
     if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+      state.siteStatusFailStreak = 0;
       applyMaintenanceState(state.maintenance, false);
       return state.siteStatus;
     }
-    const workerUrl = getWorkerUrl();
-    if (!workerUrl) {
+    const candidates = getWorkerCandidates();
+    if (candidates.length === 0) {
       applyMaintenanceState(state.maintenance, false);
       return state.siteStatus;
     }
 
-    const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
-    const timeoutId = controller ? window.setTimeout(() => controller.abort(), 5000) : null;
-    try {
-      const res = await fetch(`${workerUrl}/health`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-        ...(controller ? { signal: controller.signal } : {})
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data?.ok) {
-        applyMaintenanceState(state.maintenance, false);
+    for (let i = 0; i < candidates.length; i += 1) {
+      const candidateUrl = candidates[i];
+      const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+      const timeoutId = controller ? window.setTimeout(() => controller.abort(), 9000) : null;
+      try {
+        const res = await fetch(`${candidateUrl}/health`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          ...(controller ? { signal: controller.signal } : {})
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          continue;
+        }
+        state.activeWorkerUrl = candidateUrl;
+        state.siteStatusFailStreak = 0;
+        applyMaintenanceState(data.maintenance || { enabled: false, message: '' }, true);
         return state.siteStatus;
+      } catch {
+        // lanjut coba kandidat berikutnya
+      } finally {
+        if (timeoutId !== null) window.clearTimeout(timeoutId);
       }
-      applyMaintenanceState(data.maintenance || { enabled: false, message: '' }, true);
-      return state.siteStatus;
-    } catch {
-      applyMaintenanceState(state.maintenance, false);
-      return state.siteStatus;
-    } finally {
-      if (timeoutId !== null) window.clearTimeout(timeoutId);
     }
+
+    state.siteStatusFailStreak += 1;
+    // Jika sebelumnya sudah terhubung dan ini hanya polling latar, tahan 1 gangguan sinyal sesaat
+    if (!forceImmediate && state.siteStatus === 'connected' && state.siteStatusFailStreak < 2) {
+      return state.siteStatus;
+    }
+    applyMaintenanceState(state.maintenance, false);
+    return state.siteStatus;
   }
 
   function startSiteStatusMonitor() {
@@ -2235,6 +2284,7 @@
       return cfg;
     },
     getWorkerUrl,
+    getDirectWorkerUrl,
     getRoleLimits: (roleOverride) => (
       !roleOverride && state.roleLimits
         ? { ...state.roleLimits }

@@ -2,7 +2,9 @@
   'use strict';
 
   const authApi = window.ZeroixAuth;
-  const workerBase = (authApi && typeof authApi.getWorkerUrl === 'function' ? authApi.getWorkerUrl() : '') ||
+  const workerBase = (authApi && typeof authApi.getDirectWorkerUrl === 'function'
+    ? authApi.getDirectWorkerUrl()
+    : (authApi && typeof authApi.getWorkerUrl === 'function' ? authApi.getWorkerUrl() : '')) ||
     'https://websitetopup.benak211.workers.dev';
   const siteBase = (window.location.origin && window.location.origin !== 'null')
     ? window.location.origin

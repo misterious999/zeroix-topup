@@ -272,7 +272,7 @@
 
   function updateBotEnvSample(displayKey) {
     if (!botEnvSample) return;
-    const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || 'https://websitetopup.benak211.workers.dev';
+    const workerBase = (authApi.getDirectWorkerUrl ? authApi.getDirectWorkerUrl() : (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '')) || 'https://websitetopup.benak211.workers.dev';
     const keyVal = displayKey && displayKey.startsWith('zix_bot_') ? displayKey : 'zix_bot_tempel_api_key_anda_disini';
     const modeVal = isPremium() ? 'test' : 'live';
     botEnvSample.textContent = [
@@ -1634,7 +1634,7 @@
       loadWithdrawalsFromWorker();
       loadSavedEwallets();
 
-      const workerBase = (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '') || '';
+      const workerBase = (authApi.getDirectWorkerUrl ? authApi.getDirectWorkerUrl() : (authApi.getWorkerUrl ? authApi.getWorkerUrl() : '')) || '';
       if (gwWebhookInput) {
         gwWebhookInput.value = workerBase
           ? `${workerBase}/gateway/webhook`

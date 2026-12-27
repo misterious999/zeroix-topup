@@ -60,9 +60,59 @@
     return 'Rp' + Math.round(Number(val || 0)).toLocaleString('id-ID');
   }
 
-  function getWorkerUrl() {
-    const raw = String(window.ZEROIX_WORKER_URL || '').trim();
-    return raw.replace(/\/+$/, '');
+  let activeWorkerBase = '';
+
+  function getWorkerCandidates() {
+    const direct = String(window.ZEROIX_WORKER_URL || '').trim().replace(/\/+$/, '');
+    const list = [];
+    const loc = window.location;
+    const isLocal = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])$/i.test(String(loc?.hostname || ''));
+    const canProxySameOrigin =
+      loc &&
+      (loc.protocol === 'https:' || loc.protocol === 'http:') &&
+      loc.origin &&
+      loc.origin !== 'null' &&
+      !isLocal;
+    const proxyUrl = canProxySameOrigin ? `${loc.origin.replace(/\/+$/, '')}/api-gw` : '';
+
+    if (activeWorkerBase) list.push(activeWorkerBase);
+    if (proxyUrl && !list.includes(proxyUrl)) list.push(proxyUrl);
+    if (direct && !list.includes(direct)) list.push(direct);
+    return list;
+  }
+
+  async function fetchWorkerJsonWithFallback(path, timeoutMs = 9000) {
+    const candidates = getWorkerCandidates();
+    if (candidates.length === 0) return { missingWorker: true };
+    let lastError = null;
+    for (let i = 0; i < candidates.length; i += 1) {
+      const base = candidates[i];
+      const controller = typeof window.AbortController === 'function' ? new window.AbortController() : null;
+      const timerId = controller ? window.setTimeout(() => controller.abort(), timeoutMs) : null;
+      try {
+        const res = await fetch(`${base}${path}`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          ...(controller ? { signal: controller.signal } : {})
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok) {
+          activeWorkerBase = base;
+          return { ok: true, res, data };
+        }
+        // Pada proxy 404 (mis. host non-Vercel), coba kandidat langsung; untuk error bisnis (404 order), teruskan
+        if (i < candidates.length - 1 && (res.status === 404 || res.status >= 502) && !data?.ok && !data?.error) {
+          continue;
+        }
+        return { ok: false, res, data };
+      } catch (err) {
+        lastError = err;
+      } finally {
+        if (timerId !== null) window.clearTimeout(timerId);
+      }
+    }
+    throw lastError || new Error('Gagal terhubung ke server');
   }
 
   function showError(msg) {
@@ -197,8 +247,7 @@
   }
 
   async function fetchPaymentStatus(manual = false) {
-    const workerUrl = getWorkerUrl();
-    if (!workerUrl) {
+    if (getWorkerCandidates().length === 0) {
       showError('Konfigurasi Cloudflare Worker belum disetel.');
       return;
     }
@@ -213,13 +262,13 @@
     }
 
     try {
-      const res = await fetch(`${workerUrl}/gateway/public/orders/${encodeURIComponent(orderId)}`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' }
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok || !data?.ok || !data.payment) {
+      const result = await fetchWorkerJsonWithFallback(`/gateway/public/orders/${encodeURIComponent(orderId)}`);
+      if (result.missingWorker) {
+        showError('Konfigurasi Cloudflare Worker belum disetel.');
+        return;
+      }
+      const { res, data } = result;
+      if (!res?.ok || !data?.ok || !data.payment) {
         if (!currentPayment) {
           showError(data?.error || 'Tagihan pembayaran tidak ditemukan.');
         } else if (manual) {
@@ -344,19 +393,17 @@
     };
 
     const checkPayHealth = async () => {
-      const workerUrl = getWorkerUrl();
-      if (!workerUrl || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      if (getWorkerCandidates().length === 0 || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
         applyPayStatus('disconnected');
         return;
       }
       try {
-        const res = await fetch(`${workerUrl}/health`, { method: 'GET', cache: 'no-store' });
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !data?.ok) {
+        const result = await fetchWorkerJsonWithFallback('/health');
+        if (!result.ok || !result.data?.ok) {
           applyPayStatus('disconnected');
           return;
         }
-        applyPayStatus(data.maintenance?.enabled ? 'maintenance' : 'connected');
+        applyPayStatus(result.data.maintenance?.enabled ? 'maintenance' : 'connected');
       } catch {
         applyPayStatus('disconnected');
       }

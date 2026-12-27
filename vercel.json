@@ -22,11 +22,19 @@
     {
       "source": "/__/firebase/:path*",
       "destination": "https://website--topup.firebaseapp.com/__/firebase/:path*"
+    },
+    {
+      "source": "/api-gw/:path*",
+      "destination": "https://websitetopup.benak211.workers.dev/:path*"
+    },
+    {
+      "source": "/api-gw",
+      "destination": "https://websitetopup.benak211.workers.dev/health"
     }
   ],
   "headers": [
     {
-      "source": "/((?!__/auth/|__/firebase/).*)",
+      "source": "/((?!__/auth/|__/firebase/|api-gw/).*)",
       "headers": [
         {
           "key": "X-Content-Type-Options",
