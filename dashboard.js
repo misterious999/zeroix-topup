@@ -229,10 +229,11 @@
         state.qrLib = await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');
       }
       const canvas = document.createElement('canvas');
+      const isDark = document.documentElement.dataset.theme === 'dark';
       await state.qrLib.toCanvas(canvas, text, {
         width: 196,
         margin: 1,
-        color: { dark: '#16123B', light: '#FFFFFF' }
+        color: { dark: '#13141F', light: isDark ? '#C8CDE2' : '#FFFFFF' }
       });
       containerEl.appendChild(canvas);
     } catch {

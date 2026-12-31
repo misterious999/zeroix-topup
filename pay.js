@@ -140,10 +140,11 @@
         qrLib = await import('https://cdn.jsdelivr.net/npm/qrcode@1.5.4/+esm');
       }
       const canvas = document.createElement('canvas');
+      const isDark = document.documentElement.dataset.theme === 'dark';
       await qrLib.toCanvas(canvas, text, {
         width: 240,
         margin: 2,
-        color: { dark: '#16123B', light: '#FFFFFF' }
+        color: { dark: '#13141F', light: isDark ? '#C8CDE2' : '#FFFFFF' }
       });
       qrWrap.appendChild(canvas);
     } catch {
