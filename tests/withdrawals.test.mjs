@@ -175,14 +175,20 @@ function createRtdbSimulator() {
 
     if (url.origin === 'https://jagobayar.id') {
       if (method === 'POST' && url.pathname === '/api/v1/orders') {
+        if (parsedBody.reference_id === 'RETRY-CONFLICT-01' && sim.get('__conflict_once') !== true) {
+          sim.seed('__conflict_once', true);
+          return jsonRes({ error: 'Nominal sedang digunakan order lain.', code: 'amount_in_use' }, 409);
+        }
+        const jagoAddsUnique = parsedBody.unique_code !== false;
+        const uc = jagoAddsUnique ? 17 : 0;
         return jsonRes({
           data: {
             id: 'jb_ord.900#1',
             reference_id: parsedBody.reference_id,
             description: parsedBody.description,
             amount: parsedBody.amount,
-            unique_code: 17,
-            total: Number(parsedBody.amount) + 17,
+            unique_code: uc,
+            total: Number(parsedBody.amount) + uc,
             qris_string: '000201010212MOCKQRIS',
             pay_method: 'qris',
             status: 'pending',
@@ -2004,4 +2010,83 @@ test('36. Maintenance mode is admin-only (sayasukaduid@gmail.com) and exposed in
   }), env, makeCtx());
   assert.equal(offRes.status, 200);
   assert.equal((await offRes.json()).maintenance.enabled, false);
+});
+
+test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium upgrades, 409 retries, and PAID webhooks', async () => {
+  const env = makeEnv();
+
+  // Admin allocates 1000 fee rule check via multiple live orders (using admin-token to bypass maxPending=5 limit)
+  for (let i = 0; i < 12; i += 1) {
+    const res = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ amount: 25000, reference_id: `BOUND-UC-${i}`, mode: 'live' })
+    }), env, makeCtx());
+    assert.equal(res.status, 201);
+    const json = await res.json();
+    assert.ok(json.invoice.uniqueCode >= 1 && json.invoice.uniqueCode <= 200, `Expected 1..200, got ${json.invoice.uniqueCode}`);
+    assert.equal(json.invoice.totalAmount, 25000 + json.invoice.fee + json.invoice.uniqueCode);
+  }
+
+  // Disabled unique_code sends exact amount and yields uniqueCode 0
+  const noUcRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 20000, reference_id: 'NO-UC-01', mode: 'live', unique_code: false })
+  }), env, makeCtx());
+  assert.equal(noUcRes.status, 201);
+  const noUcJson = await noUcRes.json();
+  assert.equal(noUcJson.invoice.uniqueCode, 0);
+  assert.equal(noUcJson.invoice.totalAmount, 20000 + noUcJson.invoice.fee);
+
+  // 409 amount_in_use retries seamlessly with another bounded uniqueCode 1..200 and preserves it on webhook
+  const retryRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ amount: 30000, reference_id: 'RETRY-CONFLICT-01', mode: 'live' })
+  }), env, makeCtx());
+  assert.equal(retryRes.status, 201);
+  const retryJson = await retryRes.json();
+  const expectedUc = retryJson.invoice.uniqueCode;
+  assert.ok(expectedUc >= 1 && expectedUc <= 200);
+  assert.equal(retryJson.invoice.totalAmount, 30000 + retryJson.invoice.fee + expectedUc);
+
+  const whPayload = {
+    event: 'order.paid',
+    data: {
+      id: retryJson.invoice.gatewayOrderId,
+      reference_id: 'RETRY-CONFLICT-01',
+      amount: retryJson.invoice.totalAmount,
+      unique_code: 0,
+      total: retryJson.invoice.totalAmount,
+      status: 'paid',
+      test: false,
+      paid_at: '2026-12-31T12:00:00.000Z'
+    }
+  };
+  const sig = await signWebhook(whPayload, env.JAGOBAYAR_WEBHOOK_SECRET);
+  const ctx = makeCtx();
+  const whRes = await worker.fetch(new Request('https://worker.example/gateway/webhook', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-Signature': sig },
+    body: JSON.stringify(whPayload)
+  }), env, ctx);
+  assert.equal(whRes.status, 200);
+  await ctx.flush();
+
+  const storedInv = sim.get('qris_invoices/merchant-1/RETRY-CONFLICT-01');
+  assert.equal(storedInv.status, 'PAID');
+  assert.equal(storedInv.uniqueCode, expectedUc);
+  assert.equal(sim.get('merchant_live_earnings/merchant-1/RETRY-CONFLICT-01').baseAmount, 30000);
+
+  // Premium Upgrade QRIS also caps uniqueCode in 1..200
+  const premRes = await worker.fetch(new Request('https://worker.example/gateway/premium/upgrade', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ days: 7 })
+  }), env, makeCtx());
+  assert.equal(premRes.status, 201);
+  const premJson = await premRes.json();
+  assert.ok(premJson.order.uniqueCode >= 1 && premJson.order.uniqueCode <= 200);
+  assert.equal(premJson.order.totalAmount, premJson.order.price + premJson.order.uniqueCode);
 });

@@ -6,6 +6,7 @@ const JAGOBAYAR_BASE_URL = 'https://jagobayar.id';
 const ADMIN_EMAIL = 'sayasukaduid@gmail.com';
 const SUPPORTED_EWALLETS = ['GOPAY', 'DANA', 'SHOPEEPAY', 'OVO'];
 const MIN_WITHDRAWAL_AMOUNT = 10000;
+const MAX_UNIQUE_CODE = 200;
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000;
 const WIB_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const encoder = new TextEncoder();
@@ -1864,6 +1865,96 @@ function mapJagoStatusToZeroix(status) {
   return 'PENDING';
 }
 
+function randomIntInclusive(min, max) {
+  const span = max - min + 1;
+  if (span <= 1) return min;
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  return min + (buf[0] % span);
+}
+
+function pickBoundedUniqueCode(baseTotal, usedTotalsSet = new Set(), attemptedCodes = new Set()) {
+  const maxAllowed = Math.min(MAX_UNIQUE_CODE, Math.max(0, 10000000 - Number(baseTotal || 0)));
+  if (maxAllowed < 1) return 0;
+
+  for (let i = 0; i < 32; i += 1) {
+    const cand = randomIntInclusive(1, maxAllowed);
+    if (!attemptedCodes.has(cand) && !usedTotalsSet.has(baseTotal + cand)) {
+      return cand;
+    }
+  }
+  for (let cand = 1; cand <= maxAllowed; cand += 1) {
+    if (!attemptedCodes.has(cand) && !usedTotalsSet.has(baseTotal + cand)) {
+      return cand;
+    }
+  }
+  for (let cand = 1; cand <= maxAllowed; cand += 1) {
+    if (!attemptedCodes.has(cand)) return cand;
+  }
+  return 0;
+}
+
+async function createJagoOrderWithBoundedUniqueCode(apiKey, baseTotal, wantUniqueCode, buildPayloadFn, usedTotalsSet = new Set()) {
+  const sendOrder = async (payloadObj) => {
+    const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json'
+      },
+      body: JSON.stringify(payloadObj)
+    });
+    const jJson = await jRes.json().catch(() => ({}));
+    return { jRes, jJson };
+  };
+
+  if (!wantUniqueCode) {
+    const payload = buildPayloadFn(baseTotal, false);
+    const { jRes, jJson } = await sendOrder(payload);
+    return { jRes, jJson, pickedUniqueCode: 0 };
+  }
+
+  const attemptedCodes = new Set();
+  const maxAttempts = 8;
+  let lastRes = null;
+  let lastJson = {};
+  let lastCode = 0;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+    const code = pickBoundedUniqueCode(baseTotal, usedTotalsSet, attemptedCodes);
+    if (code <= 0 && attempt > 0) break;
+    attemptedCodes.add(code);
+    lastCode = code;
+
+    const payload = buildPayloadFn(baseTotal + code, false);
+    const { jRes, jJson } = await sendOrder(payload);
+    lastRes = jRes;
+    lastJson = jJson;
+
+    if (jRes.ok && jJson?.data) {
+      const gwUnique = Number(jJson.data.unique_code || 0);
+      const gwTotal = Number(jJson.data.total ?? (baseTotal + code));
+      const resolvedUnique = gwUnique > 0 ? gwUnique : Math.max(0, gwTotal - baseTotal);
+      return { jRes, jJson, pickedUniqueCode: resolvedUnique };
+    }
+
+    const errCode = String(jJson?.code || '').toLowerCase();
+    const errMsg = String(jJson?.error || '').toLowerCase();
+    const isAmountConflict = jRes.status === 409 && (
+      !errCode ||
+      errCode === 'amount_in_use' ||
+      errMsg.includes('amount') ||
+      errMsg.includes('nominal')
+    );
+    if (!isAmountConflict || code <= 0) {
+      break;
+    }
+  }
+
+  return { jRes: lastRes, jJson: lastJson, pickedUniqueCode: lastCode };
+}
+
 function normalizeJagoOrderToInvoice(order, existing = {}) {
   const createdMs = order.created_at ? Date.parse(order.created_at) : (existing.createdAt || Date.now());
   const expiresMs = order.expires_at ? Date.parse(order.expires_at) : (existing.expiresAt || createdMs + 15 * 60 * 1000);
@@ -1873,6 +1964,13 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
   const resolvedBaseAmount = (existing.baseAmount !== undefined && existing.baseAmount !== null)
     ? Number(existing.baseAmount)
     : Math.max(0, Number(order.amount || 0) - existingFee);
+  const gwUnique = Number(order.unique_code || 0);
+  const existingUnique = Number(existing.uniqueCode || 0);
+  const gwTotal = Number(order.total ?? existing.totalAmount ?? 0);
+  const derivedUnique = Math.max(0, gwTotal - resolvedBaseAmount - existingFee);
+  const resolvedUniqueCode = gwUnique > 0
+    ? gwUnique
+    : (existingUnique > 0 ? existingUnique : derivedUnique);
 
   return {
     id: order.reference_id || existing.id || order.id,
@@ -1883,8 +1981,8 @@ function normalizeJagoOrderToInvoice(order, existing = {}) {
     channel: order.pay_method ? `Zeroix QRIS (${String(order.pay_method).toUpperCase()})` : (existing.channel || 'Zeroix QRIS'),
     baseAmount: resolvedBaseAmount,
     fee: existingFee,
-    uniqueCode: Number(order.unique_code ?? existing.uniqueCode ?? 0),
-    totalAmount: Number(order.total ?? existing.totalAmount ?? 0),
+    uniqueCode: resolvedUniqueCode,
+    totalAmount: gwTotal,
     dynamicQris: order.qris_string || '',
     transactionId: order.transaction_id || existing.transactionId || '',
     issuer: order.issuer || existing.issuer || '',
@@ -3158,19 +3256,16 @@ export default {
 
             const now = Date.now();
             const refId = `ZIXPREM-${days}D-${String(now).slice(-8)}`;
-            const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders`, {
-              method: 'POST',
-              headers: {
-                Authorization: `Bearer ${apiKey}`,
-                'Content-Type': 'application/json',
-                Accept: 'application/json'
-              },
-              body: JSON.stringify({
-                amount: selectedPlan.price,
+            const { jRes, jJson, pickedUniqueCode } = await createJagoOrderWithBoundedUniqueCode(
+              apiKey,
+              selectedPlan.price,
+              true,
+              (finalAmount, useJagoUnique) => ({
+                amount: finalAmount,
                 reference_id: refId,
                 description: `Upgrade Merchant Premium ${days} Hari (${googleCaller.email})`,
                 customer_name: googleCaller.email.slice(0, 80),
-                unique_code: true,
+                unique_code: useJagoUnique,
                 expires_in: 30,
                 metadata: {
                   type: 'premium_upgrade',
@@ -3179,10 +3274,9 @@ export default {
                   planDays: days
                 }
               })
-            });
-            const jJson = await jRes.json().catch(() => ({}));
-            if (!jRes.ok || !jJson?.data) {
-              return jsonResponse({ ok: false, error: jJson?.error || `Gagal membuat QRIS Premium (HTTP ${jRes.status}).` }, jRes.status || 502, corsHeaders);
+            );
+            if (!jRes?.ok || !jJson?.data) {
+              return jsonResponse({ ok: false, error: jJson?.error || `Gagal membuat QRIS Premium (HTTP ${jRes?.status || 502}).` }, jRes?.status || 502, corsHeaders);
             }
 
             const gwOrder = jJson.data;
@@ -3195,8 +3289,8 @@ export default {
               email: googleCaller.email,
               planDays: days,
               price: selectedPlan.price,
-              totalAmount: Number(gwOrder.total ?? selectedPlan.price),
-              uniqueCode: Number(gwOrder.unique_code ?? 0),
+              totalAmount: Number(gwOrder.total ?? (selectedPlan.price + pickedUniqueCode)),
+              uniqueCode: pickedUniqueCode,
               dynamicQris: String(gwOrder.qris_string || ''),
               status: mapJagoStatusToZeroix(gwOrder.status),
               createdAt: now,
@@ -3637,10 +3731,12 @@ export default {
           const todayWibKey = getWibDateParts(now).dayKey;
           let activePendingCount = 0;
           let todayInvoiceCount = 0;
+          const usedPendingTotals = new Set();
           Object.values(callerInvs).forEach((inv) => {
             if (!inv || typeof inv !== 'object') return;
             if (String(inv.status || '').toUpperCase() === 'PENDING' && (!inv.expiresAt || Number(inv.expiresAt) > now)) {
               activePendingCount += 1;
+              if (Number(inv.totalAmount) > 0) usedPendingTotals.add(Number(inv.totalAmount));
             }
             if (inv.createdAt && getWibDateParts(inv.createdAt).dayKey === todayWibKey) {
               todayInvoiceCount += 1;
@@ -3660,44 +3756,42 @@ export default {
             }, 429, corsHeaders);
           }
 
-          const payload = {
-            amount: chargeAmount,
-            reference_id: safeRef,
-            description: String(body.description || safeRef).slice(0, 200),
-            customer_name: String(body.customer_name || caller.email || 'Pembeli').slice(0, 80),
-            unique_code: body.unique_code !== false,
-            metadata: {
-              merchantUid: caller.uid,
-              merchantEmail: caller.email,
-              invoiceKey: candidateKey
-            }
-          };
           const reqExpiry = serverBilling.expiryMinutes || (body.expires_in ? Math.min(1440, Math.max(1, parseInt(body.expires_in, 10) || 15)) : null);
-          if (reqExpiry) {
-            payload.expires_in = reqExpiry;
-          }
-
-          const jRes = await fetch(`${JAGOBAYAR_BASE_URL}/api/v1/orders`, {
-            method: 'POST',
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              'Content-Type': 'application/json',
-              Accept: 'application/json'
+          const wantUniqueCode = body.unique_code !== false;
+          const { jRes, jJson, pickedUniqueCode } = await createJagoOrderWithBoundedUniqueCode(
+            apiKey,
+            chargeAmount,
+            wantUniqueCode,
+            (finalAmount, useJagoUnique) => {
+              const p = {
+                amount: finalAmount,
+                reference_id: safeRef,
+                description: String(body.description || safeRef).slice(0, 200),
+                customer_name: String(body.customer_name || caller.email || 'Pembeli').slice(0, 80),
+                unique_code: useJagoUnique,
+                metadata: {
+                  merchantUid: caller.uid,
+                  merchantEmail: caller.email,
+                  invoiceKey: candidateKey
+                }
+              };
+              if (reqExpiry) p.expires_in = reqExpiry;
+              return p;
             },
-            body: JSON.stringify(payload)
-          });
-          const jJson = await jRes.json().catch(() => ({}));
-          if (!jRes.ok || !jJson?.data) {
+            usedPendingTotals
+          );
+          if (!jRes?.ok || !jJson?.data) {
             return jsonResponse({
               ok: false,
-              error: jJson?.error || `Gagal membuat tagihan Zeroix (HTTP ${jRes.status}).`,
+              error: jJson?.error || `Gagal membuat tagihan Zeroix (HTTP ${jRes?.status || 502}).`,
               code: jJson?.code || 'gateway_error'
-            }, jRes.status || 502, corsHeaders);
+            }, jRes?.status || 502, corsHeaders);
           }
 
           const invoice = normalizeJagoOrderToInvoice(jJson.data, {
             baseAmount,
-            fee
+            fee,
+            uniqueCode: pickedUniqueCode
           });
           const invoiceKey = sanitizeRtdbKey(invoice.id);
           const safeOrderId = sanitizeRtdbKey(jJson.data.id || invoice.id);

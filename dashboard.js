@@ -631,7 +631,7 @@
       ? `${formatRupiah(fee)} (${feeVal}%)`
       : (fee === 0 && isPremium() ? 'Rp0 (Premium)' : formatRupiah(fee));
     if (summaryFee) summaryFee.textContent = feeLabel;
-    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis dari Zeroix' : 'Nonaktif (nominal pas)';
+    if (summaryUnique) summaryUnique.textContent = useUnique ? 'Otomatis (maks. Rp200)' : 'Nonaktif (nominal pas)';
     if (summaryTotal) summaryTotal.textContent = base > 0 ? `${formatRupiah(base + fee)} (+ kode unik)` : 'Rp0';
   }
 
