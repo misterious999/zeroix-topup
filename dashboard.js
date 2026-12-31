@@ -47,6 +47,9 @@
   const wdPhoneInput = document.getElementById('wd-phone-input');
   const wdNameInput = document.getElementById('wd-name-input');
   const wdAmountInput = document.getElementById('wd-amount-input');
+  const wdCalcAmount = document.getElementById('wd-calc-amount');
+  const wdCalcFee = document.getElementById('wd-calc-fee');
+  const wdCalcNet = document.getElementById('wd-calc-net');
   const wdMaxBtn = document.getElementById('wd-max-btn');
   const wdSubmitBtn = document.getElementById('wd-submit-btn');
   const withdrawFeedback = document.getElementById('withdraw-feedback');
@@ -495,6 +498,27 @@
       return authApi.calculateInvoiceFee(baseAmount, state.role, getBillingSettings());
     }
     return isPremium() ? 0 : 1000;
+  }
+
+  function getWithdrawFee() {
+    if (authApi.calculateWithdrawFee) {
+      return authApi.calculateWithdrawFee(state.role, getBillingSettings());
+    }
+    return isPremium() ? 0 : 1500;
+  }
+
+  function updateWithdrawPreview() {
+    const raw = parseInt(String(wdAmountInput?.value || '0').replace(/[^0-9]/g, ''), 10);
+    const amount = Number.isFinite(raw) && raw > 0 ? raw : 0;
+    const fee = getWithdrawFee();
+    const net = amount > 0 ? Math.max(0, amount - fee) : 0;
+    if (wdCalcAmount) wdCalcAmount.textContent = formatRupiah(amount);
+    if (wdCalcFee) {
+      wdCalcFee.textContent = fee === 0
+        ? (isPremium() ? 'Rp0 (Gratis Premium)' : 'Rp0 (Gratis)')
+        : `${formatRupiah(fee)} (User Biasa)`;
+    }
+    if (wdCalcNet) wdCalcNet.textContent = formatRupiah(net);
   }
 
   function formatFeeTierSummary(feeType, feeValue) {
@@ -1591,19 +1615,21 @@
       const dailyText = maxDaily === null ? 'tanpa batas/hari' : `maks ${maxDaily}/hari`;
       const amtText = maxInvAmt ? `maks ${formatRupiah(maxInvAmt)}/invoice` : '';
       const wdText = maxWdAmt ? `tarik maks ${formatRupiah(maxWdAmt)}` : '';
+      const wdFeeAmt = getWithdrawFee();
+      const wdFeeLabel = wdFeeAmt === 0 ? 'tarik E-Wallet gratis Rp0' : `admin tarik E-Wallet ${formatRupiah(wdFeeAmt)}`;
       premiumBanner.classList.toggle('is-standard', !premiumActive);
       if (isAdmin) {
         premiumBannerTitle.textContent = 'Status: Administrator Utama (Akses Penuh Tanpa Batas)';
-        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live · Biaya ${premRule}/invoice · Tanpa batas kuota harian/PENDING.`;
+        premiumBannerDesc.textContent = `Akses penuh Mode Sandbox & Live · Biaya ${premRule}/invoice · ${wdFeeLabel} · Tanpa batas kuota harian/PENDING.`;
       } else if (premiumActive) {
         premiumBannerTitle.textContent = 'Status: Merchant Premium Aktif';
-        premiumBannerDesc.textContent = `Mode Sandbox & Live · Biaya ${premRule}/invoice · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
+        premiumBannerDesc.textContent = `Mode Sandbox & Live · Biaya ${premRule}/invoice · ${wdFeeLabel} · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
       } else if (isExpired) {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler (Masa Premium Berakhir)';
-        premiumBannerDesc.textContent = `Mode Live saja · Tarif ${regRule}/invoice · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
+        premiumBannerDesc.textContent = `Mode Live saja · Tarif ${regRule}/invoice · ${wdFeeLabel} · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
       } else {
         premiumBannerTitle.textContent = 'Status Akun: Merchant Reguler';
-        premiumBannerDesc.textContent = `Mode Live saja · Tarif ${regRule}/invoice · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
+        premiumBannerDesc.textContent = `Mode Live saja · Tarif ${regRule}/invoice · ${wdFeeLabel} · Batas: ${quotaText}, ${dailyText}, ${amtText}, ${wdText}.`;
       }
     }
 
@@ -1681,6 +1707,7 @@
     renderInvoices();
     renderLatestQrisPreview(invoices[0] || null);
     updateProviderUI();
+    updateWithdrawPreview();
     updateCountdownUI();
   }
 
@@ -1806,10 +1833,15 @@
     if (wdPendingTotal) wdPendingTotal.textContent = formatRupiah(pendingTot);
     if (wdCompletedTotal) wdCompletedTotal.textContent = formatRupiah(completedTot);
     if (wdSandboxNote) {
+      const wdFeeAmt = getWithdrawFee();
+      const wdFeeDesc = wdFeeAmt === 0
+        ? 'Biaya admin penarikan: Rp0 (Gratis khusus Merchant Premium).'
+        : `Biaya admin penarikan: ${formatRupiah(wdFeeAmt)}/penarikan (Gratis Rp0 untuk Merchant Premium).`;
       wdSandboxNote.textContent = sandboxTot > 0
-        ? `Total saldo masuk Live Anda: ${formatRupiah(totalIncoming)} (Minimal penarikan Rp10.000). Catatan: transaksi simulasi Sandbox sebesar ${formatRupiah(sandboxTot)} tidak dihitung sebagai saldo riil.`
-        : 'Patokan penarikan dihitung dari Total Saldo Masuk (transaksi Mode Live berstatus PAID) dikurangi antrean & dana sudah cair. Minimal Rp10.000.';
+        ? `Total saldo masuk Live Anda: ${formatRupiah(totalIncoming)} (Minimal penarikan Rp10.000). ${wdFeeDesc} Catatan: transaksi simulasi Sandbox sebesar ${formatRupiah(sandboxTot)} tidak dihitung sebagai saldo riil.`
+        : `Patokan penarikan dihitung dari Total Saldo Masuk (transaksi Mode Live berstatus PAID) dikurangi antrean & dana sudah cair. Minimal Rp10.000. ${wdFeeDesc}`;
     }
+    updateWithdrawPreview();
   }
 
   if (dashGoWithdrawBtn) {
@@ -1862,7 +1894,13 @@
       const createdTxt = wd.createdAt
         ? new Date(Number(wd.createdAt)).toLocaleString('id-ID', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })
         : '-';
-      const subParts = [`Diajukan ${createdTxt}`];
+      const grossAmt = Number(wd.amount || 0);
+      const wdFee = Math.max(0, Number(wd.fee || 0));
+      const netAmt = Math.max(0, Number(wd.netAmount ?? (grossAmt - wdFee)));
+      const subParts = [
+        wdFee > 0 ? `Diterima ${formatRupiah(netAmt)} (Admin ${formatRupiah(wdFee)})` : `Diterima ${formatRupiah(netAmt)} (Gratis Admin)`,
+        `Diajukan ${createdTxt}`
+      ];
       if ((wd.status === 'COMPLETED' || wd.status === 'REJECTED') && wd.processedAt) {
         const processedTxt = new Date(Number(wd.processedAt)).toLocaleString('id-ID', {
           day: '2-digit',
@@ -2032,6 +2070,8 @@
     el?.addEventListener('input', clearPendingWdIdempotencyKey);
     el?.addEventListener('change', clearPendingWdIdempotencyKey);
   });
+  wdAmountInput?.addEventListener('input', updateWithdrawPreview);
+  wdAmountInput?.addEventListener('change', updateWithdrawPreview);
 
   if (wdRefreshBtn) {
     wdRefreshBtn.addEventListener('click', async () => {
@@ -2047,6 +2087,7 @@
     wdMaxBtn.addEventListener('click', () => {
       clearPendingWdIdempotencyKey();
       wdAmountInput.value = String(Math.max(0, state.availableBalance || 0));
+      updateWithdrawPreview();
     });
   }
 
@@ -2087,6 +2128,12 @@
         wdAmountInput?.focus();
         return;
       }
+      const wdFee = getWithdrawFee();
+      if (amount <= wdFee) {
+        showBoxFeedback(withdrawFeedback, `Nominal penarikan harus lebih besar dari biaya admin penarikan (${formatRupiah(wdFee)}).`, 'error');
+        wdAmountInput?.focus();
+        return;
+      }
       if (amount > state.availableBalance) {
         showBoxFeedback(withdrawFeedback, `Saldo siap ditarik (${formatRupiah(state.availableBalance)}) tidak mencukupi.`, 'error');
         wdAmountInput?.focus();
@@ -2120,10 +2167,14 @@
         renderWithdrawSummary(res.summary);
         saveWithdrawSnapshot(res.summary, null);
         if (wdAmountInput) wdAmountInput.value = '';
+        updateWithdrawPreview();
         await loadWithdrawalsFromWorker();
+        const resFee = Math.max(0, Number(res.withdrawal?.fee ?? wdFee));
+        const resNet = Math.max(0, Number(res.withdrawal?.netAmount ?? (amount - resFee)));
+        const feeNote = resFee > 0 ? `biaya admin ${formatRupiah(resFee)}, dana diterima ${formatRupiah(resNet)}` : `gratis biaya admin, dana diterima utuh ${formatRupiah(resNet)}`;
         showBoxFeedback(
           withdrawFeedback,
-          `Pengajuan penarikan ${formatRupiah(amount)} ke ${ewallet} (${accountNumber}) berhasil dikirim (ID ${res.withdrawal?.id || ''}). Semua penarikan dikonfirmasi admin setiap jam 8 malam; pengajuan di atas jam 8 malam diproses keesokan harinya.`,
+          `Pengajuan penarikan ${formatRupiah(amount)} (${feeNote}) ke ${ewallet} (${accountNumber}) berhasil dikirim (ID ${res.withdrawal?.id || ''}). Semua penarikan dikonfirmasi admin setiap jam 8 malam; pengajuan di atas jam 8 malam diproses keesokan harinya.`,
           'success'
         );
       } catch (err) {

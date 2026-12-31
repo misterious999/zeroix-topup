@@ -130,7 +130,7 @@
             <div>
               <p id="premium-banner-title" class="premium-banner-title">Status Akun: Merchant Reguler</p>
               <p id="premium-banner-desc" class="premium-banner-desc">
-                Biaya gateway simulasi Rp1.000 per invoice (maksimal 5 invoice PENDING). Merchant Premium mendapat biaya Rp0 dan kuota tanpa batas.
+                Biaya layanan Rp1.000/invoice &amp; admin tarik E-Wallet Rp1.500 (maks. 5 invoice PENDING). Merchant Premium mendapat biaya Rp0, tarik E-Wallet gratis, &amp; kuota lebih lega.
               </p>
             </div>
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -327,6 +327,23 @@
                       <input type="checkbox" id="wd-save-dest-check" checked>
                       <span>Simpan tujuan E-Wallet ini ke daftar favorit</span>
                     </label>
+                  </div>
+
+                  <div id="wd-fee-preview" class="receipt-box" style="margin-top:12px;">
+                    <dl class="summary-list" style="margin:0;">
+                      <div class="summary-row">
+                        <dt>Nominal Saldo Ditarik</dt>
+                        <dd id="wd-calc-amount">Rp0</dd>
+                      </div>
+                      <div class="summary-row">
+                        <dt>Biaya Admin Penarikan</dt>
+                        <dd id="wd-calc-fee">Rp1.500 (User Biasa)</dd>
+                      </div>
+                      <div class="summary-row summary-total" style="margin-bottom:0;padding-bottom:0;">
+                        <dt>Dana Diterima di E-Wallet</dt>
+                        <dd id="wd-calc-net">Rp0</dd>
+                      </div>
+                    </dl>
                   </div>
 
                   <div id="withdraw-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
@@ -612,7 +629,7 @@
       </div>
       <div class="modal-body">
         <p class="section-desc" style="margin:0 0 12px;">
-          Pilih paket durasi untuk menikmati biaya layanan Rp0, kuota PENDING tanpa batas, dan akses Mode Sandbox Test. Status aktif otomatis begitu QRIS lunas.
+          Pilih paket durasi untuk menikmati biaya layanan Rp0 per invoice, <strong>tarik E-Wallet gratis tanpa biaya admin</strong>, kuota PENDING lebih lega, dan akses Mode Sandbox Test. Status aktif otomatis begitu QRIS lunas.
         </p>
 
         <div id="prem-plan-grid" class="zx-prem-plan-grid">

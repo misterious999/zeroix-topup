@@ -769,6 +769,8 @@ const DEFAULT_GATEWAY_SETTINGS = Object.freeze({
   regularFeeValue: 1000,
   premiumFeeType: 'fixed',
   premiumFeeValue: 0,
+  regularWithdrawFee: 1500,
+  premiumWithdrawFee: 0,
   regularMaxPending: 5,
   invoiceExpiryMinutes: 15,
   minNominal: 1000,
@@ -778,6 +780,7 @@ const DEFAULT_GATEWAY_SETTINGS = Object.freeze({
 });
 
 function clampSettingsNum(val, min, max, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
   const n = Number(val);
   if (!Number.isFinite(n)) return fallback;
   return Math.min(max, Math.max(min, n));
@@ -793,6 +796,8 @@ function normalizeGatewaySettings(raw = {}) {
     regularFeeValue: rType === 'percent' ? Math.round(rValRaw * 100) / 100 : Math.round(rValRaw),
     premiumFeeType: pType,
     premiumFeeValue: pType === 'percent' ? Math.round(pValRaw * 100) / 100 : Math.round(pValRaw),
+    regularWithdrawFee: Math.round(clampSettingsNum(raw?.regularWithdrawFee, 0, 1000000, DEFAULT_GATEWAY_SETTINGS.regularWithdrawFee)),
+    premiumWithdrawFee: Math.round(clampSettingsNum(raw?.premiumWithdrawFee, 0, 1000000, DEFAULT_GATEWAY_SETTINGS.premiumWithdrawFee)),
     regularMaxPending: Math.round(clampSettingsNum(raw?.regularMaxPending, 0, 1000, DEFAULT_GATEWAY_SETTINGS.regularMaxPending)),
     invoiceExpiryMinutes: Math.round(clampSettingsNum(raw?.invoiceExpiryMinutes, 1, 1440, DEFAULT_GATEWAY_SETTINGS.invoiceExpiryMinutes)),
     minNominal: Math.round(clampSettingsNum(raw?.minNominal, 100, 1000000, DEFAULT_GATEWAY_SETTINGS.minNominal)),
@@ -802,6 +807,12 @@ function normalizeGatewaySettings(raw = {}) {
     updatedAt: raw?.updatedAt ? Number(raw.updatedAt) : null,
     updatedBy: raw?.updatedBy ? String(raw.updatedBy) : ''
   };
+}
+
+function computeWithdrawalFee(role, gatewaySettings = DEFAULT_GATEWAY_SETTINGS) {
+  const s = normalizeGatewaySettings(gatewaySettings || {});
+  const isPrem = role === 'admin' || role === 'premium';
+  return Math.max(0, Math.round(Number(isPrem ? s.premiumWithdrawFee : s.regularWithdrawFee) || 0));
 }
 
 function getRoleLimits(role, gatewaySettings = DEFAULT_GATEWAY_SETTINGS) {
@@ -1156,7 +1167,7 @@ async function handleAdminSettings(request, env, corsHeaders) {
       googleCaller.email,
       'settings.update',
       'gateway_settings',
-      `Reguler ${normalized.regularFeeType}:${normalized.regularFeeValue} · Premium ${normalized.premiumFeeType}:${normalized.premiumFeeValue}`
+      `Inv Reguler ${normalized.regularFeeType}:${normalized.regularFeeValue} · Inv Premium ${normalized.premiumFeeType}:${normalized.premiumFeeValue} · WD Reguler Rp${normalized.regularWithdrawFee} · WD Premium Rp${normalized.premiumWithdrawFee}`
     );
     return jsonResponse({ ok: true, settings: normalized }, 200, corsHeaders);
   }
@@ -2169,12 +2180,14 @@ async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
     }
 
     const eventName = action === 'complete' ? 'withdrawal.completed' : 'withdrawal.rejected';
+    const feeVal = Math.max(0, Number(updated.fee || 0));
+    const netVal = Math.max(0, Number(updated.netAmount ?? (Number(updated.amount || 0) - feeVal)));
     await recordAdminAuditLog(
       env,
       googleCaller.email,
       eventName,
       `${updated.id} (${updated.ewallet})`,
-      `Rp${Number(updated.amount || 0).toLocaleString('id-ID')} · ${updated.adminNote || ''}`,
+      `Tarik Rp${Number(updated.amount || 0).toLocaleString('id-ID')} · Diterima Rp${netVal.toLocaleString('id-ID')} (Fee Rp${feeVal.toLocaleString('id-ID')}) · ${updated.adminNote || ''}`,
       googleCaller.idToken
     );
     await forwardMerchantCallback(env, targetUid, eventName, {
@@ -2184,7 +2197,8 @@ async function handleAdminWithdrawals(request, subPath, env, corsHeaders, ctx) {
       accountNumber: updated.accountNumber,
       accountName: updated.accountName,
       amount: updated.amount,
-      netAmount: updated.netAmount,
+      fee: feeVal,
+      netAmount: netVal,
       status: updated.status,
       transferRef: updated.transferRef,
       adminNote: updated.adminNote,
@@ -2468,12 +2482,16 @@ async function notifyAdminNewWithdrawal(env, record, ctx) {
     hour: '2-digit',
     minute: '2-digit'
   });
+  const feeAmt = Math.max(0, Number(record.fee || 0));
+  const netAmt = Math.max(0, Number(record.netAmount ?? (Number(record.amount || 0) - feeAmt)));
   const msg = [
     '💸 Pengajuan Penarikan Baru (ZeroixID Merchant)',
     `ID: ${record.id}`,
     `Member: ${record.email || record.uid}`,
     `E-Wallet: ${record.ewallet} · ${record.accountNumber} (${record.accountName})`,
-    `Nominal: Rp${Number(record.amount || 0).toLocaleString('id-ID')}`,
+    `Nominal Tarik: Rp${Number(record.amount || 0).toLocaleString('id-ID')}`,
+    `Biaya Admin: ${feeAmt > 0 ? `Rp${feeAmt.toLocaleString('id-ID')}` : 'Rp0 (Gratis)'}`,
+    `Diterima (Transfer): Rp${netAmt.toLocaleString('id-ID')}`,
     `Waktu: ${wibTime} WIB`,
     'Konfirmasi jadwal jam 20.00 WIB di Panel Admin.'
   ].join('\n');
@@ -2516,13 +2534,24 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders,
     resolveCallerRoleServer(caller, env),
     rtdbRequest(env, 'gateway_settings', {}, caller.idToken)
   ]);
-  const limits = getRoleLimits(roleInfo.role, (settingsRes.ok && settingsRes.data) ? settingsRes.data : DEFAULT_GATEWAY_SETTINGS);
+  const gatewaySettings = (settingsRes.ok && settingsRes.data && typeof settingsRes.data === 'object')
+    ? normalizeGatewaySettings(settingsRes.data)
+    : normalizeGatewaySettings({});
+  const limits = getRoleLimits(roleInfo.role, gatewaySettings);
   if (amount > limits.maxWithdrawalAmount) {
     return jsonResponse({
       ok: false,
       error: `Batas maksimal penarikan untuk role ${roleInfo.role} adalah Rp${limits.maxWithdrawalAmount.toLocaleString('id-ID')} per pengajuan.`
     }, 400, corsHeaders);
   }
+  const withdrawFee = computeWithdrawalFee(roleInfo.role, gatewaySettings);
+  if (amount <= withdrawFee) {
+    return jsonResponse({
+      ok: false,
+      error: `Nominal penarikan harus lebih besar dari biaya admin (Rp${withdrawFee.toLocaleString('id-ID')}).`
+    }, 400, corsHeaders);
+  }
+  const netAmount = amount - withdrawFee;
 
   const now = Date.now();
   const randSuffix = crypto.randomUUID().replace(/-/g, '').slice(0, 6).toUpperCase();
@@ -2535,8 +2564,8 @@ async function handleCreateMerchantWithdrawal(request, caller, env, corsHeaders,
     accountNumber: rawPhone,
     accountName,
     amount,
-    fee: 0,
-    netAmount: amount,
+    fee: withdrawFee,
+    netAmount,
     status: 'PENDING',
     transferRef: '',
     adminNote: 'Menunggu konfirmasi Admin Utama tiap jam 8 malam / 20.00 WIB (di atas jam 8 malam diproses keesokan harinya)',
@@ -3965,5 +3994,6 @@ export {
   validateSafeCallbackUrl,
   getWibDateParts,
   buildWibAnalytics,
-  getRoleLimits
+  getRoleLimits,
+  computeWithdrawalFee
 };

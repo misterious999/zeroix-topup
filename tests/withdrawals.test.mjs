@@ -11,7 +11,8 @@ import worker, {
   validateSafeCallbackUrl,
   getWibDateParts,
   buildWibAnalytics,
-  getRoleLimits
+  getRoleLimits,
+  computeWithdrawalFee
 } from '../cloudflare-worker/worker.js';
 
 const RTDB_ORIGIN = 'https://mock-rtdb.firebaseio.com';
@@ -2089,4 +2090,138 @@ test('37. Bounded unique_code stays strictly 1..99 across QRIS orders, Premium u
   const premJson = await premRes.json();
   assert.ok(premJson.order.uniqueCode >= 1 && premJson.order.uniqueCode <= 99);
   assert.equal(premJson.order.totalAmount, premJson.order.price + premJson.order.uniqueCode);
+});
+
+test('38. Withdrawal admin fee is Rp1500 for regular users and Rp0 (free) for premium/admin users', async () => {
+  const env = makeEnv({
+    ADMIN_TELEGRAM_BOT_TOKEN: '123456:MOCK-TG-TOKEN',
+    ADMIN_TELEGRAM_CHAT_ID: '987654321'
+  });
+
+  // Verify default fee computation
+  assert.equal(computeWithdrawalFee('member'), 1500);
+  assert.equal(computeWithdrawalFee('premium'), 0);
+  assert.equal(computeWithdrawalFee('admin'), 0);
+
+  // Even when legacy gateway_settings omits withdraw fee fields, defaults apply cleanly
+  sim.seed('gateway_settings', {
+    regularFeeType: 'fixed',
+    regularFeeValue: 1000,
+    premiumFeeType: 'fixed',
+    premiumFeeValue: 0
+  });
+  const sessRes = await worker.fetch(new Request('https://worker.example/gateway/auth/session', {
+    method: 'GET',
+    headers: { Authorization: 'Bearer merchant-token' }
+  }), env, makeCtx());
+  assert.equal(sessRes.status, 200);
+  const sessJson = await sessRes.json();
+  assert.equal(sessJson.gatewaySettings.regularWithdrawFee, 1500);
+  assert.equal(sessJson.gatewaySettings.premiumWithdrawFee, 0);
+
+  // Seed balances and webhook callback
+  sim.seed('merchant_live_earnings/merchant-1/EARN_REG', { id: 'EARN-REG', mode: 'live', baseAmount: 100000 });
+  sim.seed('merchant_bot_profiles/merchant-1', { callbackUrl: CALLBACK_URL });
+  sim.seed('merchant_live_earnings/merchant-2/EARN_PREM', { id: 'EARN-PREM', mode: 'live', baseAmount: 100000 });
+  sim.seed('merchant_live_earnings/admin-uid/EARN_ADM', { id: 'EARN-ADM', mode: 'live', baseAmount: 100000 });
+
+  // Upgrade merchant-2 to premium
+  const premKey = Buffer.from('merchant2@example.com').toString('base64').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  sim.seed(`premium_users/${premKey}`, { email: 'merchant2@example.com', expiresAt: Date.now() + 86400000 });
+
+  // 1) Regular user withdraws Rp50.000 -> fee Rp1.500, netAmount Rp48.500
+  const regCtx = makeCtx();
+  const regWdRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ewallet: 'DANA',
+      accountNumber: '081234567890',
+      accountName: 'User Biasa',
+      amount: 50000
+    })
+  }), env, regCtx);
+  assert.equal(regWdRes.status, 201);
+  const regWdJson = await regWdRes.json();
+  assert.equal(regWdJson.withdrawal.amount, 50000);
+  assert.equal(regWdJson.withdrawal.fee, 1500);
+  assert.equal(regWdJson.withdrawal.netAmount, 48500);
+  assert.equal(regWdJson.summary.availableBalance, 50000);
+  await regCtx.flush();
+  assert.match(sim.telegramAlerts[sim.telegramAlerts.length - 1].body.text, /Biaya Admin: Rp1\.500/);
+  assert.match(sim.telegramAlerts[sim.telegramAlerts.length - 1].body.text, /Diterima \(Transfer\): Rp48\.500/);
+
+  // Complete withdrawal -> callback receives fee & netAmount
+  const compCtx = makeCtx();
+  const compRes = await worker.fetch(new Request(`https://worker.example/gateway/admin/withdrawals/merchant-1/${encodeURIComponent(regWdJson.withdrawal.id)}`, {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'complete', transferRef: 'TRF-WD-1500' })
+  }), env, compCtx);
+  assert.equal(compRes.status, 200);
+  await compCtx.flush();
+  const lastCb = sim.callbacks[sim.callbacks.length - 1];
+  assert.equal(lastCb.event, 'withdrawal.completed');
+  assert.equal(lastCb.body.amount, 50000);
+  assert.equal(lastCb.body.fee, 1500);
+  assert.equal(lastCb.body.netAmount, 48500);
+
+  // 2) Premium user withdraws Rp50.000 -> fee Rp0, netAmount Rp50.000
+  const premCtx = makeCtx();
+  const premWdRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer other-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ewallet: 'GOPAY',
+      accountNumber: '081234567891',
+      accountName: 'User Premium',
+      amount: 50000
+    })
+  }), env, premCtx);
+  assert.equal(premWdRes.status, 201);
+  const premWdJson = await premWdRes.json();
+  assert.equal(premWdJson.withdrawal.amount, 50000);
+  assert.equal(premWdJson.withdrawal.fee, 0);
+  assert.equal(premWdJson.withdrawal.netAmount, 50000);
+  await premCtx.flush();
+  assert.match(sim.telegramAlerts[sim.telegramAlerts.length - 1].body.text, /Biaya Admin: Rp0 \(Gratis\)/);
+
+  // 3) Admin withdraws Rp20.000 -> fee Rp0, netAmount Rp20.000
+  const admWdRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ewallet: 'OVO',
+      accountNumber: '081234567892',
+      accountName: 'Admin Utama',
+      amount: 20000
+    })
+  }), env, makeCtx());
+  assert.equal(admWdRes.status, 201);
+  const admWdJson = await admWdRes.json();
+  assert.equal(admWdJson.withdrawal.fee, 0);
+  assert.equal(admWdJson.withdrawal.netAmount, 20000);
+
+  // 4) Admin settings update persists custom withdrawal fee & rejects amount <= fee
+  const setRes = await worker.fetch(new Request('https://worker.example/gateway/admin/settings', {
+    method: 'PUT',
+    headers: { Authorization: 'Bearer admin-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ regularWithdrawFee: 15000, premiumWithdrawFee: 0 })
+  }), env, makeCtx());
+  assert.equal(setRes.status, 200);
+  const setJson = await setRes.json();
+  assert.equal(setJson.settings.regularWithdrawFee, 15000);
+  assert.equal(setJson.settings.premiumWithdrawFee, 0);
+
+  const tooSmallRes = await worker.fetch(new Request('https://worker.example/gateway/withdrawals', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      ewallet: 'DANA',
+      accountNumber: '081234567890',
+      accountName: 'User Biasa',
+      amount: 15000
+    })
+  }), env, makeCtx());
+  assert.equal(tooSmallRes.status, 400);
 });

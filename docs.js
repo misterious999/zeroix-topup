@@ -365,6 +365,8 @@ echo json_encode(['ok' => true]);`;
   "ewallet": "DANA",
   "accountNumber": "081234567890",
   "amount": 50000,
+  "fee": 1500,
+  "netAmount": 48500,
   "status": "COMPLETED",
   "transferRef": "TRF-DANA-9910"
 }`;

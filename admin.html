@@ -388,9 +388,9 @@
           <form id="billing-settings-form" class="surface-card admin-form-card" style="margin-top:28px;" novalidate>
             <div class="admin-list-head">
               <div>
-                <h2 class="review-card-heading">Pengaturan Tagihan per Invoice (Custom)</h2>
+                <h2 class="review-card-heading">Pengaturan Tarif Invoice &amp; Penarikan E-Wallet</h2>
                 <p class="section-desc" style="margin:4px 0 0;">
-                  Atur biaya layanan gateway per invoice (nominal tetap atau persentase), kuota tagihan PENDING, dan masa berlaku untuk semua merchant.
+                  Atur biaya layanan per invoice, biaya admin per penarikan E-Wallet (Reguler vs Premium), kuota tagihan PENDING, dan masa berlaku untuk semua merchant.
                 </p>
               </div>
               <button type="button" id="reset-billing-btn" class="btn-mini">Reset Default</button>
@@ -421,6 +421,17 @@
               <div class="field-group">
                 <label for="cfg-premium-fee-value" class="field-label">Nilai Biaya Premium (Rp atau %)</label>
                 <input type="number" id="cfg-premium-fee-value" class="text-input" min="0" max="1000000" step="any" value="0" required>
+              </div>
+            </div>
+
+            <div class="form-row-two">
+              <div class="field-group">
+                <label for="cfg-regular-wd-fee" class="field-label">Biaya Admin Penarikan User Biasa (Rp)</label>
+                <input type="number" id="cfg-regular-wd-fee" class="text-input" min="0" max="1000000" step="100" value="1500" required>
+              </div>
+              <div class="field-group">
+                <label for="cfg-premium-wd-fee" class="field-label">Biaya Admin Penarikan User Premium (Rp)</label>
+                <input type="number" id="cfg-premium-wd-fee" class="text-input" min="0" max="1000000" step="100" value="0" required>
               </div>
             </div>
 

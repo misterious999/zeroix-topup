@@ -41,6 +41,8 @@
   const cfgRegularFeeValue = document.getElementById('cfg-regular-fee-value');
   const cfgPremiumFeeType = document.getElementById('cfg-premium-fee-type');
   const cfgPremiumFeeValue = document.getElementById('cfg-premium-fee-value');
+  const cfgRegularWdFee = document.getElementById('cfg-regular-wd-fee');
+  const cfgPremiumWdFee = document.getElementById('cfg-premium-wd-fee');
   const cfgRegularMaxPending = document.getElementById('cfg-regular-max-pending');
   const cfgExpiryMinutes = document.getElementById('cfg-expiry-minutes');
   const cfgMinNominal = document.getElementById('cfg-min-nominal');
@@ -211,6 +213,8 @@
       regularFeeValue: cfgRegularFeeValue?.value,
       premiumFeeType: cfgPremiumFeeType?.value || 'fixed',
       premiumFeeValue: cfgPremiumFeeValue?.value,
+      regularWithdrawFee: cfgRegularWdFee?.value,
+      premiumWithdrawFee: cfgPremiumWdFee?.value,
       regularMaxPending: cfgRegularMaxPending?.value,
       invoiceExpiryMinutes: cfgExpiryMinutes?.value,
       minNominal: cfgMinNominal?.value,
@@ -229,9 +233,12 @@
     const regTotal = sampleBase + regFee;
     const premTotal = sampleBase + premFee;
     const quotaText = s.regularMaxPending === 0 ? 'Tanpa batas' : `${s.regularMaxPending} PENDING`;
+    const regWdText = s.regularWithdrawFee > 0 ? `Rp${s.regularWithdrawFee.toLocaleString('id-ID')}` : 'Gratis';
+    const premWdText = s.premiumWithdrawFee > 0 ? `Rp${s.premiumWithdrawFee.toLocaleString('id-ID')}` : 'Rp0 (Gratis)';
     billingPreviewText.textContent =
-      `Reguler: +Rp${regFee.toLocaleString('id-ID')} (Total Rp${regTotal.toLocaleString('id-ID')}, kuota ${quotaText}) · ` +
-      `Premium: +Rp${premFee.toLocaleString('id-ID')} (Total Rp${premTotal.toLocaleString('id-ID')}) · ` +
+      `Invoice Reguler: +Rp${regFee.toLocaleString('id-ID')} (Total Rp${regTotal.toLocaleString('id-ID')}, kuota ${quotaText}) · ` +
+      `Invoice Premium: +Rp${premFee.toLocaleString('id-ID')} (Total Rp${premTotal.toLocaleString('id-ID')}) · ` +
+      `Admin Tarik E-Wallet: Biasa ${regWdText}, Premium ${premWdText} · ` +
       `Berlaku ${s.invoiceExpiryMinutes} menit · Min. Rp${s.minNominal.toLocaleString('id-ID')}`;
   }
 
@@ -241,6 +248,8 @@
     if (cfgRegularFeeValue) cfgRegularFeeValue.value = String(s.regularFeeValue);
     if (cfgPremiumFeeType) cfgPremiumFeeType.value = s.premiumFeeType;
     if (cfgPremiumFeeValue) cfgPremiumFeeValue.value = String(s.premiumFeeValue);
+    if (cfgRegularWdFee) cfgRegularWdFee.value = String(s.regularWithdrawFee);
+    if (cfgPremiumWdFee) cfgPremiumWdFee.value = String(s.premiumWithdrawFee);
     if (cfgRegularMaxPending) cfgRegularMaxPending.value = String(s.regularMaxPending);
     if (cfgExpiryMinutes) cfgExpiryMinutes.value = String(s.invoiceExpiryMinutes);
     if (cfgMinNominal) cfgMinNominal.value = String(s.minNominal);
@@ -253,6 +262,7 @@
   [
     cfgRegularFeeType, cfgRegularFeeValue,
     cfgPremiumFeeType, cfgPremiumFeeValue,
+    cfgRegularWdFee, cfgPremiumWdFee,
     cfgRegularMaxPending, cfgExpiryMinutes, cfgMinNominal,
     cfgPremPrice7, cfgPremPrice30, cfgPremPrice90
   ].forEach((el) => {
@@ -730,9 +740,15 @@
 
       topRow.append(idEl, statusEl, ewEl);
 
+      const grossAmt = Number(wd.amount || 0);
+      const wdFee = Math.max(0, Number(wd.fee || 0));
+      const netAmt = Math.max(0, Number(wd.netAmount ?? (grossAmt - wdFee)));
+
       const titleEl = document.createElement('p');
       titleEl.className = 'admin-item-email';
-      titleEl.textContent = `Rp${Number(wd.amount || 0).toLocaleString('id-ID')} -> ${wd.accountName} (${wd.accountNumber})`;
+      titleEl.textContent = wdFee > 0
+        ? `Transfer Rp${netAmt.toLocaleString('id-ID')} -> ${wd.accountName} (${wd.accountNumber})`
+        : `Rp${netAmt.toLocaleString('id-ID')} -> ${wd.accountName} (${wd.accountNumber})`;
 
       const metaEl = document.createElement('p');
       metaEl.className = 'admin-item-meta';
@@ -745,7 +761,10 @@
             minute: '2-digit'
           })
         : '-';
-      const metaParts = [`Merchant: ${wd.email || wd.uid}`, createdTxt];
+      const feeSummary = wdFee > 0
+        ? `Tarik Rp${grossAmt.toLocaleString('id-ID')} (Admin Rp${wdFee.toLocaleString('id-ID')})`
+        : 'Gratis biaya admin';
+      const metaParts = [`Merchant: ${wd.email || wd.uid}`, feeSummary, createdTxt];
       if (wd.transferRef) metaParts.push(`Ref: ${wd.transferRef}`);
       if (wd.adminNote) metaParts.push(wd.adminNote);
       if (wd.status === 'PENDING') {
@@ -1373,15 +1392,20 @@
               ? 'Dibatalkan'
               : wd.status;
 
+      const wdGross = Number(wd.amount || 0);
+      const wdFee = Math.max(0, Number(wd.fee || 0));
+      const wdNet = Math.max(0, Number(wd.netAmount ?? (wdGross - wdFee)));
+
       const titleEl = document.createElement('strong');
       titleEl.style.fontSize = '0.88rem';
-      titleEl.textContent = `${wd.ewallet} · ${fmtRp(wd.amount)}`;
+      titleEl.textContent = `${wd.ewallet} · ${fmtRp(wdGross)} (Diterima ${fmtRp(wdNet)})`;
 
       head.append(stBadge, titleEl);
 
       const detailEl = document.createElement('p');
       detailEl.className = 'admin-item-note';
-      detailEl.textContent = `Tujuan: ${wd.accountNumber} (${wd.accountName})${wd.transferRef ? ` · Ref: ${wd.transferRef}` : ''}`;
+      const feeInfo = wdFee > 0 ? `Admin ${fmtRp(wdFee)}` : 'Gratis Admin';
+      detailEl.textContent = `Tujuan: ${wd.accountNumber} (${wd.accountName}) · ${feeInfo}${wd.transferRef ? ` · Ref: ${wd.transferRef}` : ''}`;
 
       const metaEl = document.createElement('p');
       metaEl.className = 'admin-item-meta';

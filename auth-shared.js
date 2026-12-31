@@ -71,6 +71,8 @@
     regularFeeValue: 1000,
     premiumFeeType: 'fixed',
     premiumFeeValue: 0,
+    regularWithdrawFee: 1500,
+    premiumWithdrawFee: 0,
     regularMaxPending: 5,
     invoiceExpiryMinutes: 15,
     minNominal: 1000,
@@ -117,6 +119,7 @@
   };
 
   function clampNum(val, min, max, fallback) {
+    if (val === undefined || val === null || val === '') return fallback;
     const n = Number(val);
     if (!Number.isFinite(n)) return fallback;
     return Math.min(max, Math.max(min, n));
@@ -132,6 +135,8 @@
       regularFeeValue: rType === 'percent' ? Math.round(rValRaw * 100) / 100 : Math.round(rValRaw),
       premiumFeeType: pType,
       premiumFeeValue: pType === 'percent' ? Math.round(pValRaw * 100) / 100 : Math.round(pValRaw),
+      regularWithdrawFee: Math.round(clampNum(raw?.regularWithdrawFee, 0, 1000000, DEFAULT_GATEWAY_SETTINGS.regularWithdrawFee)),
+      premiumWithdrawFee: Math.round(clampNum(raw?.premiumWithdrawFee, 0, 1000000, DEFAULT_GATEWAY_SETTINGS.premiumWithdrawFee)),
       regularMaxPending: Math.round(clampNum(raw?.regularMaxPending, 0, 1000, DEFAULT_GATEWAY_SETTINGS.regularMaxPending)),
       invoiceExpiryMinutes: Math.round(clampNum(raw?.invoiceExpiryMinutes, 1, 1440, DEFAULT_GATEWAY_SETTINGS.invoiceExpiryMinutes)),
       minNominal: Math.round(clampNum(raw?.minNominal, 100, 1000000, DEFAULT_GATEWAY_SETTINGS.minNominal)),
@@ -160,6 +165,12 @@
       isPrem ? s.premiumFeeType : s.regularFeeType,
       isPrem ? s.premiumFeeValue : s.regularFeeValue
     );
+  }
+
+  function calculateWithdrawFee(role = state.role, settingsOverride = state.gatewaySettings) {
+    const s = normalizeGatewaySettings(settingsOverride || DEFAULT_GATEWAY_SETTINGS);
+    const isPrem = isPremiumRole(role);
+    return Math.max(0, Math.round(Number(isPrem ? s.premiumWithdrawFee : s.regularWithdrawFee) || 0));
   }
 
   function formatFeeRuleLabel(feeType, feeValue) {
@@ -2296,6 +2307,7 @@
     normalizeGatewaySettings,
     calculateFeeAmount,
     calculateInvoiceFee,
+    calculateWithdrawFee,
     formatFeeRuleLabel,
     loadGatewaySettings,
     setGatewaySettingsLocal,
