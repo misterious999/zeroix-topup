@@ -2012,7 +2012,7 @@ test('36. Maintenance mode is admin-only (sayasukaduid@gmail.com) and exposed in
   assert.equal((await offRes.json()).maintenance.enabled, false);
 });
 
-test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium upgrades, 409 retries, and PAID webhooks', async () => {
+test('37. Bounded unique_code stays strictly 1..99 across QRIS orders, Premium upgrades, 409 retries, and PAID webhooks', async () => {
   const env = makeEnv();
 
   // Admin allocates 1000 fee rule check via multiple live orders (using admin-token to bypass maxPending=5 limit)
@@ -2024,7 +2024,7 @@ test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium 
     }), env, makeCtx());
     assert.equal(res.status, 201);
     const json = await res.json();
-    assert.ok(json.invoice.uniqueCode >= 1 && json.invoice.uniqueCode <= 200, `Expected 1..200, got ${json.invoice.uniqueCode}`);
+    assert.ok(json.invoice.uniqueCode >= 1 && json.invoice.uniqueCode <= 99, `Expected 1..99, got ${json.invoice.uniqueCode}`);
     assert.equal(json.invoice.totalAmount, 25000 + json.invoice.fee + json.invoice.uniqueCode);
   }
 
@@ -2039,7 +2039,7 @@ test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium 
   assert.equal(noUcJson.invoice.uniqueCode, 0);
   assert.equal(noUcJson.invoice.totalAmount, 20000 + noUcJson.invoice.fee);
 
-  // 409 amount_in_use retries seamlessly with another bounded uniqueCode 1..200 and preserves it on webhook
+  // 409 amount_in_use retries seamlessly with another bounded uniqueCode 1..99 and preserves it on webhook
   const retryRes = await worker.fetch(new Request('https://worker.example/gateway/orders', {
     method: 'POST',
     headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
@@ -2048,7 +2048,7 @@ test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium 
   assert.equal(retryRes.status, 201);
   const retryJson = await retryRes.json();
   const expectedUc = retryJson.invoice.uniqueCode;
-  assert.ok(expectedUc >= 1 && expectedUc <= 200);
+  assert.ok(expectedUc >= 1 && expectedUc <= 99);
   assert.equal(retryJson.invoice.totalAmount, 30000 + retryJson.invoice.fee + expectedUc);
 
   const whPayload = {
@@ -2079,7 +2079,7 @@ test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium 
   assert.equal(storedInv.uniqueCode, expectedUc);
   assert.equal(sim.get('merchant_live_earnings/merchant-1/RETRY-CONFLICT-01').baseAmount, 30000);
 
-  // Premium Upgrade QRIS also caps uniqueCode in 1..200
+  // Premium Upgrade QRIS also caps uniqueCode in 1..99
   const premRes = await worker.fetch(new Request('https://worker.example/gateway/premium/upgrade', {
     method: 'POST',
     headers: { Authorization: 'Bearer merchant-token', 'Content-Type': 'application/json' },
@@ -2087,6 +2087,6 @@ test('37. Bounded unique_code stays strictly 1..200 across QRIS orders, Premium 
   }), env, makeCtx());
   assert.equal(premRes.status, 201);
   const premJson = await premRes.json();
-  assert.ok(premJson.order.uniqueCode >= 1 && premJson.order.uniqueCode <= 200);
+  assert.ok(premJson.order.uniqueCode >= 1 && premJson.order.uniqueCode <= 99);
   assert.equal(premJson.order.totalAmount, premJson.order.price + premJson.order.uniqueCode);
 });
