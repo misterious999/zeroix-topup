@@ -13,6 +13,27 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="zx-logo-intro" class="zx-logo-intro" data-zx-intro-mode="auth" role="presentation" aria-hidden="true">
+    <div class="zx-logo-intro-inner">
+      <div class="zx-logo-intro-cube">
+        <svg width="88" height="88" viewBox="0 0 36 36" fill="none">
+          <path class="zx-intro-shell" d="M18 2L32 9.8V26.2L18 34L4 26.2V9.8L18 2Z" fill="#5B46E5" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+          <path class="zx-intro-top" d="M18 2L32 9.8L18 17.6L4 9.8L18 2Z" fill="#F6CF4E" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+          <path class="zx-intro-left" d="M4 9.8L18 17.6V34L4 26.2V9.8Z" fill="#FF7854" stroke="#16123B" stroke-width="2.4" stroke-linejoin="round"/>
+          <path class="zx-intro-z-ink" d="M12 13.5H24L12 24.5H24" stroke="#16123B" stroke-width="5.6" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="zx-intro-z-white" d="M12 13.5H24L12 24.5H24" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </div>
+      <div class="zx-logo-intro-wordmark">
+        <span class="zx-logo-intro-brand">ZeroixID Merchant</span>
+        <span class="zx-logo-intro-tag">Memverifikasi Akses Administrator...</span>
+      </div>
+      <div class="zx-logo-intro-bar" aria-hidden="true">
+        <span class="zx-logo-intro-fill"></span>
+      </div>
+    </div>
+  </div>
+
   <a class="skip-link" href="#main-content">Lewati ke konten utama</a>
 
   <header class="site-header">
@@ -94,6 +115,9 @@
           <p id="admin-gate-desc" class="section-desc" style="margin-inline: auto; margin-bottom: 20px;">
             Memverifikasi hak akses pemilik utama sebelum membuka panel administrator...
           </p>
+          <span class="zx-inline-loader" data-auth-gate-loader="true" aria-hidden="true">
+            <span class="zx-inline-loader-fill"></span>
+          </span>
           <div id="admin-gate-actions" class="hero-actions" style="justify-content: center;" hidden>
             <a id="admin-gate-primary" href="login.html?reason=auth-required&next=admin.html" class="btn btn-primary">Masuk dengan Google</a>
             <a href="index.html" class="btn btn-secondary">Kembali ke Home</a>
@@ -269,8 +293,9 @@
                 >
               </div>
 
-              <div id="premium-loading" class="review-state-box">
-                Memuat daftar akun Premium dari Firebase...
+              <div id="premium-loading" class="review-state-box zx-state-loading-box">
+                <span>Memuat daftar akun Premium dari Firebase...</span>
+                <span class="zx-inline-loader" aria-hidden="true"><span class="zx-inline-loader-fill"></span></span>
               </div>
 
               <div id="premium-error" class="review-state-box is-error" hidden>
@@ -372,8 +397,9 @@
 
               <div id="broadcast-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
 
-              <div id="broadcast-loading" class="review-state-box">
-                Memuat daftar broadcast dari ZeroixID Merchant...
+              <div id="broadcast-loading" class="review-state-box zx-state-loading-box">
+                <span>Memuat daftar broadcast dari ZeroixID Merchant...</span>
+                <span class="zx-inline-loader" aria-hidden="true"><span class="zx-inline-loader-fill"></span></span>
               </div>
 
               <div id="broadcast-empty" class="review-state-box" hidden>
@@ -509,8 +535,9 @@
 
             <div id="admin-wd-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
 
-            <div id="admin-wd-loading" class="review-state-box">
-              Memuat pengajuan penarikan dari ZeroixID Merchant...
+            <div id="admin-wd-loading" class="review-state-box zx-state-loading-box">
+              <span>Memuat pengajuan penarikan dari ZeroixID Merchant...</span>
+              <span class="zx-inline-loader" aria-hidden="true"><span class="zx-inline-loader-fill"></span></span>
             </div>
 
             <div id="admin-wd-empty" class="review-state-box" hidden>
@@ -548,8 +575,9 @@
 
             <div id="admin-members-feedback" class="form-feedback" role="alert" aria-live="polite" hidden></div>
 
-            <div id="admin-members-loading" class="review-state-box">
-              Memuat daftar member terdaftar dari ZeroixID Merchant...
+            <div id="admin-members-loading" class="review-state-box zx-state-loading-box">
+              <span>Memuat daftar member terdaftar dari ZeroixID Merchant...</span>
+              <span class="zx-inline-loader" aria-hidden="true"><span class="zx-inline-loader-fill"></span></span>
             </div>
 
             <div id="admin-members-empty" class="review-state-box" hidden>
@@ -574,8 +602,9 @@
               <button type="button" id="refresh-admin-audit-btn" class="btn-mini">Muat Ulang Log</button>
             </div>
 
-            <div id="admin-audit-loading" class="review-state-box">
-              Memuat catatan aktivitas admin...
+            <div id="admin-audit-loading" class="review-state-box zx-state-loading-box">
+              <span>Memuat catatan aktivitas admin...</span>
+              <span class="zx-inline-loader" aria-hidden="true"><span class="zx-inline-loader-fill"></span></span>
             </div>
             <div id="admin-audit-empty" class="review-state-box" hidden>
               <p class="empty-state-title">Belum ada aktivitas tercatat</p>
@@ -617,8 +646,9 @@
         </button>
       </div>
       <div class="modal-body">
-        <div id="adm-acc-loading" class="review-state-box">
-          Memuat saldo &amp; riwayat transaksi akun dari ZeroixID Merchant...
+        <div id="adm-acc-loading" class="review-state-box zx-state-loading-box">
+          <span>Memuat saldo &amp; riwayat transaksi akun dari ZeroixID Merchant...</span>
+          <span class="zx-inline-loader" aria-hidden="true"><span class="zx-inline-loader-fill"></span></span>
         </div>
 
         <div id="adm-acc-error" class="form-feedback is-error" role="alert" hidden></div>

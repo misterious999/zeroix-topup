@@ -337,6 +337,11 @@
   }
 
   function notifyListeners() {
+    if (state.resolved) {
+      document.querySelectorAll('[data-auth-gate-loader]').forEach((el) => {
+        el.hidden = true;
+      });
+    }
     state.listeners.forEach((cb) => {
       try {
         cb(state.user, state.resolved, state.role);
@@ -2300,9 +2305,54 @@
     mountModal();
   }
 
+  function initWorkspaceLogoIntro() {
+    const intro = document.getElementById('zx-logo-intro');
+    if (!intro || intro.dataset.zxIntroMode !== 'auth') return;
+
+    const prefersReduced = typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (prefersReduced) {
+      intro.remove();
+      return;
+    }
+
+    const startedAt = Date.now();
+    const minHoldMs = 720;
+    let dismissed = false;
+    let holdTimer = null;
+    let safetyTimer = null;
+
+    const dismiss = () => {
+      if (dismissed) return;
+      dismissed = true;
+      if (holdTimer) window.clearTimeout(holdTimer);
+      if (safetyTimer) window.clearTimeout(safetyTimer);
+      intro.classList.add('is-leaving');
+      window.setTimeout(() => intro.remove(), 400);
+    };
+
+    intro.addEventListener('click', dismiss);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') dismiss();
+    }, { once: true });
+
+    safetyTimer = window.setTimeout(dismiss, 2200);
+
+    const scheduleAfterMinHold = () => {
+      if (dismissed || holdTimer) return;
+      const waitMs = Math.max(0, minHoldMs - (Date.now() - startedAt));
+      holdTimer = window.setTimeout(dismiss, waitMs);
+    };
+
+    subscribe((_user, resolved) => {
+      if (resolved) scheduleAfterMinHold();
+    });
+  }
+
   window.addEventListener('resize', realignOpenHeaderPopovers);
   window.addEventListener('scroll', realignOpenHeaderPopovers, { passive: true });
 
+  initWorkspaceLogoIntro();
   initSharedNavigation();
   initThemedSelects();
   initFirstVisitTermsAnnouncement();
