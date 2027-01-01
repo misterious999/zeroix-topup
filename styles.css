@@ -115,33 +115,21 @@ input:disabled {
   padding-inline: 16px;
 }
 
-/* Header & Floating Navigation */
+/* Header & Floating Submenu Navigation */
 .site-header {
   position: sticky;
-  top: 10px;
+  top: 0;
   z-index: 90;
-  margin-top: 10px;
-  padding-inline: 12px;
-  background: transparent;
-  border-bottom: none;
-  pointer-events: none;
+  background-color: var(--bg-canvas);
+  border-bottom: var(--border-ink);
 }
 
-.site-header .header-inner {
-  pointer-events: auto;
-  width: 100%;
-  max-width: 1140px;
-  margin-inline: auto;
-  padding: 8px 14px;
+.header-inner {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   min-height: 64px;
-  background-color: var(--bg-surface);
-  border: var(--border-ink);
-  border-radius: 18px;
-  box-shadow: 0 5px 0 var(--shadow-ink), 0 12px 24px rgba(22, 18, 59, 0.14);
 }
 
 .brand-mark {
@@ -357,21 +345,18 @@ input:disabled {
 }
 
 .mobile-nav {
-  pointer-events: auto;
   position: absolute;
-  top: calc(100% + 8px);
+  top: calc(100% + 10px);
   left: 12px;
   right: 12px;
-  max-width: 1140px;
-  margin-inline: auto;
   z-index: 98;
   max-height: calc(100dvh - 140px);
   overflow-y: auto;
-  padding: 12px;
+  padding: 14px;
   background: var(--bg-surface);
   border: var(--border-ink);
   border-radius: 18px;
-  box-shadow: 0 6px 0 var(--shadow-ink), 0 16px 32px rgba(22, 18, 59, 0.22);
+  box-shadow: 0 7px 0 var(--shadow-ink), 0 18px 34px rgba(22, 18, 59, 0.22);
 }
 
 .mobile-nav .container {
@@ -395,7 +380,7 @@ input:disabled {
   min-height: 44px;
   padding: 10px 14px;
   font-family: inherit;
-  font-size: 0.94rem;
+  font-size: 0.9rem;
   font-weight: 800;
   text-align: left;
   color: var(--ink-primary);
@@ -2892,20 +2877,21 @@ input:disabled {
     padding-inline: 28px;
   }
 
-  .site-header {
-    top: 12px;
-    margin-top: 12px;
-    padding-inline: 20px;
-  }
-
-  .site-header .header-inner {
-    padding: 8px 16px;
-    gap: 12px;
-  }
-
   .mobile-nav {
-    left: 20px;
-    right: 20px;
+    left: auto;
+    right: max(28px, calc((100% - 1140px) / 2 + 28px));
+    width: min(480px, calc(100% - 40px));
+  }
+
+  .mobile-nav-links {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .zx-menu-theme-row,
+  .mobile-nav-action {
+    grid-column: 1 / -1;
   }
 
   .surface-card {
@@ -2992,23 +2978,9 @@ input:disabled {
 
 /* Desktop Breakpoint (>= 980px) */
 @media (min-width: 980px) {
-  .mobile-nav {
-    box-shadow: 0 6px 0 var(--shadow-ink), 0 18px 34px rgba(22, 18, 59, 0.22);
-  }
-
-  .mobile-nav-links {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-
-  .zx-menu-theme-row {
-    grid-column: 1 / -1;
-  }
-
-  .site-header .header-inner {
+  .header-inner {
     gap: 14px;
-    padding: 8px 16px;
+    padding-block: 6px;
   }
 
   .hero-grid {
@@ -3139,13 +3111,9 @@ input:disabled {
     max-width: 1200px;
   }
 
-  .site-header .header-inner,
   .mobile-nav {
-    max-width: 1200px;
-  }
-
-  .site-header .header-inner {
-    padding: 9px 18px;
+    right: max(28px, calc((100% - 1200px) / 2 + 28px));
+    width: 480px;
   }
 
   .desktop-nav {
@@ -4312,24 +4280,18 @@ body.is-hero-entered .hero-cube-area {
 }
 
 @media (max-width: 639px) {
-  .site-header {
-    top: 8px;
-    margin-top: 8px;
-    padding-inline: 8px;
-  }
-
-  .site-header .header-inner {
+  .header-inner {
     flex-wrap: wrap;
     align-items: center;
     row-gap: 8px;
-    padding: 8px 10px 10px;
+    padding-block: 8px 10px;
     min-height: auto;
-    border-radius: 16px;
   }
 
   .mobile-nav {
-    left: 8px;
-    right: 8px;
+    top: calc(100% + 8px);
+    left: 10px;
+    right: 10px;
     border-radius: 16px;
   }
 
@@ -4732,19 +4694,14 @@ html[data-theme="dark"] pre code {
 }
 
 html[data-theme="dark"] .site-header {
-  background-color: transparent;
-}
-
-html[data-theme="dark"] .site-header .header-inner {
   background-color: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 5px 0 var(--shadow-ink), 0 14px 28px rgba(5, 6, 14, 0.45);
 }
 
 html[data-theme="dark"] .mobile-nav {
   background-color: var(--bg-surface);
   color: var(--ink-primary);
-  box-shadow: 0 6px 0 var(--shadow-ink), 0 18px 34px rgba(5, 6, 14, 0.5);
+  box-shadow: 0 7px 0 var(--shadow-ink), 0 18px 34px rgba(5, 6, 14, 0.5);
 }
 
 html[data-theme="dark"] .modal-panel,
