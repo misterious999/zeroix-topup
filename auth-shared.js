@@ -707,6 +707,9 @@
         mobileAdminLink.href = 'admin.html';
         mobileAdminLink.dataset.adminNav = 'true';
         mobileAdminLink.textContent = 'Panel Admin';
+        if (/\/admin(\.html)?$/.test(window.location.pathname)) {
+          mobileAdminLink.setAttribute('aria-current', 'page');
+        }
         const authItem = document.getElementById('mobile-auth-link');
         if (authItem) mobileNavLinks.insertBefore(mobileAdminLink, authItem);
         else mobileNavLinks.appendChild(mobileAdminLink);
@@ -1274,8 +1277,30 @@
     updateThemeSwitchUI(getSavedTheme());
   }
 
+  function syncMobileNavActiveLink() {
+    const mobileNavLinks = document.querySelector('#mobile-nav .mobile-nav-links');
+    if (!mobileNavLinks) return;
+    const rawPath = window.location.pathname.replace(/\/+$/, '').toLowerCase();
+    const curSlug = rawPath === '' || rawPath === '/index.html' ? 'index' : rawPath.replace(/^\//, '').replace(/\.html$/, '');
+    mobileNavLinks.querySelectorAll('a[href]').forEach((link) => {
+      const href = String(link.getAttribute('href') || '').trim();
+      if (!href || href.startsWith('#')) {
+        link.removeAttribute('aria-current');
+        return;
+      }
+      const cleanHref = href.split('#')[0].split('?')[0].replace(/^\.\//, '').toLowerCase();
+      const targetSlug = cleanHref === '' || cleanHref === 'index.html' ? 'index' : cleanHref.replace(/\.html$/, '');
+      if (targetSlug === curSlug && !href.includes('#')) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    });
+  }
+
   function initSharedNavigation() {
     ensureMenuThemeSwitch();
+    syncMobileNavActiveLink();
     const menuBtn = document.getElementById('menu-toggle-btn');
     const mobileNav = document.getElementById('mobile-nav');
     if (menuBtn && mobileNav) {
