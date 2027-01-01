@@ -28,7 +28,7 @@
       window.setTimeout(() => {
         intro.remove();
         document.body.classList.remove('is-hero-entering', 'is-hero-entered');
-      }, 420);
+      }, 580);
     };
 
     intro.addEventListener('click', dismiss);

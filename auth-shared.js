@@ -2328,7 +2328,7 @@
       if (holdTimer) window.clearTimeout(holdTimer);
       if (safetyTimer) window.clearTimeout(safetyTimer);
       intro.classList.add('is-leaving');
-      window.setTimeout(() => intro.remove(), 400);
+      window.setTimeout(() => intro.remove(), 580);
     };
 
     intro.addEventListener('click', dismiss);
