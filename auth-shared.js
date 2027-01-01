@@ -2293,7 +2293,7 @@
           !document.body.contains(introEl) ||
           introEl.classList.contains('is-leaving') ||
           window.getComputedStyle(introEl).visibility === 'hidden' ||
-          attempts >= 8;
+          attempts >= 14;
         if (hiddenOrDone) {
           window.clearInterval(timer);
           mountModal();
@@ -2317,7 +2317,7 @@
     }
 
     const startedAt = Date.now();
-    const minHoldMs = 720;
+    const minHoldMs = Number(intro.dataset.zxIntroMs) || 2500;
     let dismissed = false;
     let holdTimer = null;
     let safetyTimer = null;
@@ -2336,7 +2336,7 @@
       if (e.key === 'Escape') dismiss();
     }, { once: true });
 
-    safetyTimer = window.setTimeout(dismiss, 2200);
+    safetyTimer = window.setTimeout(dismiss, Math.max(3600, minHoldMs + 1100));
 
     const scheduleAfterMinHold = () => {
       if (dismissed || holdTimer) return;

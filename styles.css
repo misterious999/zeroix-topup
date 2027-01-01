@@ -3916,7 +3916,7 @@ input:disabled {
     var(--bg-canvas);
   cursor: pointer;
   transition: opacity 0.38s ease, transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.38s ease;
-  animation: zxIntroSafetyFade 0.4s ease 2.2s forwards;
+  animation: zxIntroSafetyFade 0.4s ease 3.6s forwards;
 }
 
 .zx-logo-intro.is-leaving {
@@ -4011,7 +4011,7 @@ input:disabled {
   height: 100%;
   transform-origin: left center;
   background: linear-gradient(90deg, #5B46E5, #FF7854, #F6CF4E);
-  animation: zxIntroBarFill 1.15s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+  animation: zxIntroBarFill 2.35s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
 }
 
 body.is-hero-entering .hero-copy,

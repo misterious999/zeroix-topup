@@ -36,7 +36,7 @@
       if (e.key === 'Escape') dismiss();
     }, { once: true });
 
-    timerId = window.setTimeout(dismiss, 1350);
+    timerId = window.setTimeout(dismiss, 2500);
   }
 
   initLandingLogoIntro();
